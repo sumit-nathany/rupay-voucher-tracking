@@ -185,6 +185,7 @@ export function OrderQueueSection({
     return firstWithBenefits?.id ?? cardSummaries[0]?.id ?? 'all';
   });
 
+  const activeAccounts = useMemo(() => accounts.filter((a) => a.active), [accounts]);
   const [selectedAccountId, setSelectedAccountId] = useState<string>('all');
   const [visibleCount, setVisibleCount] = useState<number>(DEFAULT_PAGE_SIZE);
   const [isPending, startTransition] = useTransition();
@@ -204,6 +205,13 @@ export function OrderQueueSection({
       setSelectedCardId('all');
     }
   }, [cardSummaries, cardsForCategory, selectedCardId, selectedCategory]);
+
+  // If selected account is no longer valid or active, fallback
+  useEffect(() => {
+    if (selectedAccountId !== 'all' && !activeAccounts.some((a) => a.id === selectedAccountId)) {
+      setSelectedAccountId('all');
+    }
+  }, [activeAccounts, selectedAccountId]);
 
   // Filter items based on selected Category, Card (primary), and RuPay account (secondary)
   const displayedItems = useMemo(() => {
@@ -492,7 +500,7 @@ export function OrderQueueSection({
               <SelectItem value="all" className="text-xs">
                 All Accounts
               </SelectItem>
-              {accounts.map((acc) => {
+              {activeAccounts.map((acc) => {
                 const count = (selectedCategory !== 'all'
                   ? items.filter((i) => (i.benefitType || 'Other').toLowerCase() === selectedCategory.toLowerCase())
                   : items
