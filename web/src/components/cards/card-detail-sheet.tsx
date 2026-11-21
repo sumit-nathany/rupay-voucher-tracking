@@ -91,7 +91,9 @@ export function CardDetailSheet({
 
   React.useEffect(() => {
     setLocalMappings(mappings);
-  }, [mappings]);
+    const currentMappings = mappings.filter((m) => m.cardId === card.id);
+    setEditPortalAccountId(currentMappings[0]?.portalAccountId ?? '');
+  }, [mappings, card.id]);
 
   function handleCardNumberChange(val: string) {
     const raw = val.replace(/\D/g, '').slice(0, 16);
@@ -103,8 +105,11 @@ export function CardDetailSheet({
   }
 
   // Sync state whenever open or card changes
+  const prevCardIdRef = React.useRef(card.id);
   React.useEffect(() => {
     if (open) {
+      const cardChanged = prevCardIdRef.current !== card.id;
+      prevCardIdRef.current = card.id;
       setHolderId(card.holderId);
       setDisplayName(bankCardType && card.displayName === bankCardType.displayName ? '' : card.displayName);
       setLastDigits(card.lastDigits || '0000');
@@ -120,10 +125,13 @@ export function CardDetailSheet({
       setSelectedAccountIdToLink('');
       const currentMappings = mappings.filter((m) => m.cardId === card.id);
       setEditPortalAccountId(currentMappings[0]?.portalAccountId ?? '');
-      setFeedback(null);
-      setMode('view');
+      if (cardChanged) {
+        setFeedback(null);
+        setError(null);
+        setMode('view');
+      }
     }
-  }, [open, card, bankCardType, mappings]);
+  }, [open, card, bankCardType, mappings, setError]);
 
   const label = formatCardLabel({
     holderName: holder?.name,
@@ -522,11 +530,17 @@ export function CardDetailSheet({
                   )}
                 </div>
 
-                {/* Feedback Alerts */}
+                {/* Feedback & Error Alerts */}
                 {feedback && (
                   <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                     <span>{feedback}</span>
+                  </div>
+                )}
+                {error && (
+                  <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <span>{error}</span>
                   </div>
                 )}
 
@@ -562,7 +576,7 @@ export function CardDetailSheet({
                               Payment details not configured
                             </p>
                             <p className="text-muted-foreground text-[11px] leading-relaxed">
-                              You can link this card to RuPay accounts now. Configure full card details (16-digit card number, expiry, CVV) in Edit mode when ready for automated ordering sweeps.
+                              Configure payment details (16-digit card number, expiry date, CVV) in Edit mode before linking this card to RuPay accounts for automated ordering sweeps.
                             </p>
                           </div>
                           <Button
@@ -633,7 +647,11 @@ export function CardDetailSheet({
                               id="link-portal-account-select"
                               disabled={pending || !hasValidPaymentDetails}
                               value={selectedAccountIdToLink}
-                              onChange={(e) => setSelectedAccountIdToLink(e.target.value)}
+                              onChange={(e) => {
+                                setError(null);
+                                setFeedback(null);
+                                setSelectedAccountIdToLink(e.target.value);
+                              }}
                               className="flex h-8 flex-1 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
                               <option value="">

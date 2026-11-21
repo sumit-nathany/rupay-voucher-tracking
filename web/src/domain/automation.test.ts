@@ -589,6 +589,37 @@ describe('automation domain', () => {
 
     const mappings3 = await listPortalCardMappings(ctx);
     expect(mappings3.filter((m) => m.cardId === card.id).length).toBe(0);
+
+    // Test case: card is mapped to an account that later becomes inactive
+    await setCardPortalAccounts(ctx, {
+      cardId: card.id,
+      portalAccountIds: [acc1.id],
+    });
+    // Mark acc1 as inactive
+    await db.update(portalAccounts).set({ active: false }).where(eq(portalAccounts.id, acc1.id));
+
+    // Linking to an additional active account (acc2) while acc1 is inactive must succeed!
+    await setCardPortalAccounts(ctx, {
+      cardId: card.id,
+      portalAccountIds: [acc1.id, acc2.id],
+    });
+    const mappingsWithInactive = await listPortalCardMappings(ctx);
+    expect(mappingsWithInactive.filter((m) => m.cardId === card.id).map((m) => m.portalAccountId).sort()).toEqual(
+      [acc1.id, acc2.id].sort(),
+    );
+
+    // Newly adding an inactive account must still be rejected
+    const inactiveAcc = await createPortalAccount(ctx, {
+      label: 'Acc Inactive New',
+      credentials: { loginId: 'inactive_new@test.com', password: 'pwd' },
+    });
+    await db.update(portalAccounts).set({ active: false }).where(eq(portalAccounts.id, inactiveAcc.id));
+    await expect(
+      setCardPortalAccounts(ctx, {
+        cardId: card.id,
+        portalAccountIds: [acc1.id, acc2.id, inactiveAcc.id],
+      }),
+    ).rejects.toThrow('Cannot assign card to an inactive RuPay account');
   });
 
   it('sets and updates card assignments for a portal account', async () => {

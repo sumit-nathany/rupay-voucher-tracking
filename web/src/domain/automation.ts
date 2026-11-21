@@ -756,8 +756,28 @@ export async function setCardPortalAccounts(
     if (accs.length !== portalAccountIds.length) {
       throw new NotFoundError('One or more portal accounts not found in workspace');
     }
-    if (accs.some((a) => !a.active)) {
-      throw new ValidationError('Cannot assign card to an inactive RuPay account');
+
+    // Get existing mappings for this card
+    const existingMappings = await ctx.db
+      .select()
+      .from(portalCardMappings)
+      .where(
+        and(
+          eq(portalCardMappings.workspaceId, ctx.workspaceId),
+          eq(portalCardMappings.cardId, cardId),
+        ),
+      );
+
+    const existingAccountIds = new Set(existingMappings.map((m) => m.portalAccountId));
+    const toAdd = portalAccountIds.filter((accId) => !existingAccountIds.has(accId));
+
+    // Verify newly added accounts are active
+    const accMap = new Map(accs.map((a) => [a.id, a]));
+    for (const accId of toAdd) {
+      const a = accMap.get(accId);
+      if (!a?.active) {
+        throw new ValidationError('Cannot assign card to an inactive RuPay account');
+      }
     }
 
     // Strict Guardrail: Validate card has valid payment details configured
@@ -772,23 +792,32 @@ export async function setCardPortalAccounts(
     }
 
     if (!validDecryptedDetails) {
+      // Fallback: check existing mappings for this card
+      for (const em of existingMappings) {
+        if (em.paymentDetailsEncrypted) {
+          try {
+            const dec = decryptPaymentDetails(em.paymentDetailsEncrypted, em.id);
+            if (isValidPaymentDetails(dec)) {
+              validDecryptedDetails = dec;
+              // Backfill payment details to cards table so card has them going forward
+              const cardEncrypted = encryptPaymentDetails(dec, cardId);
+              await ctx.db
+                .update(cards)
+                .set({ paymentDetailsEncrypted: cardEncrypted })
+                .where(and(eq(cards.workspaceId, ctx.workspaceId), eq(cards.id, cardId)));
+              break;
+            }
+          } catch {}
+        }
+      }
+    }
+
+    if (!validDecryptedDetails) {
       throw new ValidationError(
         'Cannot assign card: Payment details (card number, expiry date, CVV) must be configured on the card before assigning it to a portal account. Please add payment details under Cards.',
       );
     }
 
-    // Get existing mappings for this card
-    const existingMappings = await ctx.db
-      .select()
-      .from(portalCardMappings)
-      .where(
-        and(
-          eq(portalCardMappings.workspaceId, ctx.workspaceId),
-          eq(portalCardMappings.cardId, cardId),
-        ),
-      );
-
-    const existingAccountIds = new Set(existingMappings.map((m) => m.portalAccountId));
     const desiredAccountIds = new Set(portalAccountIds);
 
     // Delete mappings that are no longer selected
@@ -805,7 +834,6 @@ export async function setCardPortalAccounts(
     }
 
     // Insert mappings for newly selected accounts (inheriting payment details)
-    const toAdd = portalAccountIds.filter((accId) => !existingAccountIds.has(accId));
     for (const accId of toAdd) {
       const mappingId = crypto.randomUUID();
       const mappingEncrypted = validDecryptedDetails
@@ -850,7 +878,24 @@ export async function setPortalAccountCards(
     .from(portalAccounts)
     .where(and(eq(portalAccounts.workspaceId, ctx.workspaceId), eq(portalAccounts.id, portalAccountId)));
   if (!acc) throw new NotFoundError('Portal account not found in workspace');
-  if (!acc.active) throw new ValidationError('Cannot map cards to an inactive RuPay account');
+
+  // Get existing mappings for this portal account
+  const existingMappings = await ctx.db
+    .select()
+    .from(portalCardMappings)
+    .where(
+      and(
+        eq(portalCardMappings.workspaceId, ctx.workspaceId),
+        eq(portalCardMappings.portalAccountId, portalAccountId),
+      ),
+    );
+
+  const existingCardIds = new Set(existingMappings.map((m) => m.cardId));
+  const toAdd = cardIds.filter((cid) => !existingCardIds.has(cid));
+
+  if (toAdd.length > 0 && !acc.active) {
+    throw new ValidationError('Cannot map cards to an inactive RuPay account');
+  }
 
   if (cardIds.length > 0) {
     // Verify all cards belong to workspace
@@ -884,6 +929,35 @@ export async function setPortalAccountCards(
       }
 
       if (!validDecryptedDetails) {
+        // Fallback: check existing mappings for this card
+        const cardExistingMappings = await ctx.db
+          .select({ id: portalCardMappings.id, paymentDetailsEncrypted: portalCardMappings.paymentDetailsEncrypted })
+          .from(portalCardMappings)
+          .where(
+            and(
+              eq(portalCardMappings.workspaceId, ctx.workspaceId),
+              eq(portalCardMappings.cardId, c.id),
+            ),
+          );
+        for (const em of cardExistingMappings) {
+          if (em.paymentDetailsEncrypted) {
+            try {
+              const dec = decryptPaymentDetails(em.paymentDetailsEncrypted, em.id);
+              if (isValidPaymentDetails(dec)) {
+                validDecryptedDetails = dec;
+                const cardEncrypted = encryptPaymentDetails(dec, c.id);
+                await ctx.db
+                  .update(cards)
+                  .set({ paymentDetailsEncrypted: cardEncrypted })
+                  .where(and(eq(cards.workspaceId, ctx.workspaceId), eq(cards.id, c.id)));
+                break;
+              }
+            } catch {}
+          }
+        }
+      }
+
+      if (!validDecryptedDetails) {
         throw new ValidationError(
           'Cannot assign card: Payment details (card number, expiry date, CVV) must be configured on all cards before assigning them to a portal account. Please add payment details under Cards.',
         );
@@ -891,18 +965,6 @@ export async function setPortalAccountCards(
       cardMap.set(c.id, validDecryptedDetails);
     }
 
-    // Get existing mappings for this portal account
-    const existingMappings = await ctx.db
-      .select()
-      .from(portalCardMappings)
-      .where(
-        and(
-          eq(portalCardMappings.workspaceId, ctx.workspaceId),
-          eq(portalCardMappings.portalAccountId, portalAccountId),
-        ),
-      );
-
-    const existingCardIds = new Set(existingMappings.map((m) => m.cardId));
     const desiredCardIds = new Set(cardIds);
 
     // Delete mappings that are no longer selected
@@ -919,7 +981,6 @@ export async function setPortalAccountCards(
     }
 
     // Insert mappings for newly selected cards (inheriting payment details)
-    const toAdd = cardIds.filter((cid) => !existingCardIds.has(cid));
     for (const cid of toAdd) {
       const validDetails = cardMap.get(cid);
       const mappingId = crypto.randomUUID();
