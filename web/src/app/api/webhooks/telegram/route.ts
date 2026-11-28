@@ -10,6 +10,7 @@ import {
   benefitOptions,
 } from '@/db/schema';
 import { getTelegramClient } from '@/lib/telegram-client';
+import { maskIdentifier } from '@/lib/log-redact';
 
 function getBenefitEmoji(type: string): string {
   const t = (type || '').toLowerCase();
@@ -45,7 +46,9 @@ export async function POST(req: NextRequest) {
       const messageId = cb.message?.message_id ? String(cb.message.message_id) : null;
       const data = typeof cb.data === 'string' ? cb.data : '';
 
-      console.log(`[telegram-webhook] Callback query ${callbackQueryId} from chat ${chatId}: data="${data}"`);
+      console.log(
+        `[telegram-webhook] Callback query from chat ${maskIdentifier(chatId)}: action="${data.split(':').slice(0, 2).join(':')}"`,
+      );
 
       if (data.startsWith('preorder:proceed:')) {
         await telegram.answerCallbackQuery(callbackQueryId, 'Proceeding with order!');
@@ -522,7 +525,10 @@ export async function POST(req: NextRequest) {
     const chatId = String(message.chat.id);
     const text = message.text.trim();
 
-    console.log(`[telegram-webhook] Incoming message from chat ${chatId}: "${text}"`);
+    const maskedChatId = maskIdentifier(chatId);
+    const kind = text.startsWith('/') ? text.split(/\s+/)[0] : 'text';
+
+    console.log(`[telegram-webhook] Incoming message from chat ${maskedChatId} (kind=${kind}, len=${text.length})`);
 
     // Handle /start command
     if (text.startsWith('/start')) {
@@ -580,7 +586,7 @@ export async function POST(req: NextRequest) {
     }
 
     const otpCode = otpMatch[0];
-    console.log(`[telegram-webhook] Detected OTP code: ${otpCode} for chat ${chatId}`);
+    console.log(`[telegram-webhook] Detected OTP (len=${otpCode.length}) for chat ${maskedChatId}`);
 
     const now = new Date();
 
@@ -600,7 +606,7 @@ export async function POST(req: NextRequest) {
       .orderBy(portalOrderOtpChallenges.createdAt);
 
     if (!challenge) {
-      console.log(`[telegram-webhook] No active pending challenge found for chat ${chatId}.`);
+      console.log(`[telegram-webhook] No active pending challenge found for chat ${maskedChatId}.`);
       await telegram.sendMessage(
         chatId,
         `⚠️ No active pending bank OTP challenge found right now. If a checkout is in progress, the request may have expired or completed already.`
@@ -618,7 +624,7 @@ export async function POST(req: NextRequest) {
       })
       .where(eq(portalOrderOtpChallenges.id, challenge.id));
 
-    console.log(`[telegram-webhook] ✓ Challenge ${challenge.id} updated with OTP ${otpCode}!`);
+    console.log(`[telegram-webhook] ✓ Challenge ${challenge.id} updated with OTP (len=${otpCode.length}).`);
 
     // Send immediate acknowledgment
     await telegram.sendMessage(

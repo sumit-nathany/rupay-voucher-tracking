@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { eq, and, gt, or, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { portalOrderOtpChallenges } from '@/db/schema';
+import { maskPhoneNumber } from '@/lib/log-redact';
 
 export const preferredRegion = 'bom1';
 
@@ -62,7 +63,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ status: 'empty' }, { status: 200 });
     }
 
-    console.log(`[whatsapp-webhook] Incoming message from +${senderPhone}: "${textBody}"`);
+    const maskedPhone = maskPhoneNumber(senderPhone);
+    console.log(`[whatsapp-webhook] Incoming message from ${maskedPhone} (len=${textBody.length})`);
 
     // Extract 4 to 8 digit OTP from message body
     const otpMatch = textBody.match(/\b\d{4,8}\b/);
@@ -79,7 +81,7 @@ export async function POST(req: NextRequest) {
     }
 
     const otpCode = otpMatch[0];
-    console.log(`[whatsapp-webhook] Detected OTP code: ${otpCode} for phone ${senderPhone}`);
+    console.log(`[whatsapp-webhook] Detected OTP (len=${otpCode.length}) for phone ${maskedPhone}`);
 
     // Match against active pending challenges for this phone number
     const now = new Date();
@@ -104,7 +106,7 @@ export async function POST(req: NextRequest) {
       .orderBy(portalOrderOtpChallenges.createdAt);
 
     if (!challenge) {
-      console.log(`[whatsapp-webhook] No active pending challenge found for phone ${senderPhone}.`);
+      console.log(`[whatsapp-webhook] No active pending challenge found for phone ${maskedPhone}.`);
       if (isTwilio) {
         return new Response('<Response></Response>', {
           status: 200,
@@ -124,7 +126,7 @@ export async function POST(req: NextRequest) {
       })
       .where(eq(portalOrderOtpChallenges.id, challenge.id));
 
-    console.log(`[whatsapp-webhook] ✓ Challenge ${challenge.id} updated with OTP ${otpCode}!`);
+    console.log(`[whatsapp-webhook] ✓ Challenge ${challenge.id} updated with OTP (len=${otpCode.length}).`);
 
     // Send immediate acknowledgment
     const ackMessage = `✅ Received OTP \`${otpCode}\`! Submitting to your bank verification now...`;
