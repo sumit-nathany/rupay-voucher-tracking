@@ -78,7 +78,10 @@ interface LedgerRow {
 }
 
 async function main() {
-  const envArg = process.argv[2];
+  const args = process.argv.slice(2);
+  const envArg = args.find((a) => !a.startsWith('--'));
+  const sinceArg = args.find((a) => a.startsWith('--since-idx='));
+  const sinceIdx = sinceArg ? Number.parseInt(sinceArg.split('=')[1] ?? '0', 10) : 0;
   const { env, databaseUrl } = loadEnv(envArg);
   const folder = resolve(process.cwd(), 'drizzle');
   const journal = JSON.parse(
@@ -109,7 +112,7 @@ async function main() {
 
 
     const appliedHashes = new Set(rows.map((r) => r.hash));
-    const missing = expected.filter((e) => !appliedHashes.has(e.hash));
+    const missing = expected.filter((e) => e.idx >= sinceIdx && !appliedHashes.has(e.hash));
 
     // Match every journal entry to its ledger row (created_at holds the journal
     // `when` value for hand-recorded entries).

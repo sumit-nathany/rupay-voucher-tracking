@@ -531,6 +531,9 @@ export const notificationPreferences = app.table(
       .references(() => workspaces.id),
     holderId: uuid("holder_id").notNull().unique("notification_preferences_holder_id_key"),
     emailEnabled: boolean("email_enabled").default(true),
+    telegramEnabled: boolean("telegram_enabled"),
+    whatsappEnabled: boolean("whatsapp_enabled"),
+    digestHourIst: integer("digest_hour_ist"),
     daysBefore: integer("days_before").array().default(sql`'{7, 3, 1}'`),
     createdAt: createdAt(),
   },
@@ -540,6 +543,83 @@ export const notificationPreferences = app.table(
       columns: [t.workspaceId, t.holderId],
       foreignColumns: [cardHolders.workspaceId, cardHolders.id],
     }),
+  ],
+);
+
+export const workspaceNotificationSettings = app.table(
+  "workspace_notification_settings",
+  {
+    workspaceId: uuid("workspace_id")
+      .primaryKey()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    muted: boolean("muted").notNull().default(false),
+    emailEnabled: boolean("email_enabled").notNull().default(true),
+    telegramEnabled: boolean("telegram_enabled").notNull().default(true),
+    whatsappEnabled: boolean("whatsapp_enabled").notNull().default(false),
+    daysBefore: integer("days_before").array().notNull().default(sql`'{7,3,1}'`),
+    digestHourIst: integer("digest_hour_ist").notNull().default(9),
+    staleOrderDays: integer("stale_order_days").notNull().default(7),
+    createdAt: createdAt().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    check(
+      "workspace_notification_settings_digest_hour_check",
+      sql`${t.digestHourIst} >= 0 AND ${t.digestHourIst} <= 23`,
+    ),
+  ],
+);
+
+export const notificationUnsubscribeTokens = app.table(
+  "notification_unsubscribe_tokens",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash")
+      .notNull()
+      .unique("notification_unsubscribe_tokens_hash_key"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: createdAt().notNull(),
+  },
+  (t) => [
+    index("idx_notification_unsubscribe_workspace").on(t.workspaceId),
+  ],
+);
+
+export const catalogCardTypeRequests = app.table(
+  "catalog_card_type_requests",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    holderId: uuid("holder_id"),
+    bankName: text("bank_name").notNull(),
+    cardName: text("card_name").notNull(),
+    lastFour: text("last_four"),
+    note: text("note"),
+    status: text("status").notNull().default("pending"),
+    createdCatalogTypeId: uuid("created_catalog_type_id").references(() => bankCardTypes.id, {
+      onDelete: "set null",
+    }),
+    createdAt: createdAt().notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedByUserId: uuid("resolved_by_user_id"),
+  },
+  (t) => [
+    check(
+      "catalog_card_type_requests_status_check",
+      sql`${t.status} IN ('pending', 'approved', 'rejected')`,
+    ),
+    foreignKey({
+      name: "catalog_card_type_requests_holder_fkey",
+      columns: [t.workspaceId, t.holderId],
+      foreignColumns: [cardHolders.workspaceId, cardHolders.id],
+    }).onDelete("set null"),
+    index("idx_catalog_card_type_requests_workspace_status").on(t.workspaceId, t.status),
   ],
 );
 

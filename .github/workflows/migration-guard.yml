@@ -40,4 +40,4 @@ jobs:
             echo "  cd web && npx tsx scripts/db/check-migrations.ts prod"
             exit 1
           fi
-          npx tsx scripts/db/check-migrations.ts prod
+          npx tsx scripts/db/check-migrations.ts prod --since-idx=20

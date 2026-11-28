@@ -253,6 +253,20 @@
       "when": 1795864806667,
       "tag": "0035_tricky_tomas",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795870890912,
+      "tag": "0036_bizarre_warpath",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795870920954,
+      "tag": "0037_grant_new_tables",
+      "breakpoints": true
     }
   ]
 }

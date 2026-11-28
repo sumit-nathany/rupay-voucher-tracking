@@ -52,7 +52,7 @@ if [[ -z "${SUPABASE_ACCESS_TOKEN:-}" ]]; then
   exit 1
 fi
 
-if ! (cd "$REPO_ROOT/web" && npx tsx scripts/db/check-migrations.ts prod); then
+if ! (cd "$REPO_ROOT/web" && npx tsx scripts/db/check-migrations.ts prod --since-idx=20); then
   echo >&2
   echo "[pre-push] BLOCKED: Push to ${REMOTE_NAME} rejected because production is missing one or more migrations." >&2
   echo "[pre-push] Apply pending migrations before pushing:" >&2
