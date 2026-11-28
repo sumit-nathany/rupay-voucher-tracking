@@ -832,3 +832,17 @@ if (!isAll) {
 - **B-05** — Added mutually exclusive `?view=attention` buckets (`order_now`, `expiring_soon`, `awaiting_coupon`, `lapsed`) + `getAttentionBucketCounts`, `AttentionBar` view switcher, and saved view links.
 - **B-03** — Added atomic transactional `bulkSetInstanceStatus` + `bulkSetStatusAction` with PGlite rollback/tenant tests, plus row checkboxes and sticky bulk action bar on `/benefits`.
 - **D-01 / D-02 / D-07** — Converted benefits grid to ARIA `role="table"`/`row`/`columnheader`/`cell`, added explicit row `aria-label` buttons + focus restoration on drawer close, and restricted table `minWidth` to `md+` so mobile viewports never horizontally scroll.
+- **C-04** — Surfaced explicit curation status badge (`Curated`, `No Entitled Benefits`, or `Uncurated`) across cards list, detail drawer, and card type selector (`338abf6`).
+- **C-05** — Added "Card type not in catalog" request flow: `catalog_card_type_requests` table, `RequestCatalogEntryDialog` on `/cards`, pending requests listing, and admin review panel (`338abf6`, `8125991`).
+- **C-06** — Added redundant `add`-override detection on `/overrides`: `findRedundantOverrides` checks if official catalog added the benefit, and displays dismissible `RedundantOverridesBanner` with one-click cleanup (`e240146`).
+- **C-07** — First-run onboarding wizard: persisted dismissal state in localStorage, progress checklist, coverage status, and contextual lifecycle links (`1f325e8`).
+- **D-05** — Added instant client-side search and filtering via `ListSearchBar` across `/cards`, `/holders`, `/accounts`, and `/overrides` (`a94fdb4`).
+- **D-06** — Added instant search across bank name, card name, card network, and curation status on `/admin/catalog` (`a94fdb4`).
+- **D-10** — Added explicit `EmptyState` components for automation queue, attempts history, and admin catalog search results (`a94fdb4`).
+- **D-12** — Added warning alert banners and badges for uncurated catalog entries in `/admin/catalog` (`a94fdb4`).
+- **A-01** — Implemented reminder engine: `computeDueReminders` for `expiry`, `order_lapse`, and `stale_order`; `reminder_log` deduplication; `dispatchDueRemindersForAllWorkspaces` periodic sweep; and vitest suite (`7366251`, `8125991`).
+- **A-02** — Implemented Telegram reminder digest: `sendReminderDigest` in `TelegramClient`, `/remind` bot command for on-demand reminders, and safe `/start` workspace relinking confirmation flow (`7579ec1`).
+- **A-03** — Implemented Email reminder digest: `EmailClient` with Resend and SMTP support, mock fallback, cryptographic HMAC one-click unsubscribe tokens, and `/api/notifications/unsubscribe` route (`7579ec1`).
+- **A-04** — Implemented WhatsApp reminder channel: Meta WhatsApp Cloud API and Twilio WhatsApp client adapters, utility template compliance, and fail-safe gating on template approval (`7579ec1`, `docs/whatsapp-templates.md`).
+- **A-05** — Built `/profile` reminder settings UI: workspace notification settings card, holder-level opt-ins, channel toggles, days-before chips, stale-order threshold, and "Send test reminder" action (`ed9ca5d`).
+- **A-06** — Built in-app Attention Bell: topbar bell icon with live badge count for due reminders, popover listing urgent actions, and quick-filter navigation to `/benefits?view=attention` (`ed9ca5d`).
