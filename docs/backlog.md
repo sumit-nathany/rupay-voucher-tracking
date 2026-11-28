@@ -37,12 +37,12 @@
 
 | ID | Title | Area | Priority | Effort | Depends on |
 |---|---|---|---|---|---|
-| **A-01** | Reminder engine: expiry / order-lapse / stale-order | Proactive notifications | P1 | L | — |
-| **A-02** | Telegram digest channel | Proactive notifications | P1 | M | A-01 |
-| **A-03** | Email digest channel | Proactive notifications | P2 | M | A-01 |
-| **A-04** | WhatsApp digest channel | Proactive notifications | P3 | M | A-01, A-02 |
-| **A-05** | Reminder preferences UI | Proactive notifications | P1 | M | A-01 |
-| **A-06** | In-app attention centre (bell + unread badge) | Proactive notifications | P2 | M | A-01 |
+| **A-01** | ~~Reminder engine: expiry / order-lapse / stale-order~~ | Proactive notifications | P1 | L | Done |
+| **A-02** | ~~Telegram digest channel~~ | Proactive notifications | P1 | M | Done |
+| **A-03** | ~~Email digest channel~~ | Proactive notifications | P2 | M | Done |
+| **A-04** | ~~WhatsApp digest channel~~ *(gated on Meta template approval)* | Proactive notifications | P3 | M | Done |
+| **A-05** | ~~Reminder preferences UI~~ | Proactive notifications | P1 | M | Done |
+| **A-06** | ~~In-app attention centre (bell + unread badge)~~ | Proactive notifications | P2 | M | Done |
 | **B-01** | ~~Active-filter chips on `/benefits`~~ | Work queue / triage | P1 | S | Done |
 | **B-02** | ~~Search scope no longer silently ignores filters~~ | Work queue / triage | P0 | S | Done |
 | **B-03** | ~~Bulk status actions on the work queue~~ | Work queue / triage | P1 | L | Done |
@@ -52,25 +52,25 @@
 | **C-01** | ~~Route error boundaries + retryable `ErrorPanel`~~ | Resilience | P0 | S | Done |
 | **C-02** | ~~Guarded data loading on all authenticated pages~~ | Resilience | P0 | M | Done |
 | **C-03** | ~~Surface silent client-side action failures~~ | Resilience | P1 | M | Done |
-| **C-04** | Curation-status clarity: `uncurated` vs `no_benefits` | Onboarding | P1 | M | — |
-| **C-05** | "Card type not in catalog" request path | Onboarding | P1 | M | C-04 |
-| **C-06** | Redundant `add`-override detection (catalog catches up) | Onboarding | P2 | M | — |
-| **C-07** | First-run onboarding wizard: coverage & empty states | Onboarding | P2 | M | C-04 |
+| **C-04** | ~~Curation-status clarity: `uncurated` vs `no_benefits`~~ | Onboarding | P1 | M | Done |
+| **C-05** | ~~"Card type not in catalog" request path~~ | Onboarding | P1 | M | Done |
+| **C-06** | ~~Redundant `add`-override detection (catalog catches up)~~ | Onboarding | P2 | M | Done |
+| **C-07** | ~~First-run onboarding wizard: coverage & empty states~~ | Onboarding | P2 | M | Done |
 | **C-08** | ~~Move the browser runner to the shared attempt-reservation flow~~ | Reliability | P1 | M | Done |
-| **C-09** | Unify "today" on the Asia/Kolkata calendar date | Correctness | P0 | S | — *(fixed on `feat/cloud-run-worker`)* |
+| **C-09** | ~~Unify "today" on the Asia/Kolkata calendar date~~ | Correctness | P0 | S | Done *(fixed on `feat/cloud-run-worker`)* |
 | **C-10** | ~~A pre-push guard for schema changes~~ | Safety | P0 | S | Done |
 | **D-01** | ~~Real table semantics for the benefits list (a11y)~~ | Accessibility | P1 | M | Done |
 | **D-02** | ~~Accessible names for benefit rows (a11y)~~ | Accessibility | P2 | S | Done |
 | **D-03** | ~~Visible labels + live result counts for filters (a11y)~~ | Accessibility | P2 | S | Done |
 | **D-04** | ~~`EmptyState` announced to screen readers (a11y)~~ | Accessibility | P3 | S | Done |
-| **D-05** | Search & filter for cards / holders / accounts / overrides | Discoverability | P1 | M | — |
-| **D-06** | Search & filter for the admin catalog | Discoverability | P2 | M | — |
+| **D-05** | ~~Search & filter for cards / holders / accounts / overrides~~ | Discoverability | P1 | M | Done |
+| **D-06** | ~~Search & filter for the admin catalog~~ | Discoverability | P2 | M | Done |
 | **D-07** | ~~Mobile: benefits grid horizontal scroll & search field width~~ | Mobile | P2 | S | Done |
 | **D-08** | ~~Delete dead `mobile-app-chrome.tsx`~~ | Hygiene | P3 | S | Done |
 | **D-09** | ~~Stop logging OTPs / chat IDs / phone numbers~~ | Security hygiene | P0 | S | Done |
-| **D-10** | Missing empty states (automation, attempts, catalog) | Polish | P3 | S | — |
+| **D-10** | ~~Missing empty states (automation, attempts, catalog)~~ | Polish | P3 | S | Done |
 | **D-11** | ~~Filter-option load failure is swallowed silently~~ | Resilience | P1 | S | Done |
-| **D-12** | Warn on `uncurated` catalog rows in admin catalog | Polish | P3 | S | C-04 |
+| **D-12** | ~~Warn on `uncurated` catalog rows in admin catalog~~ | Polish | P3 | S | Done |
 
 ---
 
