@@ -1,22 +1,45 @@
+import { unstable_rethrow } from 'next/navigation';
 import { ContentStage } from '@/components/layout/content-stage';
+import { PageHeader } from '@/components/layout/page-header';
+import { ErrorPanel } from '@/components/dashboard/error-panel';
 import { getAutomationDashboardAction } from '@/actions/automation';
 import { listCards } from '@/actions/cards';
 import { listHolders } from '@/actions/holders';
 import { getCtx, isSystemAdmin } from '@/lib/session';
+import { sanitizeErrorMessage } from '@/lib/safe-error';
 import { AutomationHeader } from '@/components/automation/automation-header';
 import { AutomationDashboard } from '@/components/automation/automation-dashboard';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AutomationPage() {
-  const [ctx, dashboard, rawCards, holders] = await Promise.all([
-    getCtx(),
-    getAutomationDashboardAction(),
-    listCards(),
-    listHolders(),
-  ]);
+  let dashboard: Awaited<ReturnType<typeof getAutomationDashboardAction>>;
+  let rawCards: Awaited<ReturnType<typeof listCards>>;
+  let holders: Awaited<ReturnType<typeof listHolders>>;
+  let isAdmin = false;
 
-  const isAdmin = await isSystemAdmin(ctx.db, ctx.userId);
+  try {
+    const ctx = await getCtx();
+    [dashboard, rawCards, holders, isAdmin] = await Promise.all([
+      getAutomationDashboardAction(),
+      listCards(),
+      listHolders(),
+      isSystemAdmin(ctx.db, ctx.userId),
+    ]);
+  } catch (err) {
+    unstable_rethrow(err);
+    console.error('[automation] page load failed:', err);
+    return (
+      <ContentStage className="max-w-5xl space-y-8 sm:space-y-10 p-6 sm:p-10 [.nav-unpinned_&]:max-w-6xl [.nav-unpinned_&]:2xl:max-w-7xl">
+        <PageHeader
+          eyebrow="Ordering"
+          title="RuPay Automation"
+          description="Automated portal ordering status, accounts, and priority queue."
+        />
+        <ErrorPanel message={sanitizeErrorMessage(err, 'Could not load automation dashboard.')} />
+      </ContentStage>
+    );
+  }
 
   const holderMap = new Map(holders.map((h) => [h.id, h.name]));
 

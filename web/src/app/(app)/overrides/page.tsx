@@ -1,3 +1,4 @@
+import { unstable_rethrow } from 'next/navigation';
 import { listCardLabels } from '@/actions/cards';
 import { listHolders } from '@/actions/holders';
 import { listOverrides } from '@/actions/overrides';
@@ -6,9 +7,11 @@ import {
   listDistinctWorkspaceBenefitsAction,
 } from '@/actions/benefit-values';
 import { getCtxAndUser, isSystemAdmin } from '@/lib/session';
+import { sanitizeErrorMessage } from '@/lib/safe-error';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ErrorPanel } from '@/components/dashboard/error-panel';
 import { DeleteOverrideButton, OverrideToggle } from '@/components/overrides/override-actions';
 import { OverrideFormSheet } from '@/components/overrides/override-form';
 import { DeleteBenefitValueButton } from '@/components/overrides/benefit-value-actions';
@@ -21,15 +24,37 @@ import { formatCardLabel } from '@/domain/card-label';
 export const dynamic = 'force-dynamic';
 
 export default async function OverridesPage() {
-  const { ctx } = await getCtxAndUser();
-  const isSuperAdmin = await isSystemAdmin(ctx.db, ctx.userId);
-  const [overrides, cards, holders, benefitValues, distinctBenefits] = await Promise.all([
-    listOverrides(),
-    listCardLabels(),
-    listHolders(),
-    listBenefitValueOverridesAction(),
-    listDistinctWorkspaceBenefitsAction(),
-  ]);
+  let isSuperAdmin = false;
+  let overrides: Awaited<ReturnType<typeof listOverrides>> = [];
+  let cards: Awaited<ReturnType<typeof listCardLabels>> = [];
+  let holders: Awaited<ReturnType<typeof listHolders>> = [];
+  let benefitValues: Awaited<ReturnType<typeof listBenefitValueOverridesAction>> = [];
+  let distinctBenefits: Awaited<ReturnType<typeof listDistinctWorkspaceBenefitsAction>> = [];
+
+  try {
+    const { ctx } = await getCtxAndUser();
+    [isSuperAdmin, overrides, cards, holders, benefitValues, distinctBenefits] = await Promise.all([
+      isSystemAdmin(ctx.db, ctx.userId),
+      listOverrides(),
+      listCardLabels(),
+      listHolders(),
+      listBenefitValueOverridesAction(),
+      listDistinctWorkspaceBenefitsAction(),
+    ]);
+  } catch (err) {
+    unstable_rethrow(err);
+    console.error('[overrides] page load failed:', err);
+    return (
+      <ContentStage className="max-w-5xl space-y-6 [.nav-unpinned_&]:max-w-6xl [.nav-unpinned_&]:2xl:max-w-7xl">
+        <PageHeader
+          eyebrow="Personal catalog"
+          title="Overrides & Valuations"
+          description="Customize benefit values across all your cards, or add and hide benefits for a specific card."
+        />
+        <ErrorPanel message={sanitizeErrorMessage(err, 'Could not load overrides and valuations.')} />
+      </ContentStage>
+    );
+  }
 
   const holderById = new Map(holders.map((h) => [h.id, h.name]));
   const cardName = new Map(

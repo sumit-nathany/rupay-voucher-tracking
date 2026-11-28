@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CatalogAdmin } from '@/components/admin/catalog-admin';
+import { ErrorPanel } from '@/components/dashboard/error-panel';
 import { ContentStage } from '@/components/layout/content-stage';
 import { PageHeader } from '@/components/layout/page-header';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,7 @@ import { loadCatalogForPage } from '../load-catalog';
 export const dynamic = 'force-dynamic';
 
 export default async function CatalogEditPage() {
-  const { data, denied } = await loadCatalogForPage();
+  const { data, denied, error } = await loadCatalogForPage();
   if (denied) notFound();
 
   return (
@@ -24,12 +25,16 @@ export default async function CatalogEditPage() {
           </Button>
         }
       />
-      <CatalogAdmin
-        mode="edit"
-        variants={data!.variants}
-        types={data!.types}
-        benefitCountByTypeId={data!.benefitCountByTypeId}
-      />
+      {error || !data ? (
+        <ErrorPanel message={error ?? 'Could not load the catalog.'} />
+      ) : (
+        <CatalogAdmin
+          mode="edit"
+          variants={data.variants}
+          types={data.types}
+          benefitCountByTypeId={data.benefitCountByTypeId}
+        />
+      )}
     </ContentStage>
   );
 }
