@@ -20,7 +20,6 @@ import { CustomValuationDialog } from './custom-valuation-dialog';
 import {
   chooseOptionAction,
   getInstanceAction,
-  getInstanceOptionsAction,
   recordSaleAction,
   revealCodeAction,
   setCodeAction,
@@ -514,22 +513,14 @@ function OptionSection({
   const id = React.useId();
 
   React.useEffect(() => {
-    let current = true;
     if (inst.options) {
       setOptions(inst.options);
       return;
     }
     if (!inst.generatedFromVersion) {
       setOptions([]);
-      return;
     }
-    getInstanceOptionsAction(inst.id)
-      .then((o) => current && setOptions(o))
-      .catch(() => current && setOptions([]));
-    return () => {
-      current = false;
-    };
-  }, [inst.id, inst.options, inst.generatedFromVersion]);
+  }, [inst.options, inst.generatedFromVersion]);
 
   if (!options || options.length === 0) return null;
 

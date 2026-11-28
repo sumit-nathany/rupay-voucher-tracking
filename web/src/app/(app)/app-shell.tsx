@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { signOut } from '@/app/auth/actions';
@@ -50,9 +50,8 @@ export function AppShell({
   const closeMobile = () => setMobileOpen(false);
 
   return (
-    <Suspense fallback={null}>
-      <NavigationProgressProvider>
-        <div className="min-h-dvh flex">
+    <NavigationProgressProvider>
+      <div className="min-h-dvh flex">
       {/* Desktop sidebar: visible only on lg+ when pinned */}
       <aside
         className={cn(
@@ -282,6 +281,5 @@ export function AppShell({
       </Sheet>
         </div>
       </NavigationProgressProvider>
-    </Suspense>
   );
 }

@@ -107,7 +107,8 @@ export async function updatePortalAccountAction(input: z.infer<typeof updateAcco
   revalidatePath('/automation');
   revalidatePath('/accounts');
   revalidatePath('/benefits');
-  revalidatePath('/', 'layout');
+  revalidatePath('/cards');
+  revalidatePath('/');
   return result;
 }
 
@@ -117,7 +118,8 @@ export async function togglePortalAccountActiveAction(input: { id: string; activ
   revalidatePath('/automation');
   revalidatePath('/accounts');
   revalidatePath('/benefits');
-  revalidatePath('/', 'layout');
+  revalidatePath('/cards');
+  revalidatePath('/');
 }
 
 export async function togglePortalAccountAutomationAction(input: { id: string; enabled: boolean }) {

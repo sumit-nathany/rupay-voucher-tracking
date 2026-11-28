@@ -25,7 +25,8 @@ export async function recordSaleAction(input: Parameters<typeof d.recordSale>[1]
 }
 export async function updateDetailsAction(input: Parameters<typeof d.updateDetails>[1]) {
   const res = await d.updateDetails(await getCtx(), input);
-  revalidatePath('/', 'layout');
+  revalidatePath('/');
+  revalidatePath('/benefits');
   return res;
 }
 export async function dismissPortalRefusalAction(instanceId: string) {

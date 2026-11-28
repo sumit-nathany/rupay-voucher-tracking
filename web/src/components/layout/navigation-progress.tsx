@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState, useTransition } from 'react';
+import React, { Suspense, createContext, useContext, useEffect, useState, useTransition } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 interface NavigationProgressContextValue {
@@ -19,17 +19,26 @@ export function useNavigationProgress() {
   return useContext(NavigationProgressContext);
 }
 
+function SearchParamsNavigationReset({ onReset }: { onReset: () => void }) {
+  const searchParams = useSearchParams();
+  useEffect(() => {
+    onReset();
+  }, [searchParams, onReset]);
+  return null;
+}
+
 export function NavigationProgressProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [navigatingHref, setNavigatingHref] = useState<string | null>(null);
 
+  const clearNavigating = React.useCallback(() => setNavigatingHref(null), []);
+
   // Clear pending state whenever route pathname changes
   useEffect(() => {
     setNavigatingHref(null);
-  }, [pathname, searchParams]);
+  }, [pathname]);
 
   // Safety timeout: reset if navigation stalls for more than 12 seconds
   useEffect(() => {
@@ -55,6 +64,9 @@ export function NavigationProgressProvider({ children }: { children: React.React
 
   return (
     <NavigationProgressContext.Provider value={{ navigatingHref, isNavigating, startNavigation }}>
+      <Suspense fallback={null}>
+        <SearchParamsNavigationReset onReset={clearNavigating} />
+      </Suspense>
       <NavigationProgressBar isNavigating={isNavigating} />
       {children}
     </NavigationProgressContext.Provider>

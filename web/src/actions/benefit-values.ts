@@ -22,13 +22,20 @@ function formatActionError(err: unknown, fallback: string): string {
   return fallback;
 }
 
+function revalidateValuationRoutes() {
+  revalidatePath('/');
+  revalidatePath('/benefits');
+  revalidatePath('/overrides');
+  revalidatePath('/automation');
+}
+
 export async function changeBenefitValueAction(
   input: d.ChangeBenefitValueInput,
 ): Promise<ActionResult<d.ChangeBenefitValueResult>> {
   try {
     const ctx = await getCtx();
     const res = await d.changeBenefitValue(ctx, input);
-    revalidatePath('/', 'layout');
+    revalidateValuationRoutes();
     return { success: true, data: res };
   } catch (err: unknown) {
     console.error('[changeBenefitValueAction]', err);
@@ -63,7 +70,7 @@ export async function upsertBenefitValueOverrideAction(input: {
   try {
     const ctx = await getCtx();
     const res = await d.upsertBenefitValueOverride(ctx, input);
-    revalidatePath('/', 'layout');
+    revalidateValuationRoutes();
     return { success: true, data: res };
   } catch (err: unknown) {
     console.error('[upsertBenefitValueOverrideAction]', err);
@@ -81,7 +88,7 @@ export async function deleteBenefitValueOverrideAction(input: {
   try {
     const ctx = await getCtx();
     await d.deleteBenefitValueOverride(ctx, input);
-    revalidatePath('/', 'layout');
+    revalidateValuationRoutes();
     return { success: true };
   } catch (err: unknown) {
     console.error('[deleteBenefitValueOverrideAction]', err);
