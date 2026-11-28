@@ -15,6 +15,7 @@ import { isSystemAdmin } from '@/lib/session';
 import { inferOfferKind, OFFER_KINDS, type OfferKind } from '@/domain/benefit-offer-kind';
 import { parseCardList } from '@/lib/card-list';
 import { computePeriods, type Frequency } from '@/lib/periods';
+import { invalidateCatalogCache } from '@/lib/catalog-cache';
 
 // Admin-only curation of the shared catalog (PLAN.md Phase 3 / Database notes).
 // Global tables: no workspace scoping applies; access is gated by system_admins
@@ -827,6 +828,7 @@ export async function setCurationStatus(
     .where(eq(bankCardTypes.id, p.bankCardTypeId))
     .returning({ id: bankCardTypes.id, curationStatus: bankCardTypes.curationStatus });
   if (!row) throw new NotFoundError('Bank card type not found');
+  invalidateCatalogCache(ctx.db);
   return row;
 }
 
@@ -1048,6 +1050,7 @@ export async function createVariant(ctx: Ctx, input: z.input<typeof variantCreat
       .insert(cardVariants)
       .values({ name: p.name })
       .returning({ id: cardVariants.id });
+    invalidateCatalogCache(ctx.db);
     return row;
   } catch (e) {
     if (isUniqueViolation(e)) throw new CatalogRuleError(`A variant named "${p.name}" already exists`);
@@ -1066,6 +1069,7 @@ export async function updateVariant(ctx: Ctx, input: z.input<typeof variantUpdat
       .where(eq(cardVariants.id, id))
       .returning({ id: cardVariants.id });
     if (!row) throw new NotFoundError('Variant not found');
+    invalidateCatalogCache(ctx.db);
     return row;
   } catch (e) {
     if (isUniqueViolation(e)) throw new CatalogRuleError('Another variant already has that name');
@@ -1093,6 +1097,9 @@ export async function addCardTypes(
     .values(ok.map((displayName) => ({ displayName, variantId: p.variantId })))
     .onConflictDoNothing()
     .returning({ id: bankCardTypes.id });
+  if (inserted.length > 0) {
+    invalidateCatalogCache(ctx.db);
+  }
   return { added: inserted.length, skipped: ok.length - inserted.length, tooLong };
 }
 
@@ -1112,6 +1119,7 @@ export async function updateCardType(ctx: Ctx, input: z.input<typeof cardTypeUpd
       .where(eq(bankCardTypes.id, id))
       .returning({ id: bankCardTypes.id });
     if (!row) throw new NotFoundError('Card not found');
+    invalidateCatalogCache(ctx.db);
     return row;
   } catch (e) {
     if (isUniqueViolation(e)) throw new CatalogRuleError('That variant already has a card with this name');

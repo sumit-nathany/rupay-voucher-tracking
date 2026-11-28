@@ -1,8 +1,9 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
-import { bankCardTypes, benefits, benefitInstances, cardBenefitOverrides, cards, cardHolders, workspaces } from '@/db/schema';
+import { bankCardTypes, benefits, benefitInstances, cardBenefitOverrides, cards, cardHolders, cardVariants, workspaces } from '@/db/schema';
 import { NotFoundError, type Ctx, type Database } from '@/lib/context';
+import { invalidateCatalogCache } from '@/lib/catalog-cache';
 import * as d from './workspace-data';
 
 let db: Database;
@@ -362,6 +363,38 @@ describe('overrides', () => {
     await expect(
       db.insert(cardBenefitOverrides).values({ workspaceId: A.workspaceId, cardId: cardB, bankCardTypeId: typeX, kind: 'add', benefitType: 't', exactBenefit: 'e', frequency: 'Annual', instanceCount: 1 }),
     ).rejects.toThrow();
+  });
+});
+
+describe('catalog caching', () => {
+  it('listCardVariants and listBankCardTypes cache results and invalidate cleanly', async () => {
+    const initialVariants = await d.listCardVariants(A);
+    const initialTypes = await d.listBankCardTypes(A);
+
+    // Insert directly into DB without going through domain admin invalidation
+    const [insertedVariant] = await db
+      .insert(cardVariants)
+      .values({ name: 'Special Platinum Variant' })
+      .returning();
+    const [insertedType] = await db
+      .insert(bankCardTypes)
+      .values({ displayName: 'Direct Inserted Card', variantId: insertedVariant.id })
+      .returning();
+
+    // Cache should still return old lists
+    const cachedVariants = await d.listCardVariants(A);
+    const cachedTypes = await d.listBankCardTypes(A);
+    expect(cachedVariants.length).toBe(initialVariants.length);
+    expect(cachedTypes.length).toBe(initialTypes.length);
+
+    // Invalidate cache
+    invalidateCatalogCache(A.db);
+
+    // Fresh fetch picks up newly inserted rows
+    const freshVariants = await d.listCardVariants(A);
+    const freshTypes = await d.listBankCardTypes(A);
+    expect(freshVariants.map((v) => v.id)).toContain(insertedVariant.id);
+    expect(freshTypes.map((t) => t.id)).toContain(insertedType.id);
   });
 });
 

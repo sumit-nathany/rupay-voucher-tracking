@@ -9,6 +9,7 @@
  */
 import { and, asc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { getOrSetCatalogCache } from '@/lib/catalog-cache';
 import {
   bankCardTypes,
   benefits,
@@ -156,11 +157,13 @@ export async function deleteHolder(ctx: Ctx, input: unknown) {
 
 /** Active card variants, in portal order, for the first step of the card picker. */
 export async function listCardVariants(ctx: Ctx) {
-  return ctx.db
-    .select({ id: cardVariants.id, name: cardVariants.name })
-    .from(cardVariants)
-    .where(eq(cardVariants.active, true))
-    .orderBy(asc(cardVariants.sortOrder), asc(cardVariants.name));
+  return getOrSetCatalogCache(ctx.db, 'card_variants', async () =>
+    ctx.db
+      .select({ id: cardVariants.id, name: cardVariants.name })
+      .from(cardVariants)
+      .where(eq(cardVariants.active, true))
+      .orderBy(asc(cardVariants.sortOrder), asc(cardVariants.name)),
+  );
 }
 
 /**
@@ -168,17 +171,19 @@ export async function listCardVariants(ctx: Ctx) {
  * callers filter on `active` for the picker). Global data.
  */
 export async function listBankCardTypes(ctx: Ctx) {
-  return ctx.db
-    .select({
-      id: bankCardTypes.id,
-      displayName: bankCardTypes.displayName,
-      variantId: bankCardTypes.variantId,
-      active: bankCardTypes.active,
-      network: bankCardTypes.network,
-      curationStatus: bankCardTypes.curationStatus,
-    })
-    .from(bankCardTypes)
-    .orderBy(asc(bankCardTypes.displayName));
+  return getOrSetCatalogCache(ctx.db, 'bank_card_types', async () =>
+    ctx.db
+      .select({
+        id: bankCardTypes.id,
+        displayName: bankCardTypes.displayName,
+        variantId: bankCardTypes.variantId,
+        active: bankCardTypes.active,
+        network: bankCardTypes.network,
+        curationStatus: bankCardTypes.curationStatus,
+      })
+      .from(bankCardTypes)
+      .orderBy(asc(bankCardTypes.displayName)),
+  );
 }
 
 // ── cards ───────────────────────────────────────────────────────────────────
@@ -193,10 +198,8 @@ async function resolveCardDisplayName(
 ): Promise<string> {
   const clean = nickname?.trim();
   if (clean) return clean;
-  const [type] = await ctx.db
-    .select({ displayName: bankCardTypes.displayName })
-    .from(bankCardTypes)
-    .where(eq(bankCardTypes.id, bankCardTypeId));
+  const types = await listBankCardTypes(ctx);
+  const type = types.find((t) => t.id === bankCardTypeId);
   if (!type) throw new ValidationError('Unknown card type');
   return type.displayName;
 }
@@ -317,17 +320,11 @@ export async function getCard(ctx: Ctx, input: unknown) {
 
 export async function createCard(ctx: Ctx, input: unknown) {
   const v = parse(cardCreate, input);
-  const [, [type]] = await Promise.all([
+  const [, types] = await Promise.all([
     getHolder(ctx, { id: v.holderId }), // same-workspace check (DB composite FK is the backstop)
-    ctx.db
-      .select({
-        id: bankCardTypes.id,
-        active: bankCardTypes.active,
-        displayName: bankCardTypes.displayName,
-      })
-      .from(bankCardTypes)
-      .where(eq(bankCardTypes.id, v.bankCardTypeId)),
+    listBankCardTypes(ctx),
   ]);
+  const type = types.find((t) => t.id === v.bankCardTypeId);
   if (!type) throw new ValidationError('Unknown card type');
   if (type.active === false) throw new ValidationError('This card type is no longer available');
   const displayName = v.displayName?.trim() || type.displayName;

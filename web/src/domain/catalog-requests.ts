@@ -10,6 +10,7 @@ import {
 import { NotFoundError, type Ctx } from '@/lib/context';
 import { assertSystemAdmin, CatalogRuleError } from './catalog-admin';
 import { ValidationError } from './workspace-data';
+import { invalidateCatalogCache } from '@/lib/catalog-cache';
 
 const uuid = z.string().uuid();
 
@@ -212,6 +213,8 @@ export async function approveCatalogCardTypeRequest(
         resolvedByUserId: ctx.userId,
       })
       .where(eq(catalogCardTypeRequests.id, req.id));
+
+    invalidateCatalogCache(ctx.db);
 
     return {
       requestId: req.id,
