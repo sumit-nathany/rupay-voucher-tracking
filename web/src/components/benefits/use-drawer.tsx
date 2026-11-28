@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useCallback, useState, useTransition } from 'react';
+import { useCallback, useRef, useState, useTransition } from 'react';
 import { BenefitDrawer } from '@/components/benefit-detail/benefit-drawer';
 import { listItemToView } from '@/components/benefit-detail/helpers';
 import type { InstanceListItem } from '@/domain/instance-queries';
@@ -23,15 +23,30 @@ export function useBenefitDrawer(options?: UseBenefitDrawerOptions) {
   const [label, setLabel] = useState<DrawerLabel | undefined>();
   const [initialData, setInitialData] = useState<InstanceView | null>(null);
   const [, startRefresh] = useTransition();
+  const returnFocusRef = useRef<HTMLElement | null>(null);
 
   const onChanged = useCallback(() => {
     // Refresh in background without blocking the open drawer with a full-screen loading overlay.
     startRefresh(() => router.refresh());
   }, [router]);
 
+  const handleOpenChange = useCallback((nextOpen: boolean) => {
+    setOpen(nextOpen);
+    if (!nextOpen && returnFocusRef.current) {
+      const target = returnFocusRef.current;
+      returnFocusRef.current = null;
+      requestAnimationFrame(() => {
+        if (target.isConnected) target.focus();
+      });
+    }
+  }, []);
+
   const portalAccounts = options?.portalAccounts;
   const open = useCallback(
     (instanceId: string, l?: DrawerLabel, initial?: InstanceListItem | InstanceView) => {
+      if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+        returnFocusRef.current = document.activeElement;
+      }
       setId(instanceId);
       setLabel(l);
       if (initial) {
@@ -52,7 +67,7 @@ export function useBenefitDrawer(options?: UseBenefitDrawerOptions) {
       title={label?.title}
       subtitle={label?.subtitle}
       open={isOpen}
-      onOpenChange={setOpen}
+      onOpenChange={handleOpenChange}
       onChanged={onChanged}
     />
   );

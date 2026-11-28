@@ -45,9 +45,9 @@
 | **A-06** | In-app attention centre (bell + unread badge) | Proactive notifications | P2 | M | A-01 |
 | **B-01** | ~~Active-filter chips on `/benefits`~~ | Work queue / triage | P1 | S | Done |
 | **B-02** | ~~Search scope no longer silently ignores filters~~ | Work queue / triage | P0 | S | Done |
-| **B-03** | Bulk status actions on the work queue | Work queue / triage | P1 | L | B-05 |
+| **B-03** | ~~Bulk status actions on the work queue~~ | Work queue / triage | P1 | L | Done |
 | **B-04** | ~~Server-side pagination + filtering for `listInstances`~~ | Work queue / triage | P1 | M | Done |
-| **B-05** | "Needs attention" saved views (default landing) | Work queue / triage | P1 | M | B-01, B-04 |
+| **B-05** | ~~"Needs attention" saved views (default landing)~~ | Work queue / triage | P1 | M | Done |
 | **B-06** | ~~Push `offerKind` / `lapsed` filtering into SQL~~ | Work queue / triage | P2 | S | Done |
 | **C-01** | ~~Route error boundaries + retryable `ErrorPanel`~~ | Resilience | P0 | S | Done |
 | **C-02** | ~~Guarded data loading on all authenticated pages~~ | Resilience | P0 | M | Done |
@@ -59,13 +59,13 @@
 | **C-08** | ~~Move the browser runner to the shared attempt-reservation flow~~ | Reliability | P1 | M | Done |
 | **C-09** | Unify "today" on the Asia/Kolkata calendar date | Correctness | P0 | S | — *(fixed on `feat/cloud-run-worker`)* |
 | **C-10** | ~~A pre-push guard for schema changes~~ | Safety | P0 | S | Done |
-| **D-01** | Real table semantics for the benefits list (a11y) | Accessibility | P1 | M | — |
-| **D-02** | Accessible names for benefit rows (a11y) | Accessibility | P2 | S | D-01 |
+| **D-01** | ~~Real table semantics for the benefits list (a11y)~~ | Accessibility | P1 | M | Done |
+| **D-02** | ~~Accessible names for benefit rows (a11y)~~ | Accessibility | P2 | S | Done |
 | **D-03** | ~~Visible labels + live result counts for filters (a11y)~~ | Accessibility | P2 | S | Done |
 | **D-04** | ~~`EmptyState` announced to screen readers (a11y)~~ | Accessibility | P3 | S | Done |
 | **D-05** | Search & filter for cards / holders / accounts / overrides | Discoverability | P1 | M | — |
 | **D-06** | Search & filter for the admin catalog | Discoverability | P2 | M | — |
-| **D-07** | Mobile: benefits grid horizontal scroll & search field width | Mobile | P2 | S | — |
+| **D-07** | ~~Mobile: benefits grid horizontal scroll & search field width~~ | Mobile | P2 | S | Done |
 | **D-08** | ~~Delete dead `mobile-app-chrome.tsx`~~ | Hygiene | P3 | S | Done |
 | **D-09** | ~~Stop logging OTPs / chat IDs / phone numbers~~ | Security hygiene | P0 | S | Done |
 | **D-10** | Missing empty states (automation, attempts, catalog) | Polish | P3 | S | — |
@@ -829,3 +829,6 @@ if (!isAll) {
 - **C-03** — Surfaced client-side action errors with `role="alert"` banners and accurate optimistic rollback in `web/src/components/automation/order-queue-section.tsx`.
 - **D-03** — Added visible accessible labels for all `/benefits` filter controls, full-width mobile search input, and `aria-live="polite"` result count announcements.
 - **D-04** — Added `role="status"` to `EmptyState` (`web/src/components/layout/empty-state.tsx`).
+- **B-05** — Added mutually exclusive `?view=attention` buckets (`order_now`, `expiring_soon`, `awaiting_coupon`, `lapsed`) + `getAttentionBucketCounts`, `AttentionBar` view switcher, and saved view links.
+- **B-03** — Added atomic transactional `bulkSetInstanceStatus` + `bulkSetStatusAction` with PGlite rollback/tenant tests, plus row checkboxes and sticky bulk action bar on `/benefits`.
+- **D-01 / D-02 / D-07** — Converted benefits grid to ARIA `role="table"`/`row`/`columnheader`/`cell`, added explicit row `aria-label` buttons + focus restoration on drawer close, and restricted table `minWidth` to `md+` so mobile viewports never horizontally scroll.

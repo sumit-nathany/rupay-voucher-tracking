@@ -1,10 +1,18 @@
 'use client';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { Gift } from 'lucide-react';
+import { memo, useCallback, useEffect, useId, useMemo, useState, useTransition } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { CheckSquare, Gift, Loader2, X } from 'lucide-react';
+import { bulkSetStatusAction } from '@/actions/instances';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { formatINR } from '@/components/dashboard/format';
+import {
+  BULK_ACTION_OPTIONS,
+  getLegalBulkTargets,
+  type BulkStatusTarget,
+} from '@/domain/bulk-status';
 import type { InstanceListItem } from '@/domain/instance-queries';
+import { messageFor } from '@/components/holders/form-kit';
 import { cn } from '@/lib/utils';
 import { formatCardLabel } from '@/domain/card-label';
 import { benefitLabel } from './label';
@@ -37,213 +45,250 @@ import { BenefitsPager } from './benefits-pager';
 
 interface RowProps {
   it: InstanceListItem;
+  selected: boolean;
+  onToggleSelect: (id: string) => void;
   onOpen: (id: string, l?: { title: string; subtitle: string }, initial?: InstanceListItem) => void;
   activeColumns: ColumnDefinition[];
   gridTemplate: string;
   hasCol: (id: ColumnId) => boolean;
 }
 
-const Row = memo(function Row({ it, onOpen, activeColumns, gridTemplate, hasCol }: RowProps) {
+const Row = memo(function Row({
+  it,
+  selected,
+  onToggleSelect,
+  onOpen,
+  activeColumns,
+  gridTemplate,
+  hasCol,
+}: RowProps) {
   const muted = it.status === 'Withdrawn' || it.status === 'Skipped';
   const cardLabel = formatCardLabel({
     holderName: it.holderName,
     cardName: it.cardName,
     lastDigits: it.cardLastDigits,
   });
+  const label = benefitLabel(it);
+  const accessibleRowName = `Open details: ${label}, ${formatINR(it.value)}, on ${cardLabel}, status ${it.status}`;
+
+  const openDrawer = () =>
+    onOpen(
+      it.id,
+      {
+        title: `${it.benefitType}: ${label}`,
+        subtitle: `${cardLabel}${it.rupayBookingId ? ` · Booking: ${it.rupayBookingId}` : ''}`,
+      },
+      it,
+    );
+
+  const primaryTriggerColumnId = hasCol('benefit') ? 'benefit' : activeColumns[0]?.id;
 
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() =>
-          onOpen(
-            it.id,
-            {
-              title: `${it.benefitType}: ${benefitLabel(it)}`,
-              subtitle: `${cardLabel}${it.rupayBookingId ? ` · Booking: ${it.rupayBookingId}` : ''}`,
-            },
-            it,
-          )
+    <li
+      role="row"
+      aria-selected={selected}
+      onClick={(e) => {
+        const target = e.target as HTMLElement;
+        if (target.closest('input, button, a')) return;
+        openDrawer();
+      }}
+      className={cn(
+        'w-full cursor-pointer px-4 py-3.5 text-left transition-colors duration-200 hover:bg-accent/80',
+        'md:grid md:items-center md:gap-4',
+        selected && 'bg-primary/[0.04]',
+        muted && 'opacity-70',
+      )}
+      style={{
+        gridTemplateColumns: gridTemplate,
+      }}
+    >
+      {/* Desktop selection checkbox cell */}
+      <div role="cell" className="hidden md:flex items-center justify-center">
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={() => onToggleSelect(it.id)}
+          aria-label={`Select ${label} on ${cardLabel}`}
+          className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+        />
+      </div>
+
+      {/* Desktop grid columns */}
+      {activeColumns.map((col) => {
+        const isTriggerCol = col.id === primaryTriggerColumnId;
+        switch (col.id) {
+          case 'category':
+            return (
+              <div key={col.id} role="cell" className="hidden min-w-0 truncate text-sm text-muted-foreground md:block" title={it.benefitType}>
+                {isTriggerCol ? (
+                  <button
+                    type="button"
+                    aria-label={accessibleRowName}
+                    onClick={openDrawer}
+                    className="truncate text-left hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                  >
+                    {it.benefitType}
+                  </button>
+                ) : (
+                  it.benefitType
+                )}
+              </div>
+            );
+
+          case 'benefit':
+            return (
+              <div
+                key={col.id}
+                role="cell"
+                className={cn(
+                  'hidden min-w-0 truncate text-sm font-medium md:block',
+                  it.status === 'Withdrawn' && 'line-through decoration-muted-foreground/60',
+                )}
+                title={label}
+              >
+                <button
+                  type="button"
+                  aria-label={accessibleRowName}
+                  onClick={openDrawer}
+                  className="max-w-full truncate text-left hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                >
+                  {label}
+                </button>
+              </div>
+            );
+
+          case 'card':
+            return (
+              <div
+                key={col.id}
+                role="cell"
+                className="hidden min-w-0 truncate text-sm text-muted-foreground md:block"
+                title={cardLabel}
+              >
+                <span>{cardLabel}</span>
+                {!hasCol('portalAccount') && it.portalAccountLabel && (
+                  <span className="text-muted-foreground/75"> · {it.portalAccountLabel}</span>
+                )}
+                {!hasCol('rupayBookingId') && it.rupayBookingId && (
+                  <span className="text-muted-foreground/75"> · Booking: {it.rupayBookingId}</span>
+                )}
+              </div>
+            );
+
+          case 'rupayBookingId':
+            return (
+              <div key={col.id} role="cell" className="hidden min-w-0 truncate text-xs md:block">
+                {it.rupayBookingId ? (
+                  <span
+                    className="inline-flex max-w-full truncate items-center rounded border border-border/70 bg-muted/80 px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground"
+                    title={it.rupayBookingId}
+                  >
+                    {it.rupayBookingId}
+                  </span>
+                ) : (
+                  <span className="text-xs text-muted-foreground/40">—</span>
+                )}
+              </div>
+            );
+
+          case 'portalAccount':
+            return (
+              <div
+                key={col.id}
+                role="cell"
+                className="hidden min-w-0 truncate text-xs text-muted-foreground md:block"
+                title={it.portalAccountLabel ?? ''}
+              >
+                {it.portalAccountLabel ?? <span className="text-muted-foreground/40">—</span>}
+              </div>
+            );
+
+          case 'period':
+            return (
+              <div key={col.id} role="cell" className="hidden min-w-0 truncate text-xs font-medium text-muted-foreground md:block">
+                {it.periodLabel}
+              </div>
+            );
+
+          case 'orderDate':
+            return (
+              <div key={col.id} role="cell" className="hidden min-w-0 truncate text-xs text-muted-foreground md:block">
+                {formatDate(it.orderDate)}
+              </div>
+            );
+
+          case 'expiryDate':
+            return (
+              <div key={col.id} role="cell" className="hidden min-w-0 truncate text-xs text-muted-foreground md:block">
+                {formatDate(it.expiryDate)}
+              </div>
+            );
+
+          case 'deadline':
+            return (
+              <div key={col.id} role="cell" className="hidden min-w-0 truncate text-xs text-muted-foreground md:block">
+                {formatDate(it.orderDeadline)}
+              </div>
+            );
+
+          case 'frequency':
+            return (
+              <div key={col.id} role="cell" className="hidden min-w-0 truncate text-xs text-muted-foreground md:block">
+                {it.frequency}
+              </div>
+            );
+
+          case 'value':
+            return (
+              <div key={col.id} role="cell" className="hidden text-right text-sm font-medium tabular-nums text-foreground md:block">
+                {formatINR(it.value)}
+              </div>
+            );
+
+          case 'status':
+            return (
+              <div key={col.id} role="cell" className="hidden md:flex flex-wrap items-center justify-end gap-1.5">
+                <StatusBadge item={it} />
+                {it.offerKind === 'discount' && (
+                  <Badge variant="secondary" title="Discount coupon — not a standard gift voucher">
+                    Discount
+                  </Badge>
+                )}
+                {it.hasCode && (
+                  <Badge variant="outline" className="gap-1" title="A voucher code is stored">
+                    <Gift className="h-3 w-3" aria-hidden /> Code
+                  </Badge>
+                )}
+              </div>
+            );
+
+          case 'comments':
+            return (
+              <div key={col.id} role="cell" className="hidden min-w-0 truncate text-xs text-muted-foreground md:block" title={it.comments ?? ''}>
+                {it.comments || <span className="text-muted-foreground/40">—</span>}
+              </div>
+            );
+
+          default:
+            return null;
         }
-        className={cn(
-          'block w-full px-4 py-3.5 text-left transition-colors duration-200 hover:bg-accent/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-          'md:grid md:items-center md:gap-4',
-          muted && 'opacity-70',
-        )}
-        style={{
-          gridTemplateColumns: gridTemplate,
-        }}
-      >
-        {/* Desktop grid columns */}
-        {activeColumns.map((col) => {
-          switch (col.id) {
-            case 'category':
-              return (
-                <span
-                  key={col.id}
-                  className="hidden min-w-0 truncate text-sm text-muted-foreground md:block"
-                  title={it.benefitType}
-                >
-                  {it.benefitType}
-                </span>
-              );
+      })}
 
-            case 'benefit':
-              return (
-                <span
-                  key={col.id}
-                  className={cn(
-                    'hidden min-w-0 truncate text-sm font-medium md:block',
-                    it.status === 'Withdrawn' && 'line-through decoration-muted-foreground/60',
-                  )}
-                  title={benefitLabel(it)}
-                >
-                  {benefitLabel(it)}
-                </span>
-              );
-
-            case 'card':
-              return (
-                <span
-                  key={col.id}
-                  className="hidden min-w-0 truncate text-sm text-muted-foreground md:block"
-                  title={cardLabel}
-                >
-                  <span>{cardLabel}</span>
-                  {!hasCol('portalAccount') && it.portalAccountLabel && (
-                    <span className="text-muted-foreground/75"> · {it.portalAccountLabel}</span>
-                  )}
-                  {!hasCol('rupayBookingId') && it.rupayBookingId && (
-                    <span className="text-muted-foreground/75"> · Booking: {it.rupayBookingId}</span>
-                  )}
-                </span>
-              );
-
-            case 'rupayBookingId':
-              return (
-                <span key={col.id} className="hidden min-w-0 truncate text-xs md:block">
-                  {it.rupayBookingId ? (
-                    <span
-                      className="inline-flex max-w-full truncate items-center rounded border border-border/70 bg-muted/80 px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground"
-                      title={it.rupayBookingId}
-                    >
-                      {it.rupayBookingId}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground/40">—</span>
-                  )}
-                </span>
-              );
-
-            case 'portalAccount':
-              return (
-                <span
-                  key={col.id}
-                  className="hidden min-w-0 truncate text-xs text-muted-foreground md:block"
-                  title={it.portalAccountLabel ?? ''}
-                >
-                  {it.portalAccountLabel ?? <span className="text-muted-foreground/40">—</span>}
-                </span>
-              );
-
-            case 'period':
-              return (
-                <span
-                  key={col.id}
-                  className="hidden min-w-0 truncate text-xs font-medium text-muted-foreground md:block"
-                >
-                  {it.periodLabel}
-                </span>
-              );
-
-            case 'orderDate':
-              return (
-                <span
-                  key={col.id}
-                  className="hidden min-w-0 truncate text-xs text-muted-foreground md:block"
-                >
-                  {formatDate(it.orderDate)}
-                </span>
-              );
-
-            case 'expiryDate':
-              return (
-                <span
-                  key={col.id}
-                  className="hidden min-w-0 truncate text-xs text-muted-foreground md:block"
-                >
-                  {formatDate(it.expiryDate)}
-                </span>
-              );
-
-            case 'deadline':
-              return (
-                <span
-                  key={col.id}
-                  className="hidden min-w-0 truncate text-xs text-muted-foreground md:block"
-                >
-                  {formatDate(it.orderDeadline)}
-                </span>
-              );
-
-            case 'frequency':
-              return (
-                <span
-                  key={col.id}
-                  className="hidden min-w-0 truncate text-xs text-muted-foreground md:block"
-                >
-                  {it.frequency}
-                </span>
-              );
-
-            case 'value':
-              return (
-                <span
-                  key={col.id}
-                  className="hidden text-right text-sm font-medium tabular-nums text-foreground md:block"
-                >
-                  {formatINR(it.value)}
-                </span>
-              );
-
-            case 'status':
-              return (
-                <span
-                  key={col.id}
-                  className="hidden md:flex flex-wrap items-center justify-end gap-1.5"
-                >
-                  <StatusBadge item={it} />
-                  {it.offerKind === 'discount' && (
-                    <Badge variant="secondary" title="Discount coupon — not a standard gift voucher">
-                      Discount
-                    </Badge>
-                  )}
-                  {it.hasCode && (
-                    <Badge variant="outline" className="gap-1" title="A voucher code is stored">
-                      <Gift className="h-3 w-3" aria-hidden /> Code
-                    </Badge>
-                  )}
-                </span>
-              );
-
-            case 'comments':
-              return (
-                <span
-                  key={col.id}
-                  className="hidden min-w-0 truncate text-xs text-muted-foreground md:block"
-                  title={it.comments ?? ''}
-                >
-                  {it.comments || <span className="text-muted-foreground/40">—</span>}
-                </span>
-              );
-
-            default:
-              return null;
-          }
-        })}
-
-        {/* Mobile card layout (< md) */}
-        <div className="space-y-1.5 md:hidden">
+      {/* Mobile card layout (< md) */}
+      <div className="flex items-start gap-3 md:hidden">
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={() => onToggleSelect(it.id)}
+          aria-label={`Select ${label} on ${cardLabel}`}
+          className="mt-1 h-4 w-4 shrink-0 rounded border-border accent-primary cursor-pointer"
+        />
+        <button
+          type="button"
+          aria-label={accessibleRowName}
+          onClick={openDrawer}
+          className="min-w-0 flex-1 space-y-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+        >
           <div className="flex items-start justify-between gap-2">
             <span
               className={cn(
@@ -252,7 +297,7 @@ const Row = memo(function Row({ it, onOpen, activeColumns, gridTemplate, hasCol 
               )}
             >
               <span className="text-muted-foreground">{it.benefitType}: </span>
-              {benefitLabel(it)}
+              {label}
             </span>
             <span className="shrink-0 text-sm font-medium tabular-nums">{formatINR(it.value)}</span>
           </div>
@@ -281,8 +326,8 @@ const Row = memo(function Row({ it, onOpen, activeColumns, gridTemplate, hasCol 
               </Badge>
             )}
           </div>
-        </div>
-      </button>
+        </button>
+      </div>
     </li>
   );
 });
@@ -292,17 +337,30 @@ export function BenefitList({
   total,
   page = 1,
   pageSize = 50,
+  tableCaption = 'Benefit instances',
   portalAccounts,
 }: {
   items: InstanceListItem[];
   total?: number;
   page?: number;
   pageSize?: number;
+  tableCaption?: string;
   portalAccounts?: Array<{ id: string; label: string; phoneNumber?: string | null; status?: string }>;
 }) {
+  const router = useRouter();
+  const captionId = useId();
   const { open, drawer } = useBenefitDrawer({ portalAccounts });
   const { sortParam, groupParam } = useBenefitsLoading();
   const sp = useSearchParams();
+  const filterKey = sp.toString();
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkPending, startBulkTransition] = useTransition();
+  const [bulkNotice, setBulkNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  // Clear selection whenever URL filters/page change so hidden rows are never acted upon.
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [filterKey]);
   const sort = parseSort(sortParam ?? sp.get('sort'));
   const lifetime = isLifetimeScope({ lifetime: sp.get('lifetime') ?? undefined });
   const groupMode = resolveBenefitGroupMode(groupParam ?? sp.get('group'), lifetime);
@@ -357,14 +415,58 @@ export function BenefitList({
   );
 
   const gridTemplate = useMemo(
-    () => activeColumns.map((c) => c.gridWidth).join(' '),
+    () => `2rem ${activeColumns.map((c) => c.gridWidth).join(' ')}`,
     [activeColumns],
   );
 
   const minWidthPx = useMemo(
-    () => Math.max(720, activeColumns.reduce((sum, c) => sum + c.minWidthPx, 0)),
+    () => Math.max(760, 36 + activeColumns.reduce((sum, c) => sum + c.minWidthPx, 0)),
     [activeColumns],
   );
+
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const itemStatusById = useMemo(
+    () => new Map(items.map((it) => [it.id, it.status])),
+    [items],
+  );
+  const selectedStatuses = useMemo(
+    () => Array.from(selectedIds).map((id) => itemStatusById.get(id)).filter((s): s is InstanceListItem['status'] => Boolean(s)),
+    [selectedIds, itemStatusById],
+  );
+  const legalBulkSet = useMemo(
+    () => new Set(getLegalBulkTargets(selectedStatuses)),
+    [selectedStatuses],
+  );
+
+  const runBulkAction = (target: BulkStatusTarget) => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setBulkNotice(null);
+    startBulkTransition(async () => {
+      try {
+        const res = await bulkSetStatusAction({ instanceIds: ids, status: target });
+        setSelectedIds(new Set());
+        setBulkNotice({
+          kind: 'ok',
+          text: `${res.updatedCount} ${res.updatedCount === 1 ? 'benefit' : 'benefits'} updated to "${res.status}".`,
+        });
+        router.refresh();
+      } catch (err) {
+        setBulkNotice({
+          kind: 'err',
+          text: messageFor(err, 'Bulk update failed — no benefits were modified.'),
+        });
+      }
+    });
+  };
 
   const isCustomized = useMemo(() => {
     if (activeColumnIds.length !== defaultColumnIds.length) return true;
@@ -433,51 +535,154 @@ export function BenefitList({
         />
       </div>
 
+      {bulkNotice && (
+        <div
+          role={bulkNotice.kind === 'err' ? 'alert' : 'status'}
+          className={cn(
+            'flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2 text-xs font-medium',
+            bulkNotice.kind === 'err'
+              ? 'border-destructive/40 bg-destructive/10 text-destructive'
+              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300',
+          )}
+        >
+          <span>{bulkNotice.text}</span>
+          <button
+            type="button"
+            aria-label="Dismiss status message"
+            onClick={() => setBulkNotice(null)}
+            className="rounded p-0.5 hover:bg-black/5"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        </div>
+      )}
+
+      <p id={captionId} className="sr-only">
+        {tableCaption}
+      </p>
+
       <div className="space-y-8">
-        {groups.map((g) => (
-          <section key={g.key} aria-labelledby={`g-${g.key}`}>
-            <div className="mb-3 flex items-center justify-between gap-3 border-b border-border/60 pb-2">
-              <h2 id={`g-${g.key}`} className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
-                {g.title}
-              </h2>
-              <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
-                {g.items.length}
-              </span>
-            </div>
-            <div className="panel overflow-x-auto">
-              <div
-                className="hidden border-b border-border/80 bg-muted/40 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:grid md:items-center md:gap-4"
-                style={{
-                  gridTemplateColumns: gridTemplate,
-                  minWidth: `${minWidthPx}px`,
-                }}
-                aria-hidden
-              >
-                {activeColumns.map((col) => (
-                  <span
-                    key={col.id}
-                    className={cn(col.align === 'right' ? 'text-right' : 'text-left')}
-                  >
-                    {col.label}
-                  </span>
-                ))}
+        {groups.map((g) => {
+          const allGroupSelected = g.items.length > 0 && g.items.every((it) => selectedIds.has(it.id));
+          return (
+            <section key={g.key} aria-labelledby={`g-${g.key}`}>
+              <div className="mb-3 flex items-center justify-between gap-3 border-b border-border/60 pb-2">
+                <h2 id={`g-${g.key}`} className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
+                  {g.title}
+                </h2>
+                <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
+                  {g.items.length}
+                </span>
               </div>
-              <ul className="divide-y divide-border/80" style={{ minWidth: `${minWidthPx}px` }}>
-                {g.items.map((it) => (
-                  <Row
-                    key={it.id}
-                    it={it}
-                    onOpen={open}
-                    activeColumns={activeColumns}
-                    gridTemplate={gridTemplate}
-                    hasCol={hasCol}
-                  />
-                ))}
-              </ul>
-            </div>
-          </section>
-        ))}
+              <div
+                className="panel overflow-x-auto"
+                role="table"
+                aria-labelledby={`g-${g.key}`}
+                aria-describedby={captionId}
+              >
+                <div role="rowgroup" className="hidden md:block">
+                  <div
+                    role="row"
+                    className="grid items-center gap-4 border-b border-border/80 bg-muted/40 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:min-w-[var(--benefits-min-w)]"
+                    style={
+                      {
+                        gridTemplateColumns: gridTemplate,
+                        '--benefits-min-w': `${minWidthPx}px`,
+                      } as React.CSSProperties
+                    }
+                  >
+                    <div role="columnheader" className="flex items-center justify-center">
+                      <input
+                        type="checkbox"
+                        checked={allGroupSelected}
+                        onChange={() => {
+                          setSelectedIds((prev) => {
+                            const next = new Set(prev);
+                            if (allGroupSelected) {
+                              for (const item of g.items) next.delete(item.id);
+                            } else {
+                              for (const item of g.items) next.add(item.id);
+                            }
+                            return next;
+                          });
+                        }}
+                        aria-label={`Select all in ${g.title}`}
+                        className="h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                      />
+                    </div>
+                    {activeColumns.map((col) => (
+                      <div
+                        key={col.id}
+                        role="columnheader"
+                        className={cn(col.align === 'right' ? 'text-right' : 'text-left')}
+                      >
+                        {col.label}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <ul
+                  role="rowgroup"
+                  className="divide-y divide-border/80 md:min-w-[var(--benefits-min-w)]"
+                  style={{ '--benefits-min-w': `${minWidthPx}px` } as React.CSSProperties}
+                >
+                  {g.items.map((it) => (
+                    <Row
+                      key={it.id}
+                      it={it}
+                      selected={selectedIds.has(it.id)}
+                      onToggleSelect={toggleSelect}
+                      onOpen={open}
+                      activeColumns={activeColumns}
+                      gridTemplate={gridTemplate}
+                      hasCol={hasCol}
+                    />
+                  ))}
+                </ul>
+              </div>
+            </section>
+          );
+        })}
       </div>
+
+      {selectedIds.size > 0 && (
+        <div
+          role="region"
+          aria-label="Bulk status actions"
+          className="sticky bottom-4 z-30 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-background/95 p-3 shadow-lg backdrop-blur"
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+            <CheckSquare className="h-4 w-4 text-primary" aria-hidden />
+            <span>{selectedIds.size} selected</span>
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="ml-1 text-muted-foreground underline hover:text-foreground"
+            >
+              Clear
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {BULK_ACTION_OPTIONS.map((opt) => {
+              const allowed = legalBulkSet.has(opt.target);
+              return (
+                <Button
+                  key={opt.target}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!allowed || bulkPending}
+                  onClick={() => runBulkAction(opt.target)}
+                >
+                  {bulkPending && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}
+                  {opt.label}
+                </Button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {total !== undefined && <BenefitsPager total={total} page={page} pageSize={pageSize} />}
       {drawer}
     </div>
