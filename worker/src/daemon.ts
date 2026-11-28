@@ -30,7 +30,7 @@ async function checkPendingManualTrigger(db: Database): Promise<boolean> {
 
   try {
     console.log('[daemon] >>> Starting manual browser ordering run <<<');
-    await runBrowserTest({ headless: process.env.HEADLESS === 'true' });
+    await runBrowserTest({ headless: process.env.HEADLESS === 'true', db });
   } catch (err) {
     console.error('[daemon] Error running manual order:', err instanceof Error ? err.message : err);
   }
@@ -84,16 +84,16 @@ async function startDaemon() {
           console.log('[daemon] Automation is paused. Monitoring for UI trigger or unpause...');
           lastScheduleLog = 'paused';
         }
-        await responsiveWait(db, 30 * 1000);
+        await responsiveWait(db, 60 * 1000);
         continue;
       }
 
       if (nextRun.reason === 'no_accounts') {
         if (lastScheduleLog !== 'no_accounts') {
-          console.log('[daemon] No connected accounts. Checking again in 30 seconds...');
+          console.log('[daemon] No connected accounts. Checking again in 60 seconds...');
           lastScheduleLog = 'no_accounts';
         }
-        await responsiveWait(db, 30 * 1000);
+        await responsiveWait(db, 60 * 1000);
         continue;
       }
 
@@ -108,8 +108,8 @@ async function startDaemon() {
             lastScheduleLog = scheduleKey;
           }
 
-          // Sleep until unlock time (capped at 30 seconds per slice), checking for manual triggers every 5s
-          const sleepMs = Math.min(delayMs + 1000, 30 * 1000);
+          // Sleep until unlock time (capped at 5 minutes per slice), checking for manual triggers every 5s
+          const sleepMs = Math.min(delayMs + 1000, 5 * 60 * 1000);
           await responsiveWait(db, sleepMs);
           continue;
         }
@@ -119,7 +119,7 @@ async function startDaemon() {
 
       // 3. At least one account is eligible now! Execute ordering run.
       console.log(`\n[daemon] >>> Account eligible! Triggering automation run at ${new Date().toISOString()} <<<`);
-      await runBrowserTest({ headless: process.env.HEADLESS === 'true' });
+      await runBrowserTest({ headless: process.env.HEADLESS === 'true', db });
       console.log('[daemon] Re-evaluating schedule for remaining accounts...\n');
 
       // Small pause before checking the next account in queue

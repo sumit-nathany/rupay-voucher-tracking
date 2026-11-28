@@ -12,7 +12,6 @@ import * as schema from '../../web/src/db/schema';
 import type { Database } from '../../web/src/lib/context';
 import { decryptPortalCredentials } from '../../web/src/lib/portal-credentials';
 import { decryptPaymentDetails, isValidPaymentDetails } from '../../web/src/lib/card-payment-details';
-import { captureRecaptchaCallback, injectRecaptchaToken } from './captcha-solver';
 import { installPageGlobals } from './page-globals';
 import { solveRecaptchaViaService } from './captcha-service-solver';
 import { findCandidatesForAccount, findCandidateFromGlobalQueue, recordPortalAccountCooldown } from '../../web/src/domain/automation';
@@ -26,7 +25,12 @@ import {
 import { recordPortalRefusal } from '../../web/src/domain/portal-refusal-store';
 import { isPortalCooldownMessage, parsePortalCooldownDate, parsePortalCooldown } from '../../web/src/lib/portal-cooldown';
 import { getAccountProfilePath } from './browser-profile';
-import { fillCardDetailsOnGateway, clickPayButton, promptForOtpAndSubmit } from './payment-gateway-automation';
+import {
+  fillCardDetailsOnGateway,
+  clickPayButton,
+  promptForOtpAndSubmit,
+  isGatewayFailurePage,
+} from './payment-gateway-automation';
 import { handlePostPaymentTransition, analyzeCurrentPageWithLLM } from './llm-gateway-agent';
 import { getWhatsAppClient } from '../../web/src/lib/whatsapp-client';
 import { getTelegramClient } from '../../web/src/lib/telegram-client';
@@ -181,29 +185,57 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     return { attempted: false, accountLabel: account?.label, reason: 'no_candidate' };
   }
 
-  const [cardRow] = await db
-    .select({
-      last4: schema.cards.lastDigits,
-      cardName: schema.bankCardTypes.displayName,
-      bankCardTypeId: schema.cards.bankCardTypeId,
-      variantName: schema.cardVariants.name,
-      portalCardType: schema.cardVariants.portalCardType,
-      cardHolderName: schema.cardHolders.name,
-    })
-    .from(schema.cards)
-    .innerJoin(schema.bankCardTypes, eq(schema.cards.bankCardTypeId, schema.bankCardTypes.id))
-    .innerJoin(schema.cardVariants, eq(schema.bankCardTypes.variantId, schema.cardVariants.id))
-    .leftJoin(schema.cardHolders, eq(schema.cards.holderId, schema.cardHolders.id))
-    .where(eq(schema.cards.id, candidate.cardId));
-
-  const [instanceRow] = await db
-    .select({
-      id: schema.benefitInstances.id,
-      generatedFromVersion: schema.benefitInstances.generatedFromVersion,
-      periodStart: schema.benefitInstances.periodStart,
-    })
-    .from(schema.benefitInstances)
-    .where(eq(schema.benefitInstances.id, candidate.instanceId));
+  const [
+    [cardRow],
+    [instanceRow],
+    optRows,
+    [currentAccountMapping],
+    [settings],
+  ] = await Promise.all([
+    db
+      .select({
+        last4: schema.cards.lastDigits,
+        lastDigits: schema.cards.lastDigits,
+        paymentDetailsEncrypted: schema.cards.paymentDetailsEncrypted,
+        cardName: schema.bankCardTypes.displayName,
+        bankCardTypeId: schema.cards.bankCardTypeId,
+        variantName: schema.cardVariants.name,
+        portalCardType: schema.cardVariants.portalCardType,
+        cardHolderName: schema.cardHolders.name,
+      })
+      .from(schema.cards)
+      .innerJoin(schema.bankCardTypes, eq(schema.cards.bankCardTypeId, schema.bankCardTypes.id))
+      .innerJoin(schema.cardVariants, eq(schema.bankCardTypes.variantId, schema.cardVariants.id))
+      .leftJoin(schema.cardHolders, eq(schema.cards.holderId, schema.cardHolders.id))
+      .where(eq(schema.cards.id, candidate.cardId)),
+    db
+      .select({
+        id: schema.benefitInstances.id,
+        generatedFromVersion: schema.benefitInstances.generatedFromVersion,
+        periodStart: schema.benefitInstances.periodStart,
+      })
+      .from(schema.benefitInstances)
+      .where(eq(schema.benefitInstances.id, candidate.instanceId)),
+    candidate.chosenOptionId
+      ? db
+          .select()
+          .from(schema.benefitOptions)
+          .where(eq(schema.benefitOptions.id, candidate.chosenOptionId))
+      : Promise.resolve([]),
+    db
+      .select()
+      .from(schema.portalCardMappings)
+      .where(
+        and(
+          eq(schema.portalCardMappings.cardId, candidate.cardId),
+          eq(schema.portalCardMappings.portalAccountId, account.id),
+        ),
+      ),
+    db
+      .select()
+      .from(schema.automationSettings)
+      .where(eq(schema.automationSettings.workspaceId, account.workspaceId)),
+  ]);
 
   let benefitDetails = {
     benefitType: 'Unknown',
@@ -227,41 +259,18 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     }
   }
 
-  if (candidate.chosenOptionId) {
-    const [opt] = await db
-      .select()
-      .from(schema.benefitOptions)
-      .where(eq(schema.benefitOptions.id, candidate.chosenOptionId));
-    if (opt) {
-      benefitDetails.benefitProvider = opt.provider;
-      benefitDetails.exactBenefit = opt.offerName;
-      if (opt.cashValue) benefitDetails.cashValue = opt.cashValue;
-    }
+  const opt = optRows[0];
+  if (opt) {
+    benefitDetails.benefitProvider = opt.provider;
+    benefitDetails.exactBenefit = opt.offerName;
+    if (opt.cashValue) benefitDetails.cashValue = opt.cashValue;
   }
 
   console.log(`Card: ${cardRow?.cardName} (••${cardRow?.last4})`);
   console.log(`Benefit: ${benefitDetails.benefitType} - ${benefitDetails.exactBenefit} (${benefitDetails.benefitProvider}) (₹${benefitDetails.cashValue})`);
 
-  const [cardRecord] = await db
-    .select({
-      paymentDetailsEncrypted: schema.cards.paymentDetailsEncrypted,
-      lastDigits: schema.cards.lastDigits,
-    })
-    .from(schema.cards)
-    .where(eq(schema.cards.id, candidate.cardId));
-
+  const cardRecord = cardRow;
   let paymentDetails = null;
-
-  // 1. Try current account mapping first
-  const [currentAccountMapping] = await db
-    .select()
-    .from(schema.portalCardMappings)
-    .where(
-      and(
-        eq(schema.portalCardMappings.cardId, candidate.cardId),
-        eq(schema.portalCardMappings.portalAccountId, account.id),
-      ),
-    );
 
   if (currentAccountMapping?.paymentDetailsEncrypted) {
     try {
@@ -271,7 +280,6 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     }
   }
 
-  // 2. Try cards table
   if (!paymentDetails && cardRecord?.paymentDetailsEncrypted) {
     try {
       paymentDetails = decryptPaymentDetails(cardRecord.paymentDetailsEncrypted, candidate.cardId);
@@ -280,7 +288,6 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     }
   }
 
-  // 3. Fallback to any mapping for this card
   if (!paymentDetails) {
     const allMappings = await db
       .select()
@@ -299,37 +306,49 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
 
   console.log(`Payment Details Mode: ${paymentDetails ? paymentDetails.mode : 'None'}`);
 
-  // Resolve notification settings early — needed for proactive Telegram notifications
-  const [settings] = await db
-    .select()
-    .from(schema.automationSettings)
-    .where(eq(schema.automationSettings.workspaceId, account.workspaceId));
-
   const telegramChatId = settings?.telegramChatId || null;
   // Strictly use the portal account's own registered mobile number:
   const targetPhoneNumber = account.phoneNumber || creds.extra?.phone || creds.extra?.mobile || null;
   console.log(`[gateway] Portal account mobile number for payment gateway contact: ${targetPhoneNumber || '(not configured, relying on prefill)'}`);
 
+  async function notifyTelegramFailure(reason: string, errorDetail: string, screenshotTarget?: Page | null) {
+    if (!telegramChatId) return;
+    const tg = getTelegramClient();
+    const basePayload = {
+      chatId: telegramChatId,
+      cardName: cardRow?.cardName ?? 'RuPay Card',
+      cardLast4: cardRecord?.lastDigits ?? undefined,
+      portalAccountLabel: account.label,
+      benefitName: benefitDetails.exactBenefit,
+      provider: benefitDetails.benefitProvider || undefined,
+      category: benefitDetails.benefitType || undefined,
+      voucherValue: benefitDetails.cashValue || undefined,
+      reason,
+      errorDetail,
+    };
+    const screenshot =
+      screenshotTarget && !screenshotTarget.isClosed()
+        ? await screenshotTarget.screenshot({ timeout: 5000 }).catch(() => null)
+        : null;
+    if (screenshot) {
+      await tg
+        .sendOrderFailureWithScreenshot({ ...basePayload, screenshotBuffer: screenshot })
+        .catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
+    } else {
+      await tg
+        .sendOrderFailure(basePayload)
+        .catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
+    }
+  }
+
   if (!paymentDetails || !isValidPaymentDetails(paymentDetails)) {
     console.error(`\n[runner] ❌ Aborting run: Card "${cardRow?.cardName}" (••${cardRow?.last4}) does not have valid payment details configured.`);
     console.error(`Automation cannot checkout without payment details (card number, expiry date, CVV). Please configure payment details on this card in the Cards section.`);
 
-    // Notify failure via Telegram
-    if (telegramChatId) {
-      const tg = getTelegramClient();
-      await tg.sendOrderFailure({
-        chatId: telegramChatId,
-        cardName: cardRow?.cardName ?? 'RuPay Card',
-        cardLast4: cardRecord?.lastDigits ?? undefined,
-        portalAccountLabel: account.label,
-        benefitName: benefitDetails.exactBenefit,
-        provider: benefitDetails.benefitProvider || undefined,
-        category: benefitDetails.benefitType || undefined,
-        voucherValue: benefitDetails.cashValue || undefined,
-        reason: 'Missing payment details',
-        errorDetail: `Card "${cardRow?.cardName}" (•${cardRow?.last4}) has no valid payment details configured.`,
-      }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-    }
+    await notifyTelegramFailure(
+      'Missing payment details',
+      `Card "${cardRow?.cardName}" (•${cardRow?.last4}) has no valid payment details configured.`,
+    );
 
     return {
       attempted: true,
@@ -1499,39 +1518,7 @@ async function addCardToPortalAccount(
       await recordPortalAccountCooldown(db, account.id, cdTime, 'transaction_initiated_cooldown');
       cooldownDetectedUntil = cdTime;
 
-      // Notify failure via Telegram (with screenshot if available)
-      if (telegramChatId) {
-        const tg = getTelegramClient();
-        const screenshot = await page.screenshot({ timeout: 5000 }).catch(() => null);
-        if (screenshot) {
-          await tg.sendOrderFailureWithScreenshot({
-            chatId: telegramChatId,
-            cardName: cardRow?.cardName ?? 'RuPay Card',
-            cardLast4: cardRecord?.lastDigits ?? undefined,
-            portalAccountLabel: account.label,
-            benefitName: benefitDetails.exactBenefit,
-            provider: benefitDetails.benefitProvider || undefined,
-            category: benefitDetails.benefitType || undefined,
-            voucherValue: benefitDetails.cashValue || undefined,
-            reason: 'Portal cooldown detected',
-            errorDetail: step7Analysis.explanation,
-            screenshotBuffer: screenshot,
-          }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-        } else {
-          await tg.sendOrderFailure({
-            chatId: telegramChatId,
-            cardName: cardRow?.cardName ?? 'RuPay Card',
-            cardLast4: cardRecord?.lastDigits ?? undefined,
-            portalAccountLabel: account.label,
-            benefitName: benefitDetails.exactBenefit,
-            provider: benefitDetails.benefitProvider || undefined,
-            category: benefitDetails.benefitType || undefined,
-            voucherValue: benefitDetails.cashValue || undefined,
-            reason: 'Portal cooldown detected',
-            errorDetail: step7Analysis.explanation,
-          }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-        }
-      }
+      await notifyTelegramFailure('Portal cooldown detected', step7Analysis.explanation, page);
       return { attempted: true, accountLabel: account.label, instanceId: candidate.instanceId, reason: 'cooldown_active' };
     }
     if (step7Analysis.classification === 'BLOCKED_ERROR') {
@@ -1643,39 +1630,7 @@ async function addCardToPortalAccount(
     console.error('[gateway] Fatal: Gateway did not redirect/open within 30s. Saving screenshot...');
     await activePaymentPage.screenshot({ path: 'gateway-redirect-failed.png' }).catch(() => {});
 
-    // Notify failure via Telegram (with screenshot)
-    if (telegramChatId) {
-      const tg = getTelegramClient();
-      const screenshot = await activePaymentPage.screenshot({ timeout: 5000 }).catch(() => null);
-      if (screenshot) {
-        await tg.sendOrderFailureWithScreenshot({
-          chatId: telegramChatId,
-          cardName: cardRow?.cardName ?? 'RuPay Card',
-          cardLast4: cardRecord?.lastDigits ?? undefined,
-          portalAccountLabel: account.label,
-          benefitName: benefitDetails.exactBenefit,
-          provider: benefitDetails.benefitProvider || undefined,
-          category: benefitDetails.benefitType || undefined,
-          voucherValue: benefitDetails.cashValue || undefined,
-          reason: 'Gateway redirect failed',
-          errorDetail: 'Payment gateway did not redirect within 30s.',
-          screenshotBuffer: screenshot,
-        }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-      } else {
-        await tg.sendOrderFailure({
-          chatId: telegramChatId,
-          cardName: cardRow?.cardName ?? 'RuPay Card',
-          cardLast4: cardRecord?.lastDigits ?? undefined,
-          portalAccountLabel: account.label,
-          benefitName: benefitDetails.exactBenefit,
-          provider: benefitDetails.benefitProvider || undefined,
-          category: benefitDetails.benefitType || undefined,
-          voucherValue: benefitDetails.cashValue || undefined,
-          reason: 'Gateway redirect failed',
-          errorDetail: 'Payment gateway did not redirect within 30s.',
-        }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-      }
-    }
+    await notifyTelegramFailure('Gateway redirect failed', 'Payment gateway did not redirect within 30s.', activePaymentPage);
 
     return {
       attempted: true,
@@ -1820,39 +1775,11 @@ async function addCardToPortalAccount(
     );
     await activePaymentPage.waitForTimeout(1000).catch(() => {});
 
-    // Notify failure via Telegram (with screenshot if available)
-    if (telegramChatId) {
-      const tg = getTelegramClient();
-      const screenshot = await (pageToInspect && !pageToInspect.isClosed() ? pageToInspect : page).screenshot({ timeout: 5000 }).catch(() => null);
-      if (screenshot) {
-        await tg.sendOrderFailureWithScreenshot({
-          chatId: telegramChatId,
-          cardName: cardRow?.cardName ?? 'RuPay Card',
-          cardLast4: cardRecord?.lastDigits ?? undefined,
-          portalAccountLabel: account.label,
-          benefitName: benefitDetails.exactBenefit,
-          provider: benefitDetails.benefitProvider || undefined,
-          category: benefitDetails.benefitType || undefined,
-          voucherValue: benefitDetails.cashValue || undefined,
-          reason: 'Portal refused this benefit',
-          errorDetail: refusalCode === 'card_limit_reached' ? 'Card benefit limit exhausted' : `Refusal code: ${refusalCode}. ${detail ?? ''}`,
-          screenshotBuffer: screenshot,
-        }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-      } else {
-        await tg.sendOrderFailure({
-          chatId: telegramChatId,
-          cardName: cardRow?.cardName ?? 'RuPay Card',
-          cardLast4: cardRecord?.lastDigits ?? undefined,
-          portalAccountLabel: account.label,
-          benefitName: benefitDetails.exactBenefit,
-          provider: benefitDetails.benefitProvider || undefined,
-          category: benefitDetails.benefitType || undefined,
-          voucherValue: benefitDetails.cashValue || undefined,
-          reason: 'Portal refused this benefit',
-          errorDetail: refusalCode === 'card_limit_reached' ? 'Card benefit limit exhausted' : `Refusal code: ${refusalCode}. ${detail ?? ''}`,
-        }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-      }
-    }
+    await notifyTelegramFailure(
+      'Portal refused this benefit',
+      refusalCode === 'card_limit_reached' ? 'Card benefit limit exhausted' : `Refusal code: ${refusalCode}. ${detail ?? ''}`,
+      pageToInspect && !pageToInspect.isClosed() ? pageToInspect : page,
+    );
     return {
       attempted: true,
       accountLabel: account.label,
@@ -1985,16 +1912,7 @@ async function addCardToPortalAccount(
           )),
         ].join(' ');
 
-        const midFailure =
-          frameTexts.includes('Transaction Failed') ||
-          frameTexts.includes('Payment Failed') ||
-          frameTexts.includes('Transaction Cancelled') ||
-          frameTexts.includes('Payment Cancelled') ||
-          frameTexts.includes('cancelled by user') ||
-          frameTexts.includes('Payment declined') ||
-          frameTexts.includes('Declined by bank') ||
-          currUrl.includes('failure') ||
-          currUrl.includes('cancel');
+        const midFailure = isGatewayFailurePage(frameTexts, currUrl);
 
         if (midFailure) {
           console.log(`[monitor] ❌ Payment failure detected in gateway frames during monitor loop.`);
@@ -2188,16 +2106,7 @@ async function addCardToPortalAccount(
       )),
     ].join(' ');
 
-    const isDefinitiveFailure =
-      allPageTexts.includes('Transaction Failed') ||
-      allPageTexts.includes('Payment Failed') ||
-      allPageTexts.includes('Transaction Cancelled') ||
-      allPageTexts.includes('Payment Cancelled') ||
-      allPageTexts.includes('cancelled by user') ||
-      allPageTexts.includes('Payment declined') ||
-      allPageTexts.includes('Declined by bank') ||
-      finalUrl.includes('failure') ||
-      finalUrl.includes('cancel');
+    const isDefinitiveFailure = isGatewayFailurePage(allPageTexts, finalUrl);
 
     // Definitive gateway decline/cancel means the order failed; otherwise post-OTP timeout is ambiguous ('uncertain').
     const failureState = isDefinitiveFailure ? 'failed_pre_submit' : 'uncertain';
@@ -2242,43 +2151,10 @@ async function addCardToPortalAccount(
       .where(eq(schema.portalOrderOtpChallenges.attemptId, attempt.id))
       .catch(() => {});
 
-    // Notify failure via Telegram (with screenshot)
-    if (telegramChatId) {
-      const tg = getTelegramClient();
-      const screenshot = await activePaymentPage.screenshot({ timeout: 5000 }).catch(() => null);
-      const errorDetail = isDefinitiveFailure
-        ? allPageTexts.slice(0, 150).trim()
-        : `Transaction initiated on portal (${initiatedOrderId || 'N/A'}) but confirmation was not received. Current URL: ${finalUrl.slice(0, 100)}`;
-
-      if (screenshot) {
-        await tg.sendOrderFailureWithScreenshot({
-          chatId: telegramChatId,
-          cardName: cardRow?.cardName ?? 'RuPay Card',
-          cardLast4: cardRecord?.lastDigits ?? undefined,
-          portalAccountLabel: account.label,
-          benefitName: benefitDetails.exactBenefit,
-          provider: benefitDetails.benefitProvider || undefined,
-          category: benefitDetails.benefitType || undefined,
-          voucherValue: benefitDetails.cashValue || undefined,
-          reason: failureReason,
-          errorDetail,
-          screenshotBuffer: screenshot,
-        }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-      } else {
-        await tg.sendOrderFailure({
-          chatId: telegramChatId,
-          cardName: cardRow?.cardName ?? 'RuPay Card',
-          cardLast4: cardRecord?.lastDigits ?? undefined,
-          portalAccountLabel: account.label,
-          benefitName: benefitDetails.exactBenefit,
-          provider: benefitDetails.benefitProvider || undefined,
-          category: benefitDetails.benefitType || undefined,
-          voucherValue: benefitDetails.cashValue || undefined,
-          reason: failureReason,
-          errorDetail,
-        }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-      }
-    }
+    const errorDetail = isDefinitiveFailure
+      ? allPageTexts.slice(0, 150).trim()
+      : `Transaction initiated on portal (${initiatedOrderId || 'N/A'}) but confirmation was not received. Current URL: ${finalUrl.slice(0, 100)}`;
+    await notifyTelegramFailure(failureReason, errorDetail, activePaymentPage);
 
     await activePaymentPage.waitForTimeout(2000).catch(() => {});
 
@@ -2310,39 +2186,11 @@ async function addCardToPortalAccount(
       .where(eq(schema.portalOrderOtpChallenges.attemptId, attempt.id))
       .catch(() => {});
 
-    // Notify failure via Telegram (with screenshot if available)
-    if (telegramChatId) {
-      const tg = getTelegramClient();
-      const screenshot = await (pageToInspect && !pageToInspect.isClosed() ? pageToInspect : page).screenshot({ timeout: 5000 }).catch(() => null);
-      if (screenshot) {
-        await tg.sendOrderFailureWithScreenshot({
-          chatId: telegramChatId,
-          cardName: cardRow?.cardName ?? 'RuPay Card',
-          cardLast4: cardRecord?.lastDigits ?? undefined,
-          portalAccountLabel: account.label,
-          benefitName: benefitDetails.exactBenefit,
-          provider: benefitDetails.benefitProvider || undefined,
-          category: benefitDetails.benefitType || undefined,
-          voucherValue: benefitDetails.cashValue || undefined,
-          reason: 'OTP not completed or timed out',
-          errorDetail: transitionResult.reason || 'No OTP screen was reached or the OTP entry timed out.',
-          screenshotBuffer: screenshot,
-        }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-      } else {
-        await tg.sendOrderFailure({
-          chatId: telegramChatId,
-          cardName: cardRow?.cardName ?? 'RuPay Card',
-          cardLast4: cardRecord?.lastDigits ?? undefined,
-          portalAccountLabel: account.label,
-          benefitName: benefitDetails.exactBenefit,
-          provider: benefitDetails.benefitProvider || undefined,
-          category: benefitDetails.benefitType || undefined,
-          voucherValue: benefitDetails.cashValue || undefined,
-          reason: 'OTP not completed or timed out',
-          errorDetail: transitionResult.reason || 'No OTP screen was reached or the OTP entry timed out.',
-        }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-      }
-    }
+    await notifyTelegramFailure(
+      'OTP not completed or timed out',
+      transitionResult.reason || 'No OTP screen was reached or the OTP entry timed out.',
+      pageToInspect && !pageToInspect.isClosed() ? pageToInspect : page,
+    );
   }
 
   await activePaymentPage.waitForTimeout(2000).catch(() => {});

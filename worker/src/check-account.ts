@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import * as schema from '../../web/src/db/schema';
 import type { Database } from '../../web/src/lib/context';
 import { findCandidatesForAccount } from '../../web/src/domain/automation';
+import { today as todayInIST } from '../../web/src/lib/periods';
 
 async function main() {
   const dbUrl = process.env.WORKER_DATABASE_URL || process.env.DATABASE_URL;
@@ -17,7 +18,16 @@ async function main() {
   const client = postgres(dbUrl, { max: 1 });
   const db = drizzle(client, { schema }) as unknown as Database;
 
-  const accounts = await db.select().from(schema.portalAccounts);
+  const accounts = await db
+    .select({
+      id: schema.portalAccounts.id,
+      workspaceId: schema.portalAccounts.workspaceId,
+      label: schema.portalAccounts.label,
+      status: schema.portalAccounts.status,
+      cooldownUntil: schema.portalAccounts.cooldownUntil,
+      phoneNumber: schema.portalAccounts.phoneNumber,
+    })
+    .from(schema.portalAccounts);
   console.log(`Connected/known portal accounts (${accounts.length}):`);
   for (const a of accounts) {
     console.log(` - "${a.label}" | status=${a.status} | id=${a.id} | cooldownUntil=${a.cooldownUntil ?? 'none'} | phone=${a.phoneNumber ?? 'n/a'} | workspace=${a.workspaceId}`);
@@ -36,7 +46,7 @@ async function main() {
     .where(eq(schema.automationSettings.workspaceId, account.workspaceId));
   console.log(`\nAutomation settings for workspace: enabled=${settings?.enabled ?? '?'} | telegramChatId=${settings?.telegramChatId ? 'set' : 'none'}`);
 
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const today = todayInIST();
   console.log(`Today (IST): ${today}`);
 
   const candidate = await findCandidatesForAccount(db, account.id, today, {});

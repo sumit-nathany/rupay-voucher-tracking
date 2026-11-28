@@ -328,13 +328,16 @@ export async function fillCardDetailsOnGateway(
       'input[placeholder*="Cardholder" i]',
     ];
 
+    let nameFilled = false;
     for (const t of targets) {
+      if (nameFilled) break;
       for (const sel of nameSelectors) {
         try {
           const input = t.locator(sel).first();
           if (await input.isVisible({ timeout: 800 })) {
             await input.fill(details.nameOnCard);
             console.log(`[gateway] Name on card entered via "${sel}"`);
+            nameFilled = true;
             break;
           }
         } catch {}
@@ -461,6 +464,26 @@ export async function findOtpInput(
   }
 
   return null;
+}
+
+const GATEWAY_FAILURE_PHRASES = [
+  'transaction failed',
+  'payment failed',
+  'transaction cancelled',
+  'payment cancelled',
+  'cancelled by user',
+  'payment declined',
+  'declined by bank',
+];
+
+export function isGatewayFailurePage(allPageTexts: string, currentUrl: string): boolean {
+  const textLower = allPageTexts.toLowerCase();
+  const urlLower = currentUrl.toLowerCase();
+  return (
+    GATEWAY_FAILURE_PHRASES.some((phrase) => textLower.includes(phrase)) ||
+    urlLower.includes('failure') ||
+    urlLower.includes('cancel')
+  );
 }
 
 /**
@@ -929,16 +952,7 @@ export async function promptForOtpAndSubmit(
             )),
           ].join(' ').toLowerCase();
 
-          const isDefinitiveFailure =
-            allTexts.includes('transaction failed') ||
-            allTexts.includes('payment failed') ||
-            allTexts.includes('transaction cancelled') ||
-            allTexts.includes('payment cancelled') ||
-            allTexts.includes('cancelled by user') ||
-            allTexts.includes('payment declined') ||
-            allTexts.includes('declined by bank') ||
-            currUrl.includes('failure') ||
-            currUrl.includes('cancel');
+          const isDefinitiveFailure = isGatewayFailurePage(allTexts, currUrl);
 
           if (isDefinitiveFailure) {
             console.error(`[gateway] ❌ Bank/gateway reported definitive failure after OTP submission.`);

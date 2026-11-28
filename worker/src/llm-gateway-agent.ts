@@ -159,19 +159,24 @@ export async function handleContactDetailsIfPresent(
   return false;
 }
 
+let cachedSelectorStore: LearnedSelectorStore | null = null;
+
 /**
- * Loads cached learned selectors from disk.
+ * Loads cached learned selectors from disk (cached in memory per process).
  */
 export function loadLearnedSelectors(): LearnedSelectorStore {
+  if (cachedSelectorStore) return cachedSelectorStore;
   try {
     if (fs.existsSync(CACHE_FILE)) {
       const data = fs.readFileSync(CACHE_FILE, 'utf-8');
-      return JSON.parse(data) as LearnedSelectorStore;
+      cachedSelectorStore = JSON.parse(data) as LearnedSelectorStore;
+      return cachedSelectorStore;
     }
   } catch (err) {
     console.warn('[llm-agent] Could not read selector cache:', err);
   }
-  return {};
+  cachedSelectorStore = {};
+  return cachedSelectorStore;
 }
 
 /**
@@ -183,6 +188,9 @@ export function saveLearnedSelector(domain: string, action: string, selector: st
     if (!store[domain]) {
       store[domain] = {};
     }
+    if (store[domain][action] === selector) return;
+    store[domain][action] = selector;
+    cachedSelectorStore = store;
     store[domain][action] = selector;
     fs.writeFileSync(CACHE_FILE, JSON.stringify(store, null, 2), 'utf-8');
     console.log(`[llm-agent] 🧠 Learned and cached selector for "${domain}" -> "${action}": ${selector}`);
@@ -450,6 +458,7 @@ Respond ONLY with a valid JSON object matching this schema:
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(20000),
         body: JSON.stringify({
           contents: [
             {
@@ -1390,12 +1399,7 @@ export async function handlePostPaymentTransition(
       continue;
     }
 
-    // 6. Visual Step-by-Step Navigation with Gemini Vision (Low-Res JPEG)
-    const screenshotPath = `/tmp/trajectory_${instanceId}_step${step}.jpg`;
-    await activePage.screenshot({ path: screenshotPath, type: 'jpeg', quality: 50, scale: 'css' }).catch(() => {});
-
-    console.log(`[trajectory] 📸 Step ${step}: Low-res screenshot saved to ${screenshotPath}`);
-
+    // 6. Visual Step-by-Step Navigation with Gemini Vision
     const resolution = await analyzeCurrentPageWithLLM(activePage, {
       stepName: `Gateway Navigation Step ${step}`,
       goal: 'Advance to Bank 3D-Secure OTP screen or confirm order',
@@ -1411,7 +1415,6 @@ export async function handlePostPaymentTransition(
       screenDescription: resolution.explanation,
       classification: resolution.classification,
       outcome: '',
-      screenshotFile: screenshotPath,
     };
 
     if (resolution.classification === 'BANK_OTP_SCREEN') {
