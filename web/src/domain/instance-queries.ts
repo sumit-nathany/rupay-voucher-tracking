@@ -311,9 +311,7 @@ const selection = {
   holderName: cardHolders.name,
 };
 
-type SelRow = {
-  [K in keyof typeof selection]: (typeof selection)[K] extends { _: { data: infer D } } ? D : never;
-};
+type SelRow = Awaited<ReturnType<typeof buildInstanceSelectQuery>>[number];
 
 function toItem(r: SelRow, todayStr: string): InstanceListItem {
   const fromOverride = r.overrideId != null;
@@ -473,12 +471,8 @@ function buildFilteredQueryJoins<T extends PgSelect>(qb: T, workspaceId: string)
   );
 }
 
-async function query(
-  ctx: Ctx,
-  where: SQL | undefined,
-  opts?: { limit?: number; offset?: number },
-): Promise<InstanceListItem[]> {
-  const baseQuery = buildFilteredQueryJoins(
+function buildInstanceSelectQuery(ctx: Ctx, where: SQL | undefined) {
+  return buildFilteredQueryJoins(
     ctx.db.select(selection).from(benefitInstances).$dynamic(),
     ctx.workspaceId,
   )
@@ -492,6 +486,14 @@ async function query(
       asc(benefitInstances.instanceNumber),
       asc(benefitInstances.id),
     );
+}
+
+async function query(
+  ctx: Ctx,
+  where: SQL | undefined,
+  opts?: { limit?: number; offset?: number },
+): Promise<InstanceListItem[]> {
+  const baseQuery = buildInstanceSelectQuery(ctx, where);
 
   const paged =
     opts?.limit !== undefined && opts?.offset !== undefined
@@ -503,7 +505,7 @@ async function query(
           : baseQuery;
 
   const rows = await paged;
-  return (rows as unknown as SelRow[]).map((r) => toItem(r, ctx.today));
+  return rows.map((r) => toItem(r, ctx.today));
 }
 
 async function countFilteredInstances(ctx: Ctx, where: SQL | undefined): Promise<number> {
@@ -1184,21 +1186,7 @@ export async function getDashboardLifetime(
 
   let missedValue = 0;
   let missedCount = 0;
-  for (const r of missedGroups as Array<{
-    fromOverride: boolean;
-    vType: string | null;
-    vProvider: string | null;
-    vName: string | null;
-    vOfferKind: string | null;
-    oType: string | null;
-    oProvider: string | null;
-    oName: string | null;
-    oOfferKind: string | null;
-    cProvider: string | null;
-    cName: string | null;
-    totalValue: string;
-    totalCount: number;
-  }>) {
+  for (const r of missedGroups) {
     const chosen = !r.fromOverride && r.cName != null;
     const benefitName = (chosen ? r.cName : r.fromOverride ? r.oName : r.vName) ?? '';
     const benefitType = (r.fromOverride ? r.oType : r.vType) ?? '';

@@ -1,6 +1,6 @@
 'use server';
 import { getCtx } from '@/lib/session';
-import * as d from '@/domain/workspace-data';
+import * as d from '@/domain/cards-data';
 import { invalidateEnsureCooldown, invalidateWorkspaceCache } from '@/lib/workspace-cache';
 import { revalidateRoutes } from './revalidation';
 

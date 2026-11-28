@@ -1,6 +1,6 @@
 'use server';
 import { getCtx } from '@/lib/session';
-import * as d from '@/domain/workspace-data';
+import * as d from '@/domain/holders';
 
 export async function listHolders() {
   return d.listHolders(await getCtx());
