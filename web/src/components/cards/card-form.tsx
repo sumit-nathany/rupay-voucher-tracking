@@ -10,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SheetFooter } from '@/components/ui/sheet';
 import { ErrorText, Field, FormSheet, SubmitButton, useRunAction } from '@/components/holders/form-kit';
 import { CardTypeCombobox, type CardTypeOption } from './card-type-combobox';
-import { CurationBadge } from './curation-badge';
+import { CurationBadge, CurationNotice } from './curation-badge';
+import { CatalogRequestForm, MissingCardInlinePrompt } from './catalog-request-sheet';
 
 export interface CardRow {
   id: string;
@@ -47,12 +48,14 @@ function CardFormBody({
   types,
   variants,
   close,
+  onSwitchToRequest,
 }: {
   card?: CardRow;
   holders: HolderOption[];
   types: CardTypeOption[];
   variants: VariantOption[];
   close: () => void;
+  onSwitchToRequest?: (holderId?: string) => void;
 }) {
   const { run, pending, error, setError } = useRunAction();
   const [holderList, setHolderList] = React.useState<HolderOption[]>(holders);
@@ -313,11 +316,20 @@ function CardFormBody({
               options={typesInVariant}
               value={type}
               onChange={pickType}
+              onRequestMissingCard={onSwitchToRequest ? () => onSwitchToRequest(holderId || undefined) : undefined}
             />
+            {onSwitchToRequest && (
+              <div className="pt-1">
+                <MissingCardInlinePrompt onOpenRequest={() => onSwitchToRequest(holderId || undefined)} />
+              </div>
+            )}
             {type && (
-              <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                Selected: {type.displayName} <CurationBadge status={type.curationStatus} />
-              </p>
+              <div className="space-y-1.5 pt-1">
+                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                  Selected: {type.displayName} <CurationBadge status={type.curationStatus} />
+                </p>
+                <CurationNotice status={type.curationStatus} />
+              </div>
             )}
           </Field>
         </>
@@ -545,7 +557,69 @@ export function CardFormSheet({
       title="Add card"
       description="Benefits are generated automatically from the card."
     >
-      {(close) => <CardFormBody holders={holders} types={types} variants={variants} close={close} />}
+      {(close) => (
+        <AddCardOrRequestBody
+          holders={holders}
+          types={types}
+          variants={variants}
+          close={close}
+        />
+      )}
     </FormSheet>
+  );
+}
+
+function AddCardOrRequestBody({
+  holders,
+  types,
+  variants,
+  close,
+}: {
+  holders: HolderOption[];
+  types: CardTypeOption[];
+  variants: VariantOption[];
+  close: () => void;
+}) {
+  const [sheetView, setSheetView] = React.useState<'card' | 'request'>('card');
+  const [requestHolderId, setRequestHolderId] = React.useState<string | undefined>(undefined);
+
+  if (sheetView === 'request') {
+    return (
+      <div className="flex flex-1 flex-col gap-3">
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setSheetView('card')}
+            className="h-7 px-2 text-xs"
+          >
+            ← Back to Add card
+          </Button>
+        </div>
+        <CatalogRequestForm
+          defaultHolderId={requestHolderId}
+          onDone={() =>
+            setTimeout(() => {
+              setSheetView('card');
+              close();
+            }, 900)
+          }
+        />
+      </div>
+    );
+  }
+
+  return (
+    <CardFormBody
+      holders={holders}
+      types={types}
+      variants={variants}
+      close={close}
+      onSwitchToRequest={(hId) => {
+        setRequestHolderId(hId);
+        setSheetView('request');
+      }}
+    />
   );
 }

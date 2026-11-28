@@ -20,11 +20,13 @@ export function CardTypeCombobox({
   options,
   value,
   onChange,
+  onRequestMissingCard,
 }: {
   id: string;
   options: CardTypeOption[];
   value: CardTypeOption | null;
   onChange: (o: CardTypeOption) => void;
+  onRequestMissingCard?: () => void;
 }) {
   const [query, setQuery] = React.useState('');
   const [open, setOpen] = React.useState(false);
@@ -116,6 +118,21 @@ export function CardTypeCombobox({
               <CurationBadge status={o.curationStatus} />
             </li>
           ))}
+          {onRequestMissingCard && (
+            <li className="border-t border-border/70">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setOpen(false);
+                  onRequestMissingCard();
+                }}
+                className="w-full px-3 py-2 text-left text-xs font-semibold text-primary hover:bg-primary/5"
+              >
+                My card isn&apos;t listed — request addition
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </div>

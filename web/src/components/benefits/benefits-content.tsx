@@ -1,5 +1,7 @@
 import { unstable_rethrow } from 'next/navigation';
+import { getCard, listBankCardTypes } from '@/actions/cards';
 import { listInstancesPageAction, loadBenefitsPageAction } from '@/actions/instance-queries';
+import { CurationNotice } from '@/components/cards/curation-badge';
 import { ErrorPanel } from '@/components/dashboard/error-panel';
 import type { AttentionBucket, InstanceListItem } from '@/domain/instance-queries';
 import type { ORDER_STATUSES } from '@/domain/instances';
@@ -132,6 +134,40 @@ export async function BenefitsContent({
           description="No open orders due, coupons expiring within 14 days, overdue receipts, or missed periods in this view."
         />
       );
+    }
+
+    if (filters.cardId && !filters.attentionBucket && !filters.status && !filters.category && !filters.lapsed) {
+      try {
+        const [card, bankTypes] = await Promise.all([
+          getCard({ id: filters.cardId }),
+          listBankCardTypes(),
+        ]);
+        const cardType = card ? bankTypes.find((t) => t.id === card.bankCardTypeId) : undefined;
+        if (cardType && (cardType.curationStatus === 'uncurated' || cardType.curationStatus === 'no_benefits')) {
+          return (
+            <EmptyState
+              title={
+                cardType.curationStatus === 'no_benefits'
+                  ? 'No benefits for this card type'
+                  : 'No catalog benefits entered yet'
+              }
+              description={
+                cardType.curationStatus === 'no_benefits'
+                  ? 'This card type is confirmed to have no benefits.'
+                  : 'This card is unverified in the shared catalog, so no period vouchers were generated yet.'
+              }
+              action={
+                <div className="mx-auto max-w-md text-left">
+                  <CurationNotice status={cardType.curationStatus} cardId={filters.cardId} />
+                </div>
+              }
+            />
+          );
+        }
+      } catch (err) {
+        unstable_rethrow(err);
+        console.error('[BenefitsContent] card curation lookup failed:', err);
+      }
     }
 
     return (
