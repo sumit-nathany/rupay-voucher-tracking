@@ -1,4 +1,5 @@
-import { and, asc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import type { PgSelect } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import {
   bankCardTypes,
@@ -370,6 +371,40 @@ function toItem(r: SelRow, todayStr: string): InstanceListItem {
 /** Escape LIKE wildcards so user search text is matched literally. */
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
+const effectiveValueSql = sql<string>`COALESCE(
+  ${benefitInstances.cashValue},
+  ${benefitValueOverrides.customValue},
+  CASE
+    WHEN ${benefitInstances.overrideId} IS NOT NULL THEN ${cardBenefitOverrides.defaultCashValue}
+    WHEN ${benefitOptions.offerName} IS NOT NULL THEN COALESCE(${benefitOptions.cashValue}, ${benefitCatalogVersions.defaultCashValue})
+    ELSE ${benefitCatalogVersions.defaultCashValue}
+  END,
+  0
+)`;
+
+function withValuationJoins<T extends PgSelect>(qb: T, workspaceId: string) {
+  return qb
+    .leftJoin(
+      benefitCatalogVersions,
+      eq(benefitCatalogVersions.id, benefitInstances.generatedFromVersion),
+    )
+    .leftJoin(benefitOptions, eq(benefitOptions.id, benefitInstances.chosenOptionId))
+    .leftJoin(
+      cardBenefitOverrides,
+      and(
+        eq(cardBenefitOverrides.id, benefitInstances.overrideId),
+        eq(cardBenefitOverrides.workspaceId, workspaceId),
+      ),
+    )
+    .leftJoin(
+      benefitValueOverrides,
+      and(
+        eq(benefitValueOverrides.workspaceId, workspaceId),
+        sql`lower(trim(${benefitValueOverrides.benefitName})) = lower(trim(coalesce(${benefitOptions.offerName}, ${cardBenefitOverrides.exactBenefit}, ${benefitCatalogVersions.exactBenefit})))`,
+      ),
+    );
+}
+
 async function query(ctx: Ctx, where: SQL | undefined): Promise<InstanceListItem[]> {
   const rows = await ctx.db
     .select(selection)
@@ -420,31 +455,6 @@ async function query(ctx: Ctx, where: SQL | undefined): Promise<InstanceListItem
       asc(benefitInstances.id),
     );
   return (rows as unknown as SelRow[]).map((r) => toItem(r, ctx.today));
-}
-
-function sumRedeemed(items: InstanceListItem[]): { value: number; count: number } {
-  let value = 0;
-  let count = 0;
-  for (const it of items) {
-    if (it.status === 'Coupon Redeemed') {
-      value += it.value;
-      count += 1;
-    }
-  }
-  return { value: round2(value), count };
-}
-
-function sumMissedOrdering(items: InstanceListItem[]): { value: number; count: number } {
-  let value = 0;
-  let count = 0;
-  for (const it of items) {
-    if (it.offerKind === 'discount') continue;
-    if (it.status === 'Not Ordered' && it.lapsed) {
-      value += it.value;
-      count += 1;
-    }
-  }
-  return { value: round2(value), count };
 }
 
 function periodClause(view: ViewedPeriod, todayStr: string): SQL {
@@ -505,6 +515,15 @@ export async function listInstances(
       );
     }
     if (f.status) conds.push(eq(benefitInstances.orderStatus, f.status));
+    if (f.lapsed === '1') {
+      conds.push(
+        and(eq(benefitInstances.orderStatus, 'Not Ordered'), sql`${benefitInstances.periodEnd} < ${ctx.today}`)!,
+      );
+    } else if (f.lapsed === '0') {
+      conds.push(
+        or(ne(benefitInstances.orderStatus, 'Not Ordered'), sql`${benefitInstances.periodEnd} >= ${ctx.today}`)!,
+      );
+    }
   }
   if (f.search) {
     const p = `%${likeEscape(f.search)}%`;
@@ -532,8 +551,6 @@ export async function listInstances(
     const offerFilter = f.offerFilter ?? 'voucher';
     if (offerFilter === 'voucher') items = items.filter((it) => it.offerKind !== 'discount');
     else if (offerFilter === 'discount') items = items.filter((it) => it.offerKind === 'discount');
-    if (f.lapsed === '1') items = items.filter((it) => it.lapsed);
-    else if (f.lapsed === '0') items = items.filter((it) => !it.lapsed);
   }
   return items;
 }
@@ -562,7 +579,7 @@ export async function listBenefitFilterOptions(
   if (f.cardId) conds.push(eq(benefitInstances.cardId, f.cardId));
 
   const rows = await ctx.db
-    .select({
+    .selectDistinct({
       benefitId: benefitInstances.benefitId,
       overrideId: benefitInstances.overrideId,
       vType: benefitCatalogVersions.benefitType,
@@ -630,7 +647,7 @@ export async function listCategoryFilterOptions(
   if (f.cardId) conds.push(eq(benefitInstances.cardId, f.cardId));
 
   const rows = await ctx.db
-    .select({
+    .selectDistinct({
       vType: benefitCatalogVersions.benefitType,
       oType: cardBenefitOverrides.benefitType,
     })
@@ -777,23 +794,48 @@ export async function getDashboardPeriodSummary(
   };
 }
 
+export async function isWorkspaceDeskEmpty(ctx: Ctx): Promise<boolean> {
+  const [card] = await ctx.db
+    .select({ id: cards.id })
+    .from(cards)
+    .where(eq(cards.workspaceId, ctx.workspaceId))
+    .limit(1);
+  return !card;
+}
+
 export async function getDashboardRedeemedValues(
   ctx: Ctx,
   today?: string,
 ): Promise<DashboardRedeemedValues> {
   const todayStr = today ?? ctx.today;
   const todayYear = Number(todayStr.slice(0, 4));
-  const [quarterRedeemedItems, yearRedeemedItems] = await Promise.all([
-    query(ctx, periodClause(calendarQuarterForDate(todayStr), todayStr)),
-    query(ctx, periodClause({ kind: 'year', year: todayYear }, todayStr)),
-  ]);
-  const redeemedQuarter = sumRedeemed(quarterRedeemedItems);
-  const redeemedYear = sumRedeemed(yearRedeemedItems);
+  const qClause = periodClause(calendarQuarterForDate(todayStr), todayStr);
+  const yClause = periodClause({ kind: 'year', year: todayYear }, todayStr);
+
+  const base = ctx.db
+    .select({
+      quarterValue: sql<string>`COALESCE(SUM(${effectiveValueSql}) FILTER (WHERE ${qClause}), 0)`,
+      quarterCount: sql<number>`COUNT(*) FILTER (WHERE ${qClause})::int`,
+      yearValue: sql<string>`COALESCE(SUM(${effectiveValueSql}) FILTER (WHERE ${yClause}), 0)`,
+      yearCount: sql<number>`COUNT(*) FILTER (WHERE ${yClause})::int`,
+    })
+    .from(benefitInstances)
+    .$dynamic();
+
+  const [row] = await withValuationJoins(base, ctx.workspaceId).where(
+    and(
+      eq(benefitInstances.workspaceId, ctx.workspaceId),
+      eq(benefitInstances.archived, false),
+      eq(benefitInstances.orderStatus, 'Coupon Redeemed'),
+      or(qClause, yClause),
+    ),
+  );
+
   return {
-    redeemedThisQuarter: redeemedQuarter.value,
-    redeemedThisQuarterCount: redeemedQuarter.count,
-    redeemedThisYear: redeemedYear.value,
-    redeemedThisYearCount: redeemedYear.count,
+    redeemedThisQuarter: round2(Number(row?.quarterValue ?? 0)),
+    redeemedThisQuarterCount: Number(row?.quarterCount ?? 0),
+    redeemedThisYear: round2(Number(row?.yearValue ?? 0)),
+    redeemedThisYearCount: Number(row?.yearCount ?? 0),
   };
 }
 
@@ -828,23 +870,100 @@ export async function getDashboardLifetime(
   today?: string,
 ): Promise<DashboardLifetime> {
   const todayStr = today ?? ctx.today;
-  const [lifetimeRedeemedItems, lifetimeMissedItems] = await Promise.all([
-    query(ctx, eq(benefitInstances.orderStatus, 'Coupon Redeemed')),
-    query(
-      ctx,
+
+  const redeemedBase = ctx.db
+    .select({
+      value: sql<string>`COALESCE(SUM(${effectiveValueSql}), 0)`,
+      count: sql<number>`COUNT(*)::int`,
+    })
+    .from(benefitInstances)
+    .$dynamic();
+
+  const missedBase = ctx.db
+    .select({
+      fromOverride: sql<boolean>`${benefitInstances.overrideId} IS NOT NULL`,
+      vType: benefitCatalogVersions.benefitType,
+      vProvider: benefitCatalogVersions.benefitProvider,
+      vName: benefitCatalogVersions.exactBenefit,
+      vOfferKind: benefitCatalogVersions.offerKind,
+      oType: cardBenefitOverrides.benefitType,
+      oProvider: cardBenefitOverrides.benefitProvider,
+      oName: cardBenefitOverrides.exactBenefit,
+      oOfferKind: cardBenefitOverrides.offerKind,
+      cProvider: benefitOptions.provider,
+      cName: benefitOptions.offerName,
+      totalValue: sql<string>`COALESCE(SUM(${effectiveValueSql}), 0)`,
+      totalCount: sql<number>`COUNT(*)::int`,
+    })
+    .from(benefitInstances)
+    .$dynamic();
+
+  const [[redeemedRow], missedGroups] = await Promise.all([
+    withValuationJoins(redeemedBase, ctx.workspaceId).where(
       and(
-        eq(benefitInstances.orderStatus, 'Not Ordered'),
-        sql`${benefitInstances.periodEnd} < ${todayStr}`,
+        eq(benefitInstances.workspaceId, ctx.workspaceId),
+        eq(benefitInstances.archived, false),
+        eq(benefitInstances.orderStatus, 'Coupon Redeemed'),
       ),
     ),
+    withValuationJoins(missedBase, ctx.workspaceId)
+      .where(
+        and(
+          eq(benefitInstances.workspaceId, ctx.workspaceId),
+          eq(benefitInstances.archived, false),
+          eq(benefitInstances.orderStatus, 'Not Ordered'),
+          sql`${benefitInstances.periodEnd} < ${todayStr}`,
+        ),
+      )
+      .groupBy(
+        sql`${benefitInstances.overrideId} IS NOT NULL`,
+        benefitCatalogVersions.benefitType,
+        benefitCatalogVersions.benefitProvider,
+        benefitCatalogVersions.exactBenefit,
+        benefitCatalogVersions.offerKind,
+        cardBenefitOverrides.benefitType,
+        cardBenefitOverrides.benefitProvider,
+        cardBenefitOverrides.exactBenefit,
+        cardBenefitOverrides.offerKind,
+        benefitOptions.provider,
+        benefitOptions.offerName,
+      ),
   ]);
-  const missedLifetime = sumMissedOrdering(lifetimeMissedItems);
-  const redeemedLifetime = sumRedeemed(lifetimeRedeemedItems);
+
+  let missedValue = 0;
+  let missedCount = 0;
+  for (const r of missedGroups as Array<{
+    fromOverride: boolean;
+    vType: string | null;
+    vProvider: string | null;
+    vName: string | null;
+    vOfferKind: string | null;
+    oType: string | null;
+    oProvider: string | null;
+    oName: string | null;
+    oOfferKind: string | null;
+    cProvider: string | null;
+    cName: string | null;
+    totalValue: string;
+    totalCount: number;
+  }>) {
+    const chosen = !r.fromOverride && r.cName != null;
+    const benefitName = (chosen ? r.cName : r.fromOverride ? r.oName : r.vName) ?? '';
+    const benefitType = (r.fromOverride ? r.oType : r.vType) ?? '';
+    const benefitProvider = (chosen ? r.cProvider : r.fromOverride ? r.oProvider : r.vProvider) ?? null;
+    const storedKind = (r.fromOverride ? r.oOfferKind : r.vOfferKind) as OfferKind | null;
+    if (resolveOfferKind(storedKind, benefitType, benefitProvider, benefitName) === 'discount') {
+      continue;
+    }
+    missedValue += Number(r.totalValue ?? 0);
+    missedCount += Number(r.totalCount ?? 0);
+  }
+
   return {
-    redeemedLifetime: redeemedLifetime.value,
-    redeemedLifetimeCount: redeemedLifetime.count,
-    missedOrderLifetime: missedLifetime.value,
-    missedOrderLifetimeCount: missedLifetime.count,
+    redeemedLifetime: round2(Number(redeemedRow?.value ?? 0)),
+    redeemedLifetimeCount: Number(redeemedRow?.count ?? 0),
+    missedOrderLifetime: round2(missedValue),
+    missedOrderLifetimeCount: missedCount,
   };
 }
 

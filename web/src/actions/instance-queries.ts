@@ -43,6 +43,17 @@ export async function loadDashboardPeriodAction(view: Parameters<typeof q.getDas
   }
 }
 
+/** Fast check whether the workspace has any cards yet (no instance generation). */
+export async function isWorkspaceDeskEmptyAction(): Promise<boolean> {
+  try {
+    const ctx = await getCtx();
+    return await q.isWorkspaceDeskEmpty(ctx);
+  } catch (err) {
+    console.error('[isWorkspaceDeskEmptyAction] failed:', err);
+    throw err;
+  }
+}
+
 /** Dashboard incremental stream: get redeemed values for current quarter and year. */
 export async function loadDashboardRedeemedValuesAction(today?: string) {
   try {

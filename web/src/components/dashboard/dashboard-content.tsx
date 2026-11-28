@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import { unstable_rethrow } from 'next/navigation';
 import {
+  isWorkspaceDeskEmptyAction,
   loadDashboardAction,
   loadDashboardExpiringSoonAction,
   loadDashboardLifetimeAction,
@@ -23,6 +24,11 @@ const getPeriodData = cache(async (view: ViewedPeriod) => {
   return await loadDashboardPeriodAction(view);
 });
 
+// Fast, non-blocking check so independent Suspense sections don't wait on ensureInstances
+const getIsDeskEmpty = cache(async () => {
+  return await isWorkspaceDeskEmptyAction();
+});
+
 export async function ActionQueueSection({ view }: { view: ViewedPeriod }) {
   try {
     const s = await getPeriodData(view);
@@ -40,11 +46,11 @@ export async function ActionQueueSection({ view }: { view: ViewedPeriod }) {
 
 export async function RedeemedValueSection({ today, view }: { today: string; view?: ViewedPeriod }) {
   try {
-    if (view) {
-      const p = await getPeriodData(view);
-      if (p.isDeskEmpty) return null;
-    }
-    const s = await loadDashboardRedeemedValuesAction(today);
+    const [isEmpty, s] = await Promise.all([
+      view ? getIsDeskEmpty() : Promise.resolve(false),
+      loadDashboardRedeemedValuesAction(today),
+    ]);
+    if (isEmpty) return null;
     return <RedeemedValueCards s={s as unknown as DashboardSummary} today={today} />;
   } catch (e) {
     console.error('[RedeemedValueSection] failed:', e);
@@ -82,11 +88,11 @@ export async function HolderProgressSection({ view }: { view: ViewedPeriod }) {
 
 export async function ExpiringSoonSection({ today, view }: { today: string; view?: ViewedPeriod }) {
   try {
-    if (view) {
-      const p = await getPeriodData(view);
-      if (p.isDeskEmpty) return null;
-    }
-    const s = await loadDashboardExpiringSoonAction(today);
+    const [isEmpty, s] = await Promise.all([
+      view ? getIsDeskEmpty() : Promise.resolve(false),
+      loadDashboardExpiringSoonAction(today),
+    ]);
+    if (isEmpty) return null;
     return <ExpiringSoon items={s.expiringSoon} days={s.expiringWithinDays} today={today} />;
   } catch (e) {
     console.error('[ExpiringSoonSection] failed:', e);
@@ -98,11 +104,11 @@ export async function ExpiringSoonSection({ today, view }: { today: string; view
 
 export async function LifetimeSectionContainer({ today, view }: { today?: string; view?: ViewedPeriod }) {
   try {
-    if (view) {
-      const p = await getPeriodData(view);
-      if (p.isDeskEmpty) return null;
-    }
-    const s = await loadDashboardLifetimeAction(today);
+    const [isEmpty, s] = await Promise.all([
+      view ? getIsDeskEmpty() : Promise.resolve(false),
+      loadDashboardLifetimeAction(today),
+    ]);
+    if (isEmpty) return null;
     return <LifetimeSection s={s as unknown as DashboardSummary} />;
   } catch (e) {
     console.error('[LifetimeSectionContainer] failed:', e);
