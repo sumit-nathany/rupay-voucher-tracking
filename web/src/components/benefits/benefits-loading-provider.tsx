@@ -1,26 +1,65 @@
 'use client';
 
-import React, { createContext, useContext, useTransition, useState, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState, useTransition, ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 
 interface BenefitsLoadingContextType {
   isPending: boolean;
-  startTransition: (callback: () => void) => void;
+  startTransition?: (callback: () => void) => void;
   setIsLoading?: (loading: boolean) => void;
+  sortParam?: string | null;
+  groupParam?: string | null;
+  setClientViewParams?: (changes: { sort?: string; group?: string }) => void;
 }
 
 const BenefitsLoadingContext = createContext<BenefitsLoadingContextType>({
   isPending: false,
-  startTransition: (cb) => cb(),
 });
 
 export function useBenefitsLoading() {
   return useContext(BenefitsLoadingContext);
 }
 
-export function BenefitsLoadingProvider({ children }: { children: ReactNode }) {
+export function BenefitsLoadingProvider({
+  children,
+  initialSort = null,
+  initialGroup = null,
+}: {
+  children: ReactNode;
+  initialSort?: string | null;
+  initialGroup?: string | null;
+}) {
   const [isPending, start] = useTransition();
   const [manualLoading, setManualLoading] = useState(false);
+  const [sortParam, setSortParam] = useState<string | null>(initialSort);
+  const [groupParam, setGroupParam] = useState<string | null>(initialGroup);
+
+  useEffect(() => {
+    setSortParam(initialSort);
+  }, [initialSort]);
+
+  useEffect(() => {
+    setGroupParam(initialGroup);
+  }, [initialGroup]);
+
+  const setClientViewParams = useCallback((changes: { sort?: string; group?: string }) => {
+    if (changes.sort !== undefined) setSortParam(changes.sort || null);
+    if (changes.group !== undefined) setGroupParam(changes.group || null);
+    if (typeof window !== 'undefined') {
+      const p = new URLSearchParams(window.location.search);
+      if (changes.sort !== undefined) {
+        if (changes.sort) p.set('sort', changes.sort);
+        else p.delete('sort');
+      }
+      if (changes.group !== undefined) {
+        if (changes.group) p.set('group', changes.group);
+        else p.delete('group');
+      }
+      const qs = p.toString();
+      const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+      window.history.replaceState(window.history.state, '', nextUrl);
+    }
+  }, []);
 
   const active = isPending || manualLoading;
 
@@ -30,6 +69,9 @@ export function BenefitsLoadingProvider({ children }: { children: ReactNode }) {
         isPending: active,
         startTransition: start,
         setIsLoading: setManualLoading,
+        sortParam,
+        groupParam,
+        setClientViewParams,
       }}
     >
       {children}

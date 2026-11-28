@@ -1,4 +1,4 @@
-import { listCards } from '@/actions/cards';
+import { listCardLabels } from '@/actions/cards';
 import { listHolders } from '@/actions/holders';
 import { listOverrides } from '@/actions/overrides';
 import {
@@ -25,7 +25,7 @@ export default async function OverridesPage() {
   const isSuperAdmin = await isSystemAdmin(ctx.db, ctx.userId);
   const [overrides, cards, holders, benefitValues, distinctBenefits] = await Promise.all([
     listOverrides(),
-    listCards(),
+    listCardLabels(),
     listHolders(),
     listBenefitValueOverridesAction(),
     listDistinctWorkspaceBenefitsAction(),

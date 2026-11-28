@@ -238,6 +238,26 @@ const cardUpdate = z.strictObject({
 });
 const cardList = z.strictObject({ holderId: uuid.optional() }).optional();
 
+/** Lightweight card list for dropdowns/labels without decrypting payment details. */
+export async function listCardLabels(ctx: Ctx, input?: unknown) {
+  const f = parse(cardList, input);
+  return ctx.db
+    .select({
+      id: cards.id,
+      holderId: cards.holderId,
+      bankCardTypeId: cards.bankCardTypeId,
+      displayName: cards.displayName,
+      lastDigits: cards.lastDigits,
+      trackingFrom: cards.trackingFrom,
+      active: cards.active,
+    })
+    .from(cards)
+    .where(
+      and(eq(cards.workspaceId, ctx.workspaceId), f?.holderId ? eq(cards.holderId, f.holderId) : undefined),
+    )
+    .orderBy(asc(cards.displayName));
+}
+
 export async function listCards(ctx: Ctx, input?: unknown) {
   const f = parse(cardList, input);
   const rows = await ctx.db

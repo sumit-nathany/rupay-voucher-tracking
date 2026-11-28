@@ -1,5 +1,5 @@
 import { unstable_rethrow } from 'next/navigation';
-import { loadBenefitsAction } from '@/actions/instance-queries';
+import { listInstancesAction, loadBenefitsAction } from '@/actions/instance-queries';
 import { ErrorPanel } from '@/components/dashboard/error-panel';
 import type { InstanceListItem } from '@/domain/instance-queries';
 import type { ORDER_STATUSES } from '@/domain/instances';
@@ -30,6 +30,7 @@ export async function BenefitsContent({
   lifetime = false,
   searchScope = 'current',
   portalAccounts,
+  portalAccountsPromise,
 }: {
   view: ViewedPeriod;
   filters: BenefitFilters;
@@ -37,15 +38,22 @@ export async function BenefitsContent({
   lifetime?: boolean;
   searchScope?: 'current' | 'all';
   portalAccounts?: Array<{ id: string; label: string; phoneNumber?: string | null; status?: string }>;
+  portalAccountsPromise?: Promise<Array<{ id: string; label: string; phoneNumber?: string | null; status?: string }>>;
 }) {
   let items: InstanceListItem[];
+  let resolvedAccounts = portalAccounts;
   const isAll = (searchScope === 'all' || filters.searchScope === 'all') && Boolean(filters.search);
   try {
-    items = await loadBenefitsAction({
-      view,
-      ...filters,
-      scope: isAll ? 'all' : lifetime ? 'lifetime' : undefined,
-    });
+    const [loadedItems, accounts] = await Promise.all([
+      loadBenefitsAction({
+        view,
+        ...filters,
+        scope: isAll ? 'all' : lifetime ? 'lifetime' : undefined,
+      }),
+      portalAccountsPromise ?? Promise.resolve(portalAccounts),
+    ]);
+    items = loadedItems;
+    resolvedAccounts = accounts;
   } catch (e) {
     console.error('[BenefitsContent] failed to load benefits:', e);
     unstable_rethrow(e);
@@ -58,7 +66,7 @@ export async function BenefitsContent({
       let allCount = 0;
       if (!isAll) {
         try {
-          const allMatches = await loadBenefitsAction({
+          const allMatches = await listInstancesAction({
             view,
             search: filters.search,
             scope: 'all',
@@ -103,5 +111,5 @@ export async function BenefitsContent({
       />
     );
   }
-  return <BenefitList items={items} portalAccounts={portalAccounts} />;
+  return <BenefitList items={items} portalAccounts={resolvedAccounts} />;
 }

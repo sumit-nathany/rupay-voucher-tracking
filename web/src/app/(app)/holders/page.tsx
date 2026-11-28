@@ -1,4 +1,4 @@
-import { listBankCardTypes, listCards } from '@/actions/cards';
+import { listBankCardTypes, listCardLabels } from '@/actions/cards';
 import { listHolders } from '@/actions/holders';
 import { HolderDetailSheet } from '@/components/holders/holder-detail-sheet';
 import { HolderFormSheet } from '@/components/holders/holder-form';
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export default async function HoldersPage() {
   const [holders, cards, types] = await Promise.all([
     listHolders(),
-    listCards(),
+    listCardLabels(),
     listBankCardTypes(),
   ]);
 

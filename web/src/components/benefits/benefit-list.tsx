@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Gift } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +18,7 @@ import {
 } from './group';
 import { StatusBadge } from './status-badge';
 import { useBenefitDrawer } from './use-drawer';
+import { useBenefitsLoading } from './benefits-loading-provider';
 import {
   ALL_COLUMNS,
   clearSavedColumnsPreference,
@@ -41,7 +42,7 @@ interface RowProps {
   hasCol: (id: ColumnId) => boolean;
 }
 
-function Row({ it, onOpen, activeColumns, gridTemplate, hasCol }: RowProps) {
+const Row = memo(function Row({ it, onOpen, activeColumns, gridTemplate, hasCol }: RowProps) {
   const muted = it.status === 'Withdrawn' || it.status === 'Skipped';
   const cardLabel = formatCardLabel({
     holderName: it.holderName,
@@ -283,7 +284,7 @@ function Row({ it, onOpen, activeColumns, gridTemplate, hasCol }: RowProps) {
       </button>
     </li>
   );
-}
+});
 
 export function BenefitList({
   items,
@@ -293,10 +294,11 @@ export function BenefitList({
   portalAccounts?: Array<{ id: string; label: string; phoneNumber?: string | null; status?: string }>;
 }) {
   const { open, drawer } = useBenefitDrawer({ portalAccounts });
+  const { sortParam, groupParam } = useBenefitsLoading();
   const sp = useSearchParams();
-  const sort = parseSort(sp.get('sort'));
+  const sort = parseSort(sortParam ?? sp.get('sort'));
   const lifetime = isLifetimeScope({ lifetime: sp.get('lifetime') ?? undefined });
-  const groupMode = resolveBenefitGroupMode(sp.get('group'), lifetime);
+  const groupMode = resolveBenefitGroupMode(groupParam ?? sp.get('group'), lifetime);
   const statusParam = sp.get('status');
   const searchScopeParam = sp.get('search_scope');
   const portalAccountIdParam = sp.get('account') ?? sp.get('portal_account');
@@ -339,7 +341,7 @@ export function BenefitList({
   }, [contextKey, urlColsParam, defaultColumnIds, viewCtx]);
 
   const activeColumnSet = useMemo(() => new Set(activeColumnIds), [activeColumnIds]);
-  const hasCol = (id: ColumnId) => activeColumnSet.has(id);
+  const hasCol = useCallback((id: ColumnId) => activeColumnSet.has(id), [activeColumnSet]);
 
   // Maintain canonical order based on ALL_COLUMNS
   const activeColumns = useMemo(
@@ -380,10 +382,14 @@ export function BenefitList({
     setActiveColumnIds(defaultColumnIds);
   };
 
-  const groups = groupBenefitItems(items, groupMode, sort).map((g) => ({
-    ...g,
-    items: sortBenefitItems(g.items, sort),
-  }));
+  const groups = useMemo(
+    () =>
+      groupBenefitItems(items, groupMode, sort).map((g) => ({
+        ...g,
+        items: sortBenefitItems(g.items, sort),
+      })),
+    [items, groupMode, sort],
+  );
 
   return (
     <div className="space-y-6">

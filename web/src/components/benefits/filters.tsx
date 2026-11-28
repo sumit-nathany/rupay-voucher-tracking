@@ -34,18 +34,18 @@ export function Filters({
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
-  const { startTransition: loadingStart } = useBenefitsLoading();
+  const { startTransition: loadingStart, sortParam, groupParam, setClientViewParams } = useBenefitsLoading();
   const [, localStart] = useTransition();
   const start = loadingStart || localStart;
   const holder = sp.get('holder') ?? '';
   const card = sp.get('card') ?? '';
   const accountId = sp.get('account') ?? sp.get('portal_account') ?? '';
   const status = sp.get('status') ?? '';
-  const sort = sp.get('sort') ?? '';
+  const sort = sortParam ?? sp.get('sort') ?? '';
   const discounts = sp.get('discounts') ?? '';
   const category = sp.get('category') ?? sp.get('benefit') ?? '';
   const lifetime = isLifetimeScope({ lifetime: sp.get('lifetime') ?? undefined });
-  const groupRaw = sp.get('group');
+  const groupRaw = groupParam ?? sp.get('group');
   const groupMode = parseBenefitGroupMode(groupRaw) ?? defaultBenefitGroupMode(lifetime);
   const groupDefault = defaultBenefitGroupMode(lifetime);
   const urlSearch = sp.get('q') ?? '';
@@ -54,12 +54,20 @@ export function Filters({
   spRef.current = sp;
 
   function set(changes: Record<string, string>) {
-    const p = new URLSearchParams(spRef.current.toString());
+    const p = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : spRef.current.toString());
     for (const [k, v] of Object.entries(changes)) {
       if (v) p.set(k, v);
       else p.delete(k);
     }
     start(() => router.push(`${pathname}?${p.toString()}`));
+  }
+
+  function setClientOnly(changes: { sort?: string; group?: string }) {
+    if (setClientViewParams) {
+      setClientViewParams(changes);
+    } else {
+      set(changes);
+    }
   }
 
   useEffect(() => {
@@ -121,6 +129,7 @@ export function Filters({
             className="ml-auto inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
             onClick={() => {
               setText('');
+              setClientViewParams?.({ sort: '', group: '' });
               set({
                 holder: '',
                 card: '',
@@ -234,7 +243,7 @@ export function Filters({
           {/* Sort */}
           <Select
             value={sort === 'value-asc' || sort === 'time-asc' || sort === 'time-desc' ? sort : 'value-desc'}
-            onValueChange={(v) => set({ sort: v === 'value-desc' ? '' : v })}
+            onValueChange={(v) => setClientOnly({ sort: v === 'value-desc' ? '' : v })}
           >
             <SelectTrigger aria-label="Sort by" className={`${base} ${sort && sort !== 'value-desc' ? activeFilter : ''}`}>
               <SelectValue />
@@ -272,7 +281,7 @@ export function Filters({
               value={groupMode}
               onValueChange={(v) => {
                 const mode = v as BenefitGroupMode;
-                set({ group: mode === groupDefault ? '' : mode });
+                setClientOnly({ group: mode === groupDefault ? '' : mode });
               }}
             >
               <SelectTrigger
@@ -301,11 +310,7 @@ export function Filters({
                 placeholder={searchScope === 'all' && Boolean(urlSearch) ? 'Search everything\u2026' : 'Search\u2026'}
                 value={text}
                 onChange={(e) => {
-                  const val = e.target.value;
-                  setText(val);
-                  if (!val.trim() && spRef.current.get('search_scope')) {
-                    set({ search_scope: '', q: '' });
-                  }
+                  setText(e.target.value);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {

@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { unstable_rethrow } from 'next/navigation';
-import { listCards } from '@/actions/cards';
+import { listCardLabels } from '@/actions/cards';
 import { listCategoryFilterOptionsAction } from '@/actions/instance-queries';
 import { listHolders } from '@/actions/holders';
 import { listPortalAccountsAction } from '@/actions/automation';
@@ -29,7 +29,7 @@ async function loadOptions(holderId?: string, cardId?: string): Promise<{
   try {
     const [h, c, categories, accounts] = await Promise.all([
       listHolders(),
-      listCards(),
+      listCardLabels(),
       listCategoryFilterOptionsAction({ holderId, cardId }),
       listPortalAccountsAction(),
     ]);
@@ -52,6 +52,26 @@ async function loadOptions(holderId?: string, cardId?: string): Promise<{
     unstable_rethrow(e);
     return { holders: [], cards: [], categories: [], portalAccounts: [] }; // filters degrade; the list itself reports its own errors
   }
+}
+
+async function FiltersSection({
+  optionsPromise,
+}: {
+  optionsPromise: ReturnType<typeof loadOptions>;
+}) {
+  const options = await optionsPromise;
+  return (
+    <Filters
+      holders={options.holders}
+      cards={options.cards}
+      categories={options.categories}
+      portalAccounts={options.portalAccounts}
+    />
+  );
+}
+
+function FiltersSkeleton() {
+  return <div className="h-[102px] animate-pulse rounded-lg border border-border bg-muted/40" />;
 }
 
 export const dynamic = 'force-dynamic';
@@ -102,10 +122,13 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
     offerFilter !== 'voucher' ||
     lifetime ||
     searchScope === 'all';
-  const options = await loadOptions(filters.holderId, filters.cardId);
+  const optionsPromise = loadOptions(filters.holderId, filters.cardId);
 
   return (
-    <BenefitsLoadingProvider>
+    <BenefitsLoadingProvider
+      initialSort={first(sp.sort) ?? null}
+      initialGroup={first(sp.group) ?? null}
+    >
       <ContentStage className="max-w-7xl [.nav-unpinned_&]:max-w-full [.nav-unpinned_&]:2xl:max-w-[1680px]">
         <PageHeader
           eyebrow="Work queue"
@@ -119,12 +142,9 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
           }
           actions={<PeriodSelector view={view} today={today} lifetime={lifetime} />}
         />
-        <Filters
-          holders={options.holders}
-          cards={options.cards}
-          categories={options.categories}
-          portalAccounts={options.portalAccounts}
-        />
+        <Suspense fallback={<FiltersSkeleton />}>
+          <FiltersSection optionsPromise={optionsPromise} />
+        </Suspense>
         <div className="mt-10">
           <Suspense key={JSON.stringify([view, filters, lifetime, searchScope])} fallback={<PageSkeleton />}>
             <BenefitsContent
@@ -133,7 +153,7 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
               filtered={filtered}
               lifetime={lifetime}
               searchScope={searchScope}
-              portalAccounts={options.portalAccounts}
+              portalAccountsPromise={optionsPromise.then((o) => o.portalAccounts)}
             />
           </Suspense>
         </div>
