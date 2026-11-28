@@ -6,12 +6,24 @@ import { HolderDetailSheet } from '@/components/holders/holder-detail-sheet';
 import { HolderFormSheet } from '@/components/holders/holder-form';
 import { ContentStage } from '@/components/layout/content-stage';
 import { EmptyState } from '@/components/layout/empty-state';
+import { ListSearchBar } from '@/components/layout/list-search-bar';
 import { PageHeader } from '@/components/layout/page-header';
 import { sanitizeErrorMessage } from '@/lib/safe-error';
 
 export const dynamic = 'force-dynamic';
 
-export default async function HoldersPage() {
+type Raw = string | string[] | undefined;
+const first = (v: Raw) => (Array.isArray(v) ? v[0] : v) || undefined;
+
+export default async function HoldersPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, Raw>>;
+}) {
+  const sp = searchParams ? await searchParams : {};
+  const q = first(sp.q)?.trim().toLowerCase() ?? '';
+  const statusFilter = first(sp.status) ?? 'all';
+
   let holders: Awaited<ReturnType<typeof listHolders>> = [];
   let cards: Awaited<ReturnType<typeof listCardLabels>> = [];
   let types: Awaited<ReturnType<typeof listBankCardTypes>> = [];
@@ -62,6 +74,14 @@ export default async function HoldersPage() {
     cardsByHolder.set(c.holderId, list);
   }
 
+  const visibleHolders = holders.filter((h) => {
+    const isActive = h.active ?? true;
+    if (statusFilter === 'active' && !isActive) return false;
+    if (statusFilter === 'inactive' && isActive) return false;
+    if (!q) return true;
+    return [h.name, h.email ?? ''].join(' ').toLowerCase().includes(q);
+  });
+
   return (
     <ContentStage className="max-w-3xl [.nav-unpinned_&]:max-w-4xl">
       <PageHeader
@@ -71,11 +91,25 @@ export default async function HoldersPage() {
         actions={<HolderFormSheet />}
       />
 
+      {holders.length > 0 && (
+        <ListSearchBar
+          placeholder="Search holders by name or email…"
+          statusLabel="Holder status"
+          statusOptions={[
+            { value: 'all', label: 'All holders' },
+            { value: 'active', label: 'Active' },
+            { value: 'inactive', label: 'Inactive' },
+          ]}
+        />
+      )}
+
       {holders.length === 0 ? (
         <EmptyState title="No holders yet" description="Add yourself or a family member, then attach cards." />
+      ) : visibleHolders.length === 0 ? (
+        <EmptyState title="No holders match your filter" description="Try clearing the search or switching the status filter." />
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
-          {holders.map((h) => {
+          {visibleHolders.map((h) => {
             const holderCards = cardsByHolder.get(h.id) ?? [];
             return (
               <li key={h.id}>

@@ -5,7 +5,6 @@ import {
   Calendar,
   CreditCard,
   AlertTriangle,
-  ListOrdered,
   RefreshCw,
   ArrowUp,
   ArrowDown,
@@ -23,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/layout/empty-state';
 import {
   Select,
   SelectContent,
@@ -676,11 +676,10 @@ export function OrderQueueSection({
 
       {/* Queue Items List */}
       {displayedItems.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/80 p-12 text-center bg-muted/10">
-          <ListOrdered className="h-10 w-10 text-muted-foreground/60 mb-3" />
-          <p className="text-base font-semibold text-foreground">No Vouchers In This Queue</p>
-          <p className="text-sm text-muted-foreground max-w-md mt-1.5">
-            {selectedCategory !== 'all' && selectedCardId !== 'all'
+        <EmptyState
+          title="No Vouchers In This Queue"
+          description={
+            selectedCategory !== 'all' && selectedCardId !== 'all'
               ? `No pending ${selectedCategory} vouchers found for ${activeCardSummary?.name ?? 'this card'}.`
               : selectedCategory !== 'all'
               ? `No pending ${selectedCategory} vouchers found in this workspace.`
@@ -688,44 +687,46 @@ export function OrderQueueSection({
               ? `No pending voucher benefits found for ${activeCardSummary?.name ?? 'this card'}.`
               : selectedAccountId === 'all'
               ? 'No pending voucher benefits found in this workspace.'
-              : 'No voucher benefits found for cards linked to this RuPay account.'}
-          </p>
-          <div className="flex items-center gap-2 mt-4 flex-wrap justify-center">
-            {selectedCategory !== 'all' && (
+              : 'No voucher benefits found for cards linked to this RuPay account.'
+          }
+          action={
+            <div className="flex items-center gap-2 flex-wrap justify-center">
+              {selectedCategory !== 'all' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSelectedCategory('all');
+                    setSelectedCardId('all');
+                  }}
+                  className="gap-2 text-xs sm:text-sm font-medium rounded-xl cursor-pointer"
+                >
+                  <Layers className="h-4 w-4" />
+                  Clear Category Filter
+                </Button>
+              )}
+              {selectedCardId !== 'all' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedCardId('all')}
+                  className="gap-2 text-xs sm:text-sm font-medium rounded-xl cursor-pointer"
+                >
+                  <CreditCard className="h-4 w-4" />
+                  View All Cards
+                </Button>
+              )}
               <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setSelectedCategory('all');
-                  setSelectedCardId('all');
-                }}
+                onClick={() => handleAutoSort('nearest_expiring')}
+                disabled={isPending}
                 className="gap-2 text-xs sm:text-sm font-medium rounded-xl cursor-pointer"
               >
-                <Layers className="h-4 w-4" />
-                Clear Category Filter
+                <RefreshCw className="h-4 w-4" />
+                Check & Auto-Sort Queue
               </Button>
-            )}
-            {selectedCardId !== 'all' && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setSelectedCardId('all')}
-                className="gap-2 text-xs sm:text-sm font-medium rounded-xl cursor-pointer"
-              >
-                <CreditCard className="h-4 w-4" />
-                View All Cards
-              </Button>
-            )}
-            <Button
-              onClick={() => handleAutoSort('nearest_expiring')}
-              disabled={isPending}
-              className="gap-2 text-xs sm:text-sm font-medium rounded-xl cursor-pointer"
-            >
-              <RefreshCw className="h-4 w-4" />
-              Check & Auto-Sort Queue
-            </Button>
-          </div>
-        </div>
+            </div>
+          }
+        />
       ) : (
         <div className="space-y-3">
           {visibleItems.map((item, index) => {

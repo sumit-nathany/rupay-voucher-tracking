@@ -863,7 +863,7 @@ function isUniqueViolation(e: unknown): boolean {
 
 export async function listCatalogForAdmin(ctx: Ctx) {
   await assertSystemAdmin(ctx);
-  const [variants, types, benefitCounts] = await Promise.all([
+  const [variants, types, benefitCounts, workspaceUsages] = await Promise.all([
     ctx.db
       .select()
       .from(cardVariants)
@@ -885,11 +885,21 @@ export async function listCatalogForAdmin(ctx: Ctx) {
       })
       .from(benefits)
       .groupBy(benefits.bankCardTypeId),
+    ctx.db
+      .select({
+        bankCardTypeId: cards.bankCardTypeId,
+        workspaceCount: sql<number>`count(distinct ${cards.workspaceId})::int`,
+      })
+      .from(cards)
+      .groupBy(cards.bankCardTypeId),
   ]);
   const benefitCountByTypeId = Object.fromEntries(
     benefitCounts.map((r) => [r.bankCardTypeId, r.count]),
   ) as Record<string, number>;
-  return { variants, types, benefitCountByTypeId };
+  const workspaceUsageByTypeId = Object.fromEntries(
+    workspaceUsages.map((r) => [r.bankCardTypeId, r.workspaceCount]),
+  ) as Record<string, number>;
+  return { variants, types, benefitCountByTypeId, workspaceUsageByTypeId };
 }
 
 export interface CardTypeBenefitOption {

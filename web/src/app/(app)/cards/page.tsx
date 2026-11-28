@@ -1,18 +1,34 @@
 import { unstable_rethrow } from 'next/navigation';
 import { listBankCardTypes, listCardVariants, listCards } from '@/actions/cards';
+import { listWorkspaceCatalogRequestsAction } from '@/actions/catalog-requests';
 import { listHolders } from '@/actions/holders';
 import { listPortalAccountsAction, listPortalCardMappingsAction } from '@/actions/automation';
+import { listRedundantOverridesAction } from '@/actions/overrides';
+import { Badge } from '@/components/ui/badge';
 import { CardDetailSheet } from '@/components/cards/card-detail-sheet';
 import { CardFormSheet } from '@/components/cards/card-form';
+import { CatalogRequestSheet } from '@/components/cards/catalog-request-sheet';
 import { ErrorPanel } from '@/components/dashboard/error-panel';
 import { ContentStage } from '@/components/layout/content-stage';
 import { EmptyState } from '@/components/layout/empty-state';
+import { ListSearchBar } from '@/components/layout/list-search-bar';
 import { PageHeader } from '@/components/layout/page-header';
 import { sanitizeErrorMessage } from '@/lib/safe-error';
 
 export const dynamic = 'force-dynamic';
 
-export default async function CardsPage() {
+type Raw = string | string[] | undefined;
+const first = (v: Raw) => (Array.isArray(v) ? v[0] : v) || undefined;
+
+export default async function CardsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, Raw>>;
+}) {
+  const sp = searchParams ? await searchParams : {};
+  const q = first(sp.q)?.trim().toLowerCase() ?? '';
+  const statusFilter = first(sp.status) ?? 'all';
+
   let portalDataError: string | null = null;
   let cards: Awaited<ReturnType<typeof listCards>> = [];
   let holders: Awaited<ReturnType<typeof listHolders>> = [];
@@ -20,9 +36,11 @@ export default async function CardsPage() {
   let variants: Awaited<ReturnType<typeof listCardVariants>> = [];
   let accounts: Awaited<ReturnType<typeof listPortalAccountsAction>> = [];
   let mappings: Awaited<ReturnType<typeof listPortalCardMappingsAction>> = [];
+  let catalogRequests: Awaited<ReturnType<typeof listWorkspaceCatalogRequestsAction>> = [];
+  let redundantOverrides: Awaited<ReturnType<typeof listRedundantOverridesAction>> = [];
 
   try {
-    [cards, holders, types, variants, accounts, mappings] = await Promise.all([
+    [cards, holders, types, variants, accounts, mappings, catalogRequests, redundantOverrides] = await Promise.all([
       listCards(),
       listHolders(),
       listBankCardTypes(),
@@ -35,6 +53,14 @@ export default async function CardsPage() {
       listPortalCardMappingsAction().catch((err) => {
         console.error('[cards] portal mappings failed:', err);
         portalDataError = 'Portal account links could not be loaded.';
+        return [];
+      }),
+      listWorkspaceCatalogRequestsAction().catch((err) => {
+        console.error('[cards] catalog requests failed:', err);
+        return [];
+      }),
+      listRedundantOverridesAction().catch((err) => {
+        console.error('[cards] redundant overrides failed:', err);
         return [];
       }),
     ]);
@@ -84,13 +110,39 @@ export default async function CardsPage() {
     list.push({ id: m.id, portalAccountId: m.portalAccountId, cardId: m.cardId });
   }
 
+  const redundantByCard = new Map<string, typeof redundantOverrides>();
+  for (const r of redundantOverrides) {
+    const list = redundantByCard.get(r.cardId) ?? [];
+    list.push(r);
+    redundantByCard.set(r.cardId, list);
+  }
+
+  const visibleCards = cards.filter((c) => {
+    const isActive = c.active ?? true;
+    const t = typeById.get(c.bankCardTypeId);
+    if (statusFilter === 'active' && !isActive) return false;
+    if (statusFilter === 'inactive' && isActive) return false;
+    if (statusFilter === 'unverified' && t?.curationStatus !== 'uncurated') return false;
+    if (!q) return true;
+    const h = holderById.get(c.holderId);
+    const hay = [c.displayName, c.lastDigits ?? '', h?.name ?? '', t?.displayName ?? '']
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(q);
+  });
+
   return (
     <ContentStage className="max-w-3xl [.nav-unpinned_&]:max-w-4xl">
       <PageHeader
         eyebrow="Portfolio"
         title="Cards"
         description="Physical cards linked to catalog types and holders — benefits flow from here."
-        actions={<CardFormSheet holders={holderOptions} types={typeOptions} variants={variants} />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <CatalogRequestSheet />
+            <CardFormSheet holders={holderOptions} types={typeOptions} variants={variants} />
+          </div>
+        }
       />
 
       {portalDataError && (
@@ -99,15 +151,38 @@ export default async function CardsPage() {
         </p>
       )}
 
+      {cards.length > 0 && (
+        <ListSearchBar
+          placeholder="Search cards by name, bank, holder, or last 4 digits…"
+          statusLabel="Card filter"
+          statusOptions={[
+            { value: 'all', label: 'All cards' },
+            { value: 'active', label: 'Active' },
+            { value: 'inactive', label: 'Inactive' },
+            { value: 'unverified', label: 'Unverified' },
+          ]}
+        />
+      )}
+
       {cards.length === 0 ? (
         <EmptyState
           title="No cards yet"
           description="Add a RuPay card to start tracking perks, vouchers, and order deadlines automatically."
-          action={<CardFormSheet holders={holderOptions} types={typeOptions} variants={variants} />}
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <CardFormSheet holders={holderOptions} types={typeOptions} variants={variants} />
+              <CatalogRequestSheet />
+            </div>
+          }
+        />
+      ) : visibleCards.length === 0 ? (
+        <EmptyState
+          title="No cards match your filter"
+          description="Try clearing your search or switching the card status filter."
         />
       ) : (
         <ul className="flex flex-col gap-3">
-          {cards.map((c) => {
+          {visibleCards.map((c) => {
             const t = typeById.get(c.bankCardTypeId);
             const holder = holderById.get(c.holderId);
             const v = t?.variantId ? variantById.get(t.variantId) : undefined;
@@ -143,11 +218,40 @@ export default async function CardsPage() {
                   holders={holderOptions}
                   accounts={accountOptions}
                   mappings={mappingsByCard.get(c.id) ?? []}
+                  redundantOverrides={redundantByCard.get(c.id)}
                 />
               </li>
             );
           })}
         </ul>
+      )}
+
+      {catalogRequests.length > 0 && (
+        <section className="mt-8 space-y-3 rounded-xl border border-border/70 bg-muted/20 p-4">
+          <h2 className="text-sm font-semibold text-foreground">Your missing-card requests</h2>
+          <ul className="space-y-2">
+            {catalogRequests.map((req) => (
+              <li
+                key={req.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-background px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <span className="font-medium text-foreground">
+                    {req.bankName} — {req.cardName}
+                  </span>
+                  {req.lastFour && <span className="ml-1.5 font-mono text-muted-foreground">•••• {req.lastFour}</span>}
+                </div>
+                <Badge
+                  variant={
+                    req.status === 'approved' ? 'success' : req.status === 'rejected' ? 'secondary' : 'warning'
+                  }
+                >
+                  {req.status === 'approved' ? 'Approved' : req.status === 'rejected' ? 'Rejected' : 'Pending review'}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </ContentStage>
   );

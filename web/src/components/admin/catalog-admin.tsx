@@ -153,13 +153,21 @@ function VariantPanel({
           onChange={(e) => setQ(e.target.value)}
         />
         {shown.length === 0 ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">
-            {types.length === 0
-              ? editing
-                ? 'No cards in this variant yet. Paste a list below to add them.'
-                : 'No cards in this variant yet.'
-              : 'No cards match.'}
-          </p>
+          <div
+            role="status"
+            className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/80 bg-muted/25 px-6 py-10 text-center"
+          >
+            <p className="font-semibold tracking-tight text-base text-foreground">
+              {types.length === 0 ? 'No cards in this variant yet' : 'No cards match'}
+            </p>
+            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-muted-foreground">
+              {types.length === 0
+                ? editing
+                  ? 'Paste a list below to add card types under this variant.'
+                  : 'Switch to Edit catalog to add bank cards here.'
+                : 'Try adjusting your search or filter.'}
+            </p>
+          </div>
         ) : (
           <ul className="divide-y rounded-md border">
             {shown.map((t) => (
@@ -246,6 +254,12 @@ function TypeItem({
               <span className="text-xs text-muted-foreground">
                 {benefitCount === 0 ? 'No benefits in catalog' : `${benefitCount} benefit${benefitCount === 1 ? '' : 's'}`}
               </span>
+              {typeof (type as { workspaceCount?: number }).workspaceCount === 'number' && (
+                <Badge variant="outline" className="text-[10px] font-normal">
+                  {(type as { workspaceCount?: number }).workspaceCount} workspace
+                  {(type as { workspaceCount?: number }).workspaceCount === 1 ? '' : 's'}
+                </Badge>
+              )}
             </div>
             {hidden && <Badge variant="secondary" className="mt-1">Hidden from the add-card picker</Badge>}
             {editing && <ErrorText>{error}</ErrorText>}

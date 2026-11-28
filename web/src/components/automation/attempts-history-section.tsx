@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { History } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/layout/empty-state';
 import type { AttemptView } from '@/domain/automation';
 import { ResolveUncertainDialog } from './resolve-uncertain-dialog';
 
@@ -32,13 +32,10 @@ export function AttemptsHistorySection({ attempts }: { attempts: AttemptView[] }
       </div>
 
       {attempts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/80 p-12 text-center bg-muted/10">
-          <History className="h-10 w-10 text-muted-foreground/60 mb-3" />
-          <p className="text-base font-semibold text-foreground">No Automated Activity Yet</p>
-          <p className="text-sm text-muted-foreground max-w-sm mt-1.5">
-            When the scheduled daily worker executes, each attempted order and confirmed booking will appear here.
-          </p>
-        </div>
+        <EmptyState
+          title="No Automated Activity Yet"
+          description="When the scheduled daily worker executes, each attempted order and confirmed booking will appear here."
+        />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-xs mt-6">
           <div className="overflow-x-auto">

@@ -5,6 +5,7 @@ import { AccountsView } from '@/components/accounts/accounts-view';
 import { AccountFormSheet } from '@/components/accounts/account-form-sheet';
 import { ContentStage } from '@/components/layout/content-stage';
 import { EmptyState } from '@/components/layout/empty-state';
+import { ListSearchBar } from '@/components/layout/list-search-bar';
 import { PageHeader } from '@/components/layout/page-header';
 import { ErrorPanel } from '@/components/dashboard/error-panel';
 import type { PortalAccountView, PortalCardMappingView } from '@/domain/automation';
@@ -12,7 +13,18 @@ import type { CardOption } from '@/components/automation/mapping-dialogs';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AccountsPage() {
+type Raw = string | string[] | undefined;
+const first = (v: Raw) => (Array.isArray(v) ? v[0] : v) || undefined;
+
+export default async function AccountsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, Raw>>;
+}) {
+  const sp = searchParams ? await searchParams : {};
+  const q = first(sp.q)?.trim().toLowerCase() ?? '';
+  const statusFilter = first(sp.status) ?? 'all';
+
   let accounts: PortalAccountView[] = [];
   let mappings: PortalCardMappingView[] = [];
   let availableCards: CardOption[] = [];
@@ -71,6 +83,14 @@ export default async function AccountsPage() {
     );
   }
 
+  const visibleAccounts = accounts.filter((a) => {
+    if (statusFilter === 'active' && !a.active) return false;
+    if (statusFilter === 'inactive' && a.active) return false;
+    if (statusFilter === 'attention' && (a.status === 'connected' || a.status === 'paused')) return false;
+    if (!q) return true;
+    return [a.label, a.phoneNumber ?? '', a.status].join(' ').toLowerCase().includes(q);
+  });
+
   return (
     <ContentStage className="max-w-6xl space-y-6 [.nav-unpinned_&]:max-w-7xl [.nav-unpinned_&]:2xl:max-w-[1536px]">
       <PageHeader
@@ -80,11 +100,26 @@ export default async function AccountsPage() {
         actions={<AccountFormSheet />}
       />
 
+      {accounts.length > 0 && (
+        <ListSearchBar
+          placeholder="Search accounts by label or phone number…"
+          statusLabel="Account status"
+          statusOptions={[
+            { value: 'all', label: 'All accounts' },
+            { value: 'active', label: 'Active' },
+            { value: 'inactive', label: 'Paused / Inactive' },
+            { value: 'attention', label: 'Needs attention' },
+          ]}
+        />
+      )}
+
       {accounts.length === 0 ? (
         <EmptyState title="No accounts yet" description="Add a RuPay portal account to enable automated ordering." />
+      ) : visibleAccounts.length === 0 ? (
+        <EmptyState title="No accounts match your filter" description="Try clearing the search or status filter." />
       ) : (
         <AccountsView
-          accounts={accounts}
+          accounts={visibleAccounts}
           mappings={mappings}
           availableCards={availableCards}
         />
