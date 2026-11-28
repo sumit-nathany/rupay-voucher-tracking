@@ -264,8 +264,8 @@ describe('automation domain', () => {
     });
 
     // Create 2 benefits
-    const [ben1] = await db.insert(benefits).values({ bankCardTypeId: cardType.id, benefitType: 'Spa Services' }).returning();
-    const [ben2] = await db.insert(benefits).values({ bankCardTypeId: cardType.id, benefitType: 'BookMyShow' }).returning();
+    const [ben1] = await db.insert(benefits).values({ bankCardTypeId: cardType.id }).returning();
+    const [ben2] = await db.insert(benefits).values({ bankCardTypeId: cardType.id }).returning();
 
     // Create versions for benefits
     const [v1] = await db.insert(benefitCatalogVersions).values({
@@ -823,7 +823,7 @@ describe('automation domain', () => {
     });
 
     // 5. Create benefits and instances
-    const [b1] = await db.insert(benefits).values({ bankCardTypeId: cardType.id, benefitType: 'OTT' }).returning();
+    const [b1] = await db.insert(benefits).values({ bankCardTypeId: cardType.id }).returning();
     const [v1] = await db.insert(benefitCatalogVersions).values({
       benefitId: b1.id,
       benefitType: 'OTT',
@@ -848,7 +848,7 @@ describe('automation domain', () => {
       orderStatus: 'Not Ordered',
     }).returning();
 
-    const [b2] = await db.insert(benefits).values({ bankCardTypeId: cardType.id, benefitType: 'Music' }).returning();
+    const [b2] = await db.insert(benefits).values({ bankCardTypeId: cardType.id }).returning();
     const [v2] = await db.insert(benefitCatalogVersions).values({
       benefitId: b2.id,
       benefitType: 'Music',
@@ -1010,7 +1010,7 @@ describe('automation domain', () => {
     });
 
     // Benefit: Cab Services for Q4 2026
-    const [benefit] = await db.insert(benefits).values({ bankCardTypeId: cardType.id, benefitType: 'Cab Services' }).returning();
+    const [benefit] = await db.insert(benefits).values({ bankCardTypeId: cardType.id }).returning();
     const [ver] = await db.insert(benefitCatalogVersions).values({
       benefitId: benefit.id,
       benefitType: 'Cab Services',
@@ -1127,7 +1127,7 @@ describe('automation domain', () => {
       portalCardbinId: '201',
     });
 
-    const [benefit] = await db.insert(benefits).values({ bankCardTypeId: cardType.id, benefitType: 'Spa Services' }).returning();
+    const [benefit] = await db.insert(benefits).values({ bankCardTypeId: cardType.id }).returning();
     const [ver] = await db.insert(benefitCatalogVersions).values({
       benefitId: benefit.id,
       benefitType: 'Spa Services',
@@ -1280,7 +1280,7 @@ describe('automation domain', () => {
       portalCardbinId: 'beta-bin-1',
     });
 
-    const [ben] = await db.insert(benefits).values({ bankCardTypeId: cardType.id, benefitType: 'Cab Services' }).returning();
+    const [ben] = await db.insert(benefits).values({ bankCardTypeId: cardType.id }).returning();
     const [ver] = await db.insert(benefitCatalogVersions).values({
       benefitId: ben.id,
       benefitType: 'Cab Services',

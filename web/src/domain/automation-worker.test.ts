@@ -89,7 +89,7 @@ describe('automation worker', () => {
       portalCardbinId: '208',
     });
 
-    const [ben] = await db.insert(benefits).values({ bankCardTypeId: cardType.id, benefitType: 'Movie Tickets' }).returning();
+    const [ben] = await db.insert(benefits).values({ bankCardTypeId: cardType.id }).returning();
     const [ver] = await db.insert(benefitCatalogVersions).values({
       benefitId: ben.id,
       benefitType: 'Movie Tickets',
@@ -301,8 +301,12 @@ describe('automation worker', () => {
       rulePriority: 1,
       instanceId: inst.id,
       cardId: card.id,
+      benefitId: inst.benefitId!,
       chosenOptionId: null,
-      deadline: '2026-10-31',
+      orderDeadline: '2026-10-31',
+      portalCardId: null,
+      portalCardbinId: null,
+      portalAccountId: acc.id,
     };
 
     const results = await Promise.all([

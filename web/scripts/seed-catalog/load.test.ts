@@ -22,6 +22,7 @@ const mkVersion = (b: BenefitOut, o: Partial<VersionOut> = {}): VersionOut => ({
   exactBenefit: b.exactBenefit,
   frequency: b.frequency,
   instanceCount: 1,
+  offerKind: "voucher",
   effectiveFrom: "2025-01-01",
   effectiveTo: null,
   ...o,

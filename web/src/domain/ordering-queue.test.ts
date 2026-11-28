@@ -23,7 +23,7 @@ describe('ordering-queue domain', () => {
   const ctxA: Ctx = {
     userId: 'user-a',
     workspaceId: W_A,
-    role: 'owner',
+    role: 'admin',
     db: null as unknown as Database,
     today: TODAY,
   };
@@ -31,7 +31,7 @@ describe('ordering-queue domain', () => {
   const ctxB: Ctx = {
     userId: 'user-b',
     workspaceId: W_B,
-    role: 'owner',
+    role: 'admin',
     db: null as unknown as Database,
     today: TODAY,
   };

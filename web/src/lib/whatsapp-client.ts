@@ -1,3 +1,5 @@
+import { maskIdentifier } from './log-redact';
+
 /**
  * WhatsApp Client Service
  * Supports Meta WhatsApp Business Cloud API with automatic mock fallback for development.
@@ -297,14 +299,14 @@ export class TwilioWhatsAppClient implements WhatsAppClient {
 
 export class MockWhatsAppClient implements WhatsAppClient {
   async sendOtpPrompt(options: WhatsAppSendOtpOptions): Promise<{ success: boolean; messageId: string }> {
-    console.log(`\n💬 [Mock WhatsApp] Outbound to ${options.to}:`);
+    console.log(`\n💬 [Mock WhatsApp] Outbound to ${maskIdentifier(options.to)}:`);
     console.log(`   "💳 RuPay Verification: OTP required for ${options.benefitName} (₹${options.amount ?? 2}). Reply with OTP within 2 mins."`);
     return { success: true, messageId: `mock_msg_${Date.now()}` };
   }
 
   async sendBookingConfirmation(options: WhatsAppConfirmationOptions): Promise<{ success: boolean }> {
-    console.log(`\n💬 [Mock WhatsApp] Outbound to ${options.to}:`);
-    console.log(`   "🎉 Confirmed: ${options.benefitName} booked! Reference: ${options.bookingRef}"`);
+    console.log(`\n💬 [Mock WhatsApp] Outbound to ${maskIdentifier(options.to)}:`);
+    console.log(`   "🎉 Confirmed: ${options.benefitName} booked! Reference recorded."`);
     return { success: true };
   }
 

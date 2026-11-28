@@ -12,6 +12,7 @@ import { ErrorText, Field, FormSheet, SubmitButton, useRunAction } from '@/compo
 import { CardTypeCombobox, type CardTypeOption } from './card-type-combobox';
 import { CurationBadge, CurationNotice } from './curation-badge';
 import { CatalogRequestForm, MissingCardInlinePrompt } from './catalog-request-sheet';
+import { today as istToday } from '@/lib/periods';
 
 export interface CardRow {
   id: string;
@@ -114,7 +115,7 @@ function CardFormBody({
   const [trackingFrom, setTrackingFrom] = React.useState(card?.trackingFrom ?? '');
   const [active, setActive] = React.useState(card?.active ?? true);
   const [inactiveFrom, setInactiveFrom] = React.useState(
-    card?.inactiveFrom ?? (card?.active === false ? card.trackingFrom : new Date().toISOString().slice(0, 10)),
+    card?.inactiveFrom ?? (card?.active === false ? card.trackingFrom : istToday()),
   );
 
   // Full card checkout details
@@ -483,7 +484,7 @@ function CardFormBody({
                   const next = e.target.checked;
                   setActive(next);
                   if (!next && !inactiveFrom) {
-                    setInactiveFrom(new Date().toISOString().slice(0, 10));
+                    setInactiveFrom(istToday());
                   }
                 }}
                 aria-describedby="card-active-hint"

@@ -345,8 +345,22 @@ describe('getAvailableBenefitsForPreorder', () => {
         expiresAt: new Date(Date.now() + 45000),
         metadata: {
           availableBenefits: [
-            { instanceId: instCab.id, benefitType: 'Cab Services' },
-            { instanceId: instOtt.id, benefitType: 'OTT Entertainment' },
+            {
+              instanceId: instCab.id,
+              benefitType: 'Cab Services',
+              benefitProvider: 'Uber',
+              exactBenefit: 'Uber Rs 100',
+              cashValue: '100',
+              optionCount: 0,
+            },
+            {
+              instanceId: instOtt.id,
+              benefitType: 'OTT Entertainment',
+              benefitProvider: 'OTT',
+              exactBenefit: 'OTT',
+              cashValue: '150',
+              optionCount: 1,
+            },
           ],
           availableBenefitIds: [instCab.id, instOtt.id],
         },

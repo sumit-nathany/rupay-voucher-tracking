@@ -65,6 +65,7 @@ describe('telegram client service', () => {
 
     const res2 = await tg.sendOtpPrompt({
       chatId: '987654321',
+      cardName: 'Test Select Card',
       benefitName: 'Redeemable Coupon - INR 100',
       isRetry: true,
       errorMessage: 'Incorrect OTP entered',

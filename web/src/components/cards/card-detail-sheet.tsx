@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/sheet';
 import { ErrorText, Field, SubmitButton, useRunAction } from '@/components/holders/form-kit';
 import { formatCardLabel } from '@/domain/card-label';
+import { today as istToday } from '@/lib/periods';
 import { cn } from '@/lib/utils';
 import type { RedundantOverrideMatch } from '@/domain/redundant-overrides';
 import type { CardRow, HolderOption, VariantOption } from './card-form';
@@ -75,7 +76,7 @@ export function CardDetailSheet({
   const [active, setActive] = React.useState(card.active);
   const [automationEnabled, setAutomationEnabled] = React.useState(card.automationEnabled ?? true);
   const [inactiveFrom, setInactiveFrom] = React.useState(
-    card.inactiveFrom ?? (card.active === false ? card.trackingFrom : new Date().toISOString().slice(0, 10)),
+    card.inactiveFrom ?? (card.active === false ? card.trackingFrom : istToday()),
   );
 
   // Full card checkout details state
@@ -118,7 +119,7 @@ export function CardDetailSheet({
       setTrackingFrom(card.trackingFrom);
       setActive(card.active);
       setAutomationEnabled(card.automationEnabled ?? true);
-      setInactiveFrom(card.inactiveFrom ?? (card.active === false ? card.trackingFrom : new Date().toISOString().slice(0, 10)));
+      setInactiveFrom(card.inactiveFrom ?? (card.active === false ? card.trackingFrom : istToday()));
       setCardNumber('');
       setExpiryMonth('');
       setExpiryYear('');
@@ -990,7 +991,7 @@ export function CardDetailSheet({
                           const next = e.target.checked;
                           setActive(next);
                           if (!next && !inactiveFrom) {
-                            setInactiveFrom(new Date().toISOString().slice(0, 10));
+                            setInactiveFrom(istToday());
                           }
                         }}
                         aria-describedby="card-active-hint"
