@@ -11,6 +11,7 @@ import { ValidationError } from './workspace-data';
 import {
   getDashboardExpiringSoon,
   getDashboardLifetime,
+  getAttentionBucketCounts,
   getDashboardPeriodSummary,
   getDashboardRedeemedValues,
   getDashboardSummary,
@@ -780,6 +781,37 @@ describe('discount coupons', () => {
       });
       expect(isolated.items).toEqual([]);
       expect(isolated.total).toBe(0);
+    });
+
+    it('computes mutually exclusive Needs attention buckets and counts', async () => {
+      const counts = await getAttentionBucketCounts(A);
+      expect(counts.total).toBe(
+        counts.order_now + counts.expiring_soon + counts.awaiting_coupon + counts.lapsed,
+      );
+
+      const [allAtt, orderNow, expSoon, awaiting, lapsed] = await Promise.all([
+        listInstances(A, { view: Q3, attentionBucket: 'all' }),
+        listInstances(A, { view: Q3, attentionBucket: 'order_now' }),
+        listInstances(A, { view: Q3, attentionBucket: 'expiring_soon' }),
+        listInstances(A, { view: Q3, attentionBucket: 'awaiting_coupon' }),
+        listInstances(A, { view: Q3, attentionBucket: 'lapsed' }),
+      ]);
+
+      expect(orderNow.length).toBe(counts.order_now);
+      expect(expSoon.length).toBe(counts.expiring_soon);
+      expect(awaiting.length).toBe(counts.awaiting_coupon);
+      expect(lapsed.length).toBe(counts.lapsed);
+
+      const bucketSets = [orderNow, expSoon, awaiting, lapsed].map((arr) => new Set(arr.map((x) => x.id)));
+      const totalUnique = new Set(bucketSets.flatMap((s) => [...s])).size;
+      expect(totalUnique).toBe(counts.total);
+      expect(allAtt).toHaveLength(counts.total);
+
+      // Every bucket has valid status invariants
+      expect(orderNow.every((x) => x.status === 'Not Ordered' && !x.lapsed)).toBe(true);
+      expect(expSoon.every((x) => x.status === 'Coupon Received' && x.soldFor == null && x.expiryDate != null)).toBe(true);
+      expect(awaiting.every((x) => x.status === 'Ordered but Coupon not received' && x.orderDate != null)).toBe(true);
+      expect(lapsed.every((x) => x.status === 'Not Ordered' && x.lapsed)).toBe(true);
     });
   });
 });

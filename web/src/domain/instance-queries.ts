@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ilike, ne, not, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, ilike, isNull, ne, not, or, sql, type SQL } from 'drizzle-orm';
 import type { PgSelect } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import {
@@ -57,6 +57,8 @@ const filterSchema = z.strictObject({
   scope: z.enum(['lifetime', 'all']).optional(),
   /** `current`: search in current period/filters; `all`: workspace-wide search across all periods and filters. */
   searchScope: z.enum(['current', 'all']).optional(),
+  /** Saved "Needs attention" bucket filter. */
+  attentionBucket: z.enum(['all', 'order_now', 'expiring_soon', 'awaiting_coupon', 'lapsed']).optional(),
   /** Page size (1..200). */
   limit: z.number().int().min(1).max(200).optional(),
   /** Row offset for pagination. */
@@ -501,6 +503,16 @@ function periodClause(view: ViewedPeriod, todayStr: string): SQL {
 
 // ── public API ──────────────────────────────────────────────────────────────
 
+export type AttentionBucket = 'all' | 'order_now' | 'expiring_soon' | 'awaiting_coupon' | 'lapsed';
+
+export interface AttentionBucketCounts {
+  total: number;
+  order_now: number;
+  expiring_soon: number;
+  awaiting_coupon: number;
+  lapsed: number;
+}
+
 export type ListInstancesInput = {
   view: ViewedPeriod;
   holderId?: string;
@@ -514,6 +526,7 @@ export type ListInstancesInput = {
   lapsed?: '0' | '1';
   scope?: 'lifetime' | 'all';
   searchScope?: 'current' | 'all';
+  attentionBucket?: AttentionBucket;
   limit?: number;
   offset?: number;
 };
@@ -525,10 +538,60 @@ export interface InstanceListPage {
   offset: number;
 }
 
+function addDaysIso(isoDateStr: string, deltaDays: number): string {
+  const ms = Date.parse(`${isoDateStr}T00:00:00Z`) + deltaDays * 86_400_000;
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function attentionConditions(todayStr: string) {
+  const plus14 = addDaysIso(todayStr, 14);
+  const minus7 = addDaysIso(todayStr, -7);
+
+  // Strict mutually exclusive predicates (each row matches at most one bucket).
+  const orderNow = and(
+    eq(benefitInstances.orderStatus, 'Not Ordered'),
+    sql`${benefitInstances.periodStart} <= ${todayStr}`,
+    sql`${benefitInstances.periodEnd} >= ${todayStr}`,
+  )!;
+  const expiringSoon = and(
+    eq(benefitInstances.orderStatus, 'Coupon Received'),
+    isNull(benefitInstances.soldFor),
+    sql`${benefitInstances.expiryDate} is not null and ${benefitInstances.expiryDate} >= ${todayStr} and ${benefitInstances.expiryDate} <= ${plus14}`,
+  )!;
+  const awaitingCoupon = and(
+    eq(benefitInstances.orderStatus, 'Ordered but Coupon not received'),
+    sql`${benefitInstances.orderDate} is not null and ${benefitInstances.orderDate} <= ${minus7}`,
+  )!;
+  const lapsed = and(
+    eq(benefitInstances.orderStatus, 'Not Ordered'),
+    sql`${benefitInstances.periodEnd} < ${todayStr}`,
+  )!;
+
+  return { orderNow, expiringSoon, awaitingCoupon, lapsed };
+}
+
+function attentionBucketClause(bucket: AttentionBucket, todayStr: string): SQL {
+  const c = attentionConditions(todayStr);
+  switch (bucket) {
+    case 'order_now':
+      return c.orderNow;
+    case 'expiring_soon':
+      return c.expiringSoon;
+    case 'awaiting_coupon':
+      return c.awaitingCoupon;
+    case 'lapsed':
+      return c.lapsed;
+    case 'all':
+      return or(c.orderNow, c.expiringSoon, c.awaitingCoupon, c.lapsed)!;
+  }
+}
+
 function buildListWhere(ctx: Ctx, f: z.output<typeof filterSchema>): SQL | undefined {
   const isAll = f.scope === 'all' || (f.searchScope === 'all' && Boolean(f.search));
   const conds: SQL[] = [];
-  if (!isAll && f.scope !== 'lifetime') conds.push(periodClause(f.view, ctx.today));
+  if (!isAll && f.scope !== 'lifetime' && !f.attentionBucket) {
+    conds.push(periodClause(f.view, ctx.today));
+  }
   if (f.portalAccountId) conds.push(eq(benefitInstances.portalAccountId, f.portalAccountId));
   if (!isAll) {
     if (f.holderId) conds.push(eq(cards.holderId, f.holderId));
@@ -546,15 +609,21 @@ function buildListWhere(ctx: Ctx, f: z.output<typeof filterSchema>): SQL | undef
         )!,
       );
     }
-    if (f.status) conds.push(eq(benefitInstances.orderStatus, f.status));
-    if (f.lapsed === '1') {
-      conds.push(
-        and(eq(benefitInstances.orderStatus, 'Not Ordered'), sql`${benefitInstances.periodEnd} < ${ctx.today}`)!,
-      );
-    } else if (f.lapsed === '0') {
-      conds.push(
-        or(ne(benefitInstances.orderStatus, 'Not Ordered'), sql`${benefitInstances.periodEnd} >= ${ctx.today}`)!,
-      );
+    if (f.attentionBucket) {
+      conds.push(attentionBucketClause(f.attentionBucket, ctx.today));
+    } else if (f.status) {
+      conds.push(eq(benefitInstances.orderStatus, f.status));
+    }
+    if (!f.attentionBucket) {
+      if (f.lapsed === '1') {
+        conds.push(
+          and(eq(benefitInstances.orderStatus, 'Not Ordered'), sql`${benefitInstances.periodEnd} < ${ctx.today}`)!,
+        );
+      } else if (f.lapsed === '0') {
+        conds.push(
+          or(ne(benefitInstances.orderStatus, 'Not Ordered'), sql`${benefitInstances.periodEnd} >= ${ctx.today}`)!,
+        );
+      }
     }
     const offerFilter = f.offerFilter ?? 'voucher';
     const isDiscount = sqlOfferIsDiscountExpr();
@@ -612,6 +681,45 @@ export async function listInstancesPage(ctx: Ctx, input: ListInstancesInput): Pr
     countFilteredInstances(ctx, where),
   ]);
   return { items, total, limit, offset };
+}
+
+/**
+ * Computes mutually exclusive "Needs attention" bucket counts for the workspace
+ * using `ctx.today` (Asia/Kolkata), excluding discount offers by default so
+ * badge numbers match the attention saved views one-to-one.
+ */
+export async function getAttentionBucketCounts(ctx: Ctx): Promise<AttentionBucketCounts> {
+  const c = attentionConditions(ctx.today);
+  const isDiscount = sqlOfferIsDiscountExpr();
+  const [row] = await buildFilteredQueryJoins(
+    ctx.db
+      .select({
+        order_now: sql<number>`count(*) filter (where ${c.orderNow})::int`,
+        expiring_soon: sql<number>`count(*) filter (where ${c.expiringSoon})::int`,
+        awaiting_coupon: sql<number>`count(*) filter (where ${c.awaitingCoupon})::int`,
+        lapsed: sql<number>`count(*) filter (where ${c.lapsed})::int`,
+      })
+      .from(benefitInstances)
+      .$dynamic(),
+    ctx.workspaceId,
+  ).where(
+    and(
+      eq(benefitInstances.workspaceId, ctx.workspaceId),
+      eq(benefitInstances.archived, false),
+      not(isDiscount),
+    ),
+  );
+
+  const counts = {
+    order_now: Number(row?.order_now ?? 0),
+    expiring_soon: Number(row?.expiring_soon ?? 0),
+    awaiting_coupon: Number(row?.awaiting_coupon ?? 0),
+    lapsed: Number(row?.lapsed ?? 0),
+  };
+  return {
+    total: counts.order_now + counts.expiring_soon + counts.awaiting_coupon + counts.lapsed,
+    ...counts,
+  };
 }
 
 export interface BenefitFilterOption {

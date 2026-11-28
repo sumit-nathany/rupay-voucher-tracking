@@ -51,6 +51,12 @@ export function benefitsViewHref(view: ViewedPeriod, opts?: BenefitsLinkOpts): s
   return `/benefits?${buildBenefitsSearchParams(view, undefined, opts).toString()}`;
 }
 
+export function benefitsAttentionHref(
+  bucket?: 'order_now' | 'expiring_soon' | 'awaiting_coupon' | 'lapsed',
+): string {
+  return bucket ? `/benefits?view=attention&bucket=${bucket}` : '/benefits?view=attention';
+}
+
 /** Calendar quarter containing `todayStr` (IST), not the dashboard viewed period. */
 export function benefitsRedeemedThisQuarterHref(todayStr: string): string {
   return benefitsStatusHref(calendarQuarterForDate(todayStr), 'Coupon Redeemed');

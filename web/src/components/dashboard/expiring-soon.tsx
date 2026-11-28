@@ -1,9 +1,11 @@
 'use client';
+import Link from 'next/link';
 import { AlarmClock } from 'lucide-react';
 import { formatCardLabel } from '@/domain/card-label';
 import { benefitLabel } from '@/components/benefits/label';
 import type { InstanceListItem } from '@/domain/instance-queries';
 import { useBenefitDrawer } from '@/components/benefits/use-drawer';
+import { benefitsAttentionHref } from './benefits-link';
 import { formatDate, formatINR } from './format';
 
 function daysLeft(expiry: string, today: string): number {
@@ -17,7 +19,12 @@ export function ExpiringSoon({ items, days, today }: { items: InstanceListItem[]
       <div className="panel-header flex items-start justify-between gap-3">
         <div>
           <h2 className="font-semibold tracking-tight text-lg">Expiring soon</h2>
-          <p className="text-xs text-muted-foreground">Coupons to use in the next {days} days</p>
+          <p className="text-xs text-muted-foreground">
+            Coupons to use in the next {days} days ·{' '}
+            <Link href={benefitsAttentionHref('expiring_soon')} className="font-medium text-primary hover:underline">
+              Open saved view
+            </Link>
+          </p>
         </div>
         <AlarmClock className="h-5 w-5 text-warning" aria-hidden />
       </div>

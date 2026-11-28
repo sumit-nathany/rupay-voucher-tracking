@@ -1,7 +1,7 @@
 import { unstable_rethrow } from 'next/navigation';
 import { listInstancesPageAction, loadBenefitsPageAction } from '@/actions/instance-queries';
 import { ErrorPanel } from '@/components/dashboard/error-panel';
-import type { InstanceListItem } from '@/domain/instance-queries';
+import type { AttentionBucket, InstanceListItem } from '@/domain/instance-queries';
 import type { ORDER_STATUSES } from '@/domain/instances';
 import type { ViewedPeriod } from '@/lib/periods';
 import { EmptyState } from '@/components/layout/empty-state';
@@ -21,6 +21,7 @@ export type BenefitFilters = {
   /** Not Ordered only: `1` lapsed rows, `0` still in period. */
   lapsed?: '0' | '1';
   searchScope?: 'current' | 'all';
+  attentionBucket?: AttentionBucket;
 };
 
 export async function BenefitsContent({
@@ -31,6 +32,7 @@ export async function BenefitsContent({
   searchScope = 'current',
   page = 1,
   pageSize = 50,
+  tableCaption,
   portalAccounts,
   portalAccountsPromise,
 }: {
@@ -41,6 +43,7 @@ export async function BenefitsContent({
   searchScope?: 'current' | 'all';
   page?: number;
   pageSize?: number;
+  tableCaption?: string;
   portalAccounts?: Array<{ id: string; label: string; phoneNumber?: string | null; status?: string }>;
   portalAccountsPromise?: Promise<Array<{ id: string; label: string; phoneNumber?: string | null; status?: string }>>;
 }) {
@@ -116,7 +119,17 @@ export async function BenefitsContent({
           total={total}
           page={page}
           pageSize={pageSize}
+          tableCaption={tableCaption}
           portalAccounts={resolvedAccounts}
+        />
+      );
+    }
+
+    if (filters.attentionBucket) {
+      return (
+        <EmptyState
+          title="Nothing needs you right now"
+          description="No open orders due, coupons expiring within 14 days, overdue receipts, or missed periods in this view."
         />
       );
     }
@@ -140,6 +153,7 @@ export async function BenefitsContent({
       total={total}
       page={page}
       pageSize={pageSize}
+      tableCaption={tableCaption}
       portalAccounts={resolvedAccounts}
     />
   );
