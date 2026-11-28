@@ -16,6 +16,7 @@ import {
   getDashboardSummary,
   listCategoryFilterOptions,
   listInstances,
+  listInstancesPage,
 } from './instance-queries';
 
 let db: Ctx['db'];
@@ -727,6 +728,58 @@ describe('discount coupons', () => {
       expect(lifetime.redeemedLifetimeCount).toBeGreaterThan(0);
       expect(lifetime.missedOrderLifetime).toBeDefined();
       expect(lifetime.missedOrderLifetimeCount).toBeDefined();
+    });
+  });
+
+  describe('SQL offerFilter parity and server-side pagination', () => {
+    it('matches resolveOfferKind in SQL across voucher, discount, cab, and golf rules', async () => {
+      const [all, vouchers, discounts] = await Promise.all([
+        listInstances(A, { view: Q3, offerFilter: 'all' }),
+        listInstances(A, { view: Q3, offerFilter: 'voucher' }),
+        listInstances(A, { view: Q3, offerFilter: 'discount' }),
+      ]);
+
+      const expectedVouchers = all.filter((it) => it.offerKind !== 'discount').map((it) => it.id);
+      const expectedDiscounts = all.filter((it) => it.offerKind === 'discount').map((it) => it.id);
+      expect(vouchers.map((it) => it.id)).toEqual(expectedVouchers);
+      expect(discounts.map((it) => it.id)).toEqual(expectedDiscounts);
+    });
+
+    it('paginates deterministically with total count, enforces limits, and isolates tenants', async () => {
+      const full = await listInstances(A, { view: Q3, scope: 'lifetime', offerFilter: 'all' });
+      expect(full.length).toBeGreaterThanOrEqual(3);
+
+      const page1 = await listInstancesPage(A, {
+        view: Q3,
+        scope: 'lifetime',
+        offerFilter: 'all',
+        limit: 2,
+        offset: 0,
+      });
+      const page2 = await listInstancesPage(A, {
+        view: Q3,
+        scope: 'lifetime',
+        offerFilter: 'all',
+        limit: 2,
+        offset: 2,
+      });
+
+      expect(page1.total).toBe(full.length);
+      expect(page2.total).toBe(full.length);
+      expect(page1.items.map((x) => x.id)).toEqual(full.slice(0, 2).map((x) => x.id));
+      expect(page2.items.map((x) => x.id)).toEqual(full.slice(2, 4).map((x) => x.id));
+
+      await expect(listInstances(A, { view: Q3, limit: 201 })).rejects.toThrow(ValidationError);
+
+      // Tenant isolation under pagination
+      const isolated = await listInstancesPage(B, {
+        view: Q3,
+        holderId: holderA1,
+        limit: 10,
+        offset: 0,
+      });
+      expect(isolated.items).toEqual([]);
+      expect(isolated.total).toBe(0);
     });
   });
 });

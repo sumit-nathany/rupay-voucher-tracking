@@ -1,5 +1,5 @@
 import { unstable_rethrow } from 'next/navigation';
-import { listInstancesAction, loadBenefitsAction } from '@/actions/instance-queries';
+import { listInstancesPageAction, loadBenefitsPageAction } from '@/actions/instance-queries';
 import { ErrorPanel } from '@/components/dashboard/error-panel';
 import type { InstanceListItem } from '@/domain/instance-queries';
 import type { ORDER_STATUSES } from '@/domain/instances';
@@ -29,6 +29,8 @@ export async function BenefitsContent({
   filtered,
   lifetime = false,
   searchScope = 'current',
+  page = 1,
+  pageSize = 50,
   portalAccounts,
   portalAccountsPromise,
 }: {
@@ -37,22 +39,29 @@ export async function BenefitsContent({
   filtered: boolean;
   lifetime?: boolean;
   searchScope?: 'current' | 'all';
+  page?: number;
+  pageSize?: number;
   portalAccounts?: Array<{ id: string; label: string; phoneNumber?: string | null; status?: string }>;
   portalAccountsPromise?: Promise<Array<{ id: string; label: string; phoneNumber?: string | null; status?: string }>>;
 }) {
   let items: InstanceListItem[];
+  let total = 0;
   let resolvedAccounts = portalAccounts;
   const isAll = (searchScope === 'all' || filters.searchScope === 'all') && Boolean(filters.search);
+  const offset = Math.max(0, (page - 1) * pageSize);
   try {
-    const [loadedItems, accounts] = await Promise.all([
-      loadBenefitsAction({
+    const [pageData, accounts] = await Promise.all([
+      loadBenefitsPageAction({
         view,
         ...filters,
         scope: isAll ? 'all' : lifetime ? 'lifetime' : undefined,
+        limit: pageSize,
+        offset,
       }),
       portalAccountsPromise ?? Promise.resolve(portalAccounts),
     ]);
-    items = loadedItems;
+    items = pageData.items;
+    total = pageData.total;
     resolvedAccounts = accounts;
   } catch (e) {
     console.error('[BenefitsContent] failed to load benefits:', e);
@@ -62,16 +71,18 @@ export async function BenefitsContent({
   }
 
   if (items.length === 0) {
-    if (filters.search) {
+    if (filters.search && page === 1) {
       let allCount = 0;
       if (!isAll) {
         try {
-          const allMatches = await listInstancesAction({
+          const allMatches = await listInstancesPageAction({
             view,
             search: filters.search,
             scope: 'all',
+            limit: 1,
+            offset: 0,
           });
-          allCount = allMatches.length;
+          allCount = allMatches.total;
         } catch (err) {
           console.error('[BenefitsContent] failed to check all matches for search:', err);
         }
@@ -98,6 +109,18 @@ export async function BenefitsContent({
       );
     }
 
+    if (page > 1 && total > 0) {
+      return (
+        <BenefitList
+          items={items}
+          total={total}
+          page={page}
+          pageSize={pageSize}
+          portalAccounts={resolvedAccounts}
+        />
+      );
+    }
+
     return (
       <EmptyState
         title={filtered ? 'No matches' : lifetime ? 'Nothing yet' : 'Nothing in this period'}
@@ -111,5 +134,13 @@ export async function BenefitsContent({
       />
     );
   }
-  return <BenefitList items={items} portalAccounts={resolvedAccounts} />;
+  return (
+    <BenefitList
+      items={items}
+      total={total}
+      page={page}
+      pageSize={pageSize}
+      portalAccounts={resolvedAccounts}
+    />
+  );
 }

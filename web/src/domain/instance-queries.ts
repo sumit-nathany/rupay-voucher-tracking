@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, ilike, ne, not, or, sql, type SQL } from 'drizzle-orm';
 import type { PgSelect } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import {
@@ -57,6 +57,10 @@ const filterSchema = z.strictObject({
   scope: z.enum(['lifetime', 'all']).optional(),
   /** `current`: search in current period/filters; `all`: workspace-wide search across all periods and filters. */
   searchScope: z.enum(['current', 'all']).optional(),
+  /** Page size (1..200). */
+  limit: z.number().int().min(1).max(200).optional(),
+  /** Row offset for pagination. */
+  offset: z.number().int().min(0).optional(),
 });
 
 function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
@@ -405,45 +409,54 @@ function withValuationJoins<T extends PgSelect>(qb: T, workspaceId: string) {
     );
 }
 
-async function query(ctx: Ctx, where: SQL | undefined): Promise<InstanceListItem[]> {
-  const rows = await ctx.db
-    .select(selection)
-    .from(benefitInstances)
-    .innerJoin(
-      cards,
-      and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)),
-    )
-    .innerJoin(
-      cardHolders,
-      and(eq(cardHolders.id, cards.holderId), eq(cardHolders.workspaceId, ctx.workspaceId)),
-    )
-    .innerJoin(bankCardTypes, eq(bankCardTypes.id, benefitInstances.bankCardTypeId))
-    .leftJoin(
-      benefitCatalogVersions,
-      eq(benefitCatalogVersions.id, benefitInstances.generatedFromVersion),
-    )
-    .leftJoin(benefitOptions, eq(benefitOptions.id, benefitInstances.chosenOptionId))
-    .leftJoin(
-      portalAccounts,
-      and(
-        eq(portalAccounts.id, benefitInstances.portalAccountId),
-        eq(portalAccounts.workspaceId, ctx.workspaceId),
+/**
+ * SQL predicate reproducing `resolveOfferKind(...) === 'discount'` so `offerFilter`
+ * and paginated `count(*)` queries match `InstanceListItem.offerKind` exactly.
+ */
+function sqlOfferIsDiscountExpr(): SQL {
+  const effType = sql`coalesce(${cardBenefitOverrides.benefitType}, ${benefitCatalogVersions.benefitType}, '')`;
+  const effProvider = sql`coalesce(case when ${benefitInstances.overrideId} is null then ${benefitOptions.provider} end, ${cardBenefitOverrides.benefitProvider}, ${benefitCatalogVersions.benefitProvider}, '')`;
+  const effName = sql`coalesce(case when ${benefitInstances.overrideId} is null then ${benefitOptions.offerName} end, ${cardBenefitOverrides.exactBenefit}, ${benefitCatalogVersions.exactBenefit}, '')`;
+  const hay = sql`lower(${effProvider} || ' ' || ${effName} || ' ' || ${effType})`;
+  const stored = sql`case when ${benefitInstances.overrideId} is not null then ${cardBenefitOverrides.offerKind} else ${benefitCatalogVersions.offerKind} end`;
+  const isCab = sql`(strpos(${hay}, 'cab') > 0 or strpos(${hay}, 'uber') > 0 or strpos(${hay}, 'ola') > 0)`;
+  const isGolf = sql`strpos(${hay}, 'golf') > 0`;
+  const isInferredDiscount = sql`(
+    strpos(${hay}, 'bookmyshow') > 0
+    or strpos(${hay}, 'makemytrip') > 0
+    or strpos(${hay}, 'mmt') > 0
+    or strpos(${hay}, 'taxspanner') > 0
+    or strpos(${hay}, 'tax spanner') > 0
+    or ${hay} ~ '\\y[0-9]+%\\s*instant\\s*discount\\y'
+    or ${hay} ~ '\\yflat\\s+rs\\.?\\s*[0-9]+[^a-z]{0,12}discount\\y'
+  )`;
+
+  return sql`(not ${isCab} and (${isGolf} or ${stored} = 'discount' or (${stored} is null and ${isInferredDiscount})))`;
+}
+
+function buildFilteredQueryJoins<T extends PgSelect>(qb: T, workspaceId: string) {
+  return withValuationJoins(
+    qb
+      .innerJoin(cards, and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, workspaceId)))
+      .innerJoin(cardHolders, and(eq(cardHolders.id, cards.holderId), eq(cardHolders.workspaceId, workspaceId)))
+      .innerJoin(bankCardTypes, eq(bankCardTypes.id, benefitInstances.bankCardTypeId))
+      .leftJoin(
+        portalAccounts,
+        and(eq(portalAccounts.id, benefitInstances.portalAccountId), eq(portalAccounts.workspaceId, workspaceId)),
       ),
-    )
-    .leftJoin(
-      cardBenefitOverrides,
-      and(
-        eq(cardBenefitOverrides.id, benefitInstances.overrideId),
-        eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
-      ),
-    )
-    .leftJoin(
-      benefitValueOverrides,
-      and(
-        eq(benefitValueOverrides.workspaceId, ctx.workspaceId),
-        sql`lower(trim(${benefitValueOverrides.benefitName})) = lower(trim(coalesce(${benefitOptions.offerName}, ${cardBenefitOverrides.exactBenefit}, ${benefitCatalogVersions.exactBenefit})))`,
-      ),
-    )
+    workspaceId,
+  );
+}
+
+async function query(
+  ctx: Ctx,
+  where: SQL | undefined,
+  opts?: { limit?: number; offset?: number },
+): Promise<InstanceListItem[]> {
+  const baseQuery = buildFilteredQueryJoins(
+    ctx.db.select(selection).from(benefitInstances).$dynamic(),
+    ctx.workspaceId,
+  )
     .where(and(eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false), where))
     .orderBy(
       asc(benefitInstances.periodEnd),
@@ -454,7 +467,26 @@ async function query(ctx: Ctx, where: SQL | undefined): Promise<InstanceListItem
       asc(benefitInstances.instanceNumber),
       asc(benefitInstances.id),
     );
+
+  const paged =
+    opts?.limit !== undefined && opts?.offset !== undefined
+      ? baseQuery.limit(opts.limit).offset(opts.offset)
+      : opts?.limit !== undefined
+        ? baseQuery.limit(opts.limit)
+        : opts?.offset !== undefined
+          ? baseQuery.offset(opts.offset)
+          : baseQuery;
+
+  const rows = await paged;
   return (rows as unknown as SelRow[]).map((r) => toItem(r, ctx.today));
+}
+
+async function countFilteredInstances(ctx: Ctx, where: SQL | undefined): Promise<number> {
+  const [row] = await buildFilteredQueryJoins(
+    ctx.db.select({ n: count() }).from(benefitInstances).$dynamic(),
+    ctx.workspaceId,
+  ).where(and(eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false), where));
+  return Number(row?.n ?? 0);
 }
 
 function periodClause(view: ViewedPeriod, todayStr: string): SQL {
@@ -469,31 +501,31 @@ function periodClause(view: ViewedPeriod, todayStr: string): SQL {
 
 // ── public API ──────────────────────────────────────────────────────────────
 
-/**
- * Instances for the viewed period set (quarter view => the quarter, its months,
- * its half and its year, matching ensureInstances), joined with benefit, card
- * and holder display data. Sorted by period_end asc, then benefit name. All
- * statuses are returned, including Skipped and Withdrawn, unless `status` filters.
- * A holderId/cardId from another workspace simply matches nothing.
- */
-export async function listInstances(
-  ctx: Ctx,
-  input: {
-    view: ViewedPeriod;
-    holderId?: string;
-    cardId?: string;
-    portalAccountId?: string;
-    benefitId?: string;
-    category?: string;
-    status?: OrderStatus;
-    search?: string;
-    offerFilter?: 'voucher' | 'all' | 'discount';
-    lapsed?: '0' | '1';
-    scope?: 'lifetime' | 'all';
-    searchScope?: 'current' | 'all';
-  },
-): Promise<InstanceListItem[]> {
-  const f = parse(filterSchema, input);
+export type ListInstancesInput = {
+  view: ViewedPeriod;
+  holderId?: string;
+  cardId?: string;
+  portalAccountId?: string;
+  benefitId?: string;
+  category?: string;
+  status?: OrderStatus;
+  search?: string;
+  offerFilter?: 'voucher' | 'all' | 'discount';
+  lapsed?: '0' | '1';
+  scope?: 'lifetime' | 'all';
+  searchScope?: 'current' | 'all';
+  limit?: number;
+  offset?: number;
+};
+
+export interface InstanceListPage {
+  items: InstanceListItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+function buildListWhere(ctx: Ctx, f: z.output<typeof filterSchema>): SQL | undefined {
   const isAll = f.scope === 'all' || (f.searchScope === 'all' && Boolean(f.search));
   const conds: SQL[] = [];
   if (!isAll && f.scope !== 'lifetime') conds.push(periodClause(f.view, ctx.today));
@@ -524,6 +556,10 @@ export async function listInstances(
         or(ne(benefitInstances.orderStatus, 'Not Ordered'), sql`${benefitInstances.periodEnd} >= ${ctx.today}`)!,
       );
     }
+    const offerFilter = f.offerFilter ?? 'voucher';
+    const isDiscount = sqlOfferIsDiscountExpr();
+    if (offerFilter === 'voucher') conds.push(not(isDiscount));
+    else if (offerFilter === 'discount') conds.push(isDiscount);
   }
   if (f.search) {
     const p = `%${likeEscape(f.search)}%`;
@@ -546,13 +582,36 @@ export async function listInstances(
       )!,
     );
   }
-  let items = await query(ctx, conds.length ? and(...conds) : undefined);
-  if (!isAll) {
-    const offerFilter = f.offerFilter ?? 'voucher';
-    if (offerFilter === 'voucher') items = items.filter((it) => it.offerKind !== 'discount');
-    else if (offerFilter === 'discount') items = items.filter((it) => it.offerKind === 'discount');
-  }
-  return items;
+  return conds.length ? and(...conds) : undefined;
+}
+
+/**
+ * Instances for the viewed period set (quarter view => the quarter, its months,
+ * its half and its year, matching ensureInstances), joined with benefit, card
+ * and holder display data. Sorted by period_end asc, then benefit name. All
+ * statuses are returned, including Skipped and Withdrawn, unless `status` filters.
+ * A holderId/cardId from another workspace simply matches nothing.
+ */
+export async function listInstances(ctx: Ctx, input: ListInstancesInput): Promise<InstanceListItem[]> {
+  const f = parse(filterSchema, input);
+  const where = buildListWhere(ctx, f);
+  return query(ctx, where, { limit: f.limit, offset: f.offset });
+}
+
+/**
+ * Paginated variant of `listInstances` returning total matching count from SQL.
+ * Defaults to `limit = 50` (max `200`), `offset = 0`.
+ */
+export async function listInstancesPage(ctx: Ctx, input: ListInstancesInput): Promise<InstanceListPage> {
+  const f = parse(filterSchema, input);
+  const limit = f.limit ?? 50;
+  const offset = f.offset ?? 0;
+  const where = buildListWhere(ctx, f);
+  const [items, total] = await Promise.all([
+    query(ctx, where, { limit, offset }),
+    countFilteredInstances(ctx, where),
+  ]);
+  return { items, total, limit, offset };
 }
 
 export interface BenefitFilterOption {

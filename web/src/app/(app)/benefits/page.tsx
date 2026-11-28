@@ -102,6 +102,9 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
   const category = categoryRaw?.trim() ? categoryRaw.trim() : undefined;
   const searchScopeRaw = first(sp.search_scope);
   const searchScope = q && searchScopeRaw === 'all' ? 'all' : 'current';
+  const pageRaw = Number.parseInt(first(sp.page) ?? '1', 10);
+  const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
+  const pageSize = 50;
   const filters: BenefitFilters = {
     holderId: holder && UUID.test(holder) ? holder : undefined,
     cardId: card && UUID.test(card) ? card : undefined,
@@ -150,13 +153,15 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
           <FiltersSection optionsPromise={optionsPromise} />
         </Suspense>
         <div className="mt-10">
-          <Suspense key={JSON.stringify([view, filters, lifetime, searchScope])} fallback={<PageSkeleton />}>
+          <Suspense key={JSON.stringify([view, filters, lifetime, searchScope, page])} fallback={<PageSkeleton />}>
             <BenefitsContent
               view={view}
               filters={filters}
               filtered={filtered}
               lifetime={lifetime}
               searchScope={searchScope}
+              page={page}
+              pageSize={pageSize}
               portalAccountsPromise={optionsPromise.then((o) => o.portalAccounts)}
             />
           </Suspense>

@@ -19,6 +19,17 @@ export async function loadBenefitsAction(input: Parameters<typeof q.listInstance
   }
 }
 
+export async function loadBenefitsPageAction(input: Parameters<typeof q.listInstancesPage>[1]) {
+  try {
+    const ctx = await getCtx();
+    await ensureInstances(ctx, input.view);
+    return await q.listInstancesPage(ctx, input);
+  } catch (err) {
+    console.error('[loadBenefitsPageAction] failed:', err);
+    throw err;
+  }
+}
+
 /** Dashboard page-load: ensure instances for the view, then summarize. */
 export async function loadDashboardAction(view: Parameters<typeof q.getDashboardSummary>[1]) {
   try {
@@ -90,6 +101,9 @@ export async function loadDashboardLifetimeAction(today?: string) {
 /** Read-only variants (no generation), e.g. for refreshing after an edit. */
 export async function listInstancesAction(input: Parameters<typeof q.listInstances>[1]) {
   return q.listInstances(await getCtx(), input);
+}
+export async function listInstancesPageAction(input: Parameters<typeof q.listInstancesPage>[1]) {
+  return q.listInstancesPage(await getCtx(), input);
 }
 export async function getDashboardSummaryAction(view: Parameters<typeof q.getDashboardSummary>[1]) {
   return q.getDashboardSummary(await getCtx(), view);
