@@ -58,6 +58,13 @@ and records the migration in the ledger so the history stays accurate.
 Pre-production is different: it connects as the database owner, so
 `npm run db:migrate:preprod` works normally there.
 
+### Schema push guard
+
+To guarantee production migrations are always applied *before* code that queries new schema reaches `main`:
+
+- **Local git hook (`.githooks/pre-push`):** enable once per clone via `git config core.hooksPath .githooks`. Whenever a push modifies `web/src/db/schema.ts` or files under `web/drizzle/`, it verifies `cd web && npx tsx scripts/db/check-migrations.ts prod` (failing closed if credentials are unavailable).
+- **CI workflow (`.github/workflows/migration-guard.yml`):** runs the same ledger check on pull requests and pushes to `main` touching `web/src/db/schema.ts` or `web/drizzle/**`. Requires the repository secret `SUPABASE_ACCESS_TOKEN` (fails closed if unset).
+
 ### Ordering worker
 
 The automated ordering worker is **not** part of the Vercel deployment — it is a standalone container that runs on Google Cloud Run Jobs, triggered hourly by Cloud Scheduler in `Asia/Kolkata`. It is deployed per environment:

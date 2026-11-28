@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+#
+# Pre-push guard (C-10): refuse pushes that touch `web/src/db/schema.ts` or
+# `web/drizzle/` unless the production migration ledger records every local
+# migration as applied. Fails closed if the ledger cannot be queried.
+#
+# Enable once per clone: git config core.hooksPath .githooks
+
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+REMOTE_NAME="${1:-origin}"
+ZERO_OID="0000000000000000000000000000000000000000"
+
+schema_touched=0
+while read -r local_ref local_oid _remote_ref remote_oid; do
+  if [[ "$local_oid" == "$ZERO_OID" ]]; then
+    continue
+  fi
+
+  if [[ "$remote_oid" == "$ZERO_OID" ]]; then
+    diff_range="origin/main...${local_oid}"
+  else
+    diff_range="${remote_oid}..${local_oid}"
+  fi
+
+  changed_files="$(git diff --name-only "$diff_range" 2>/dev/null || git diff --name-only HEAD~1..HEAD 2>/dev/null || true)"
+  if printf '%s\n' "$changed_files" | grep -qE '^web/(src/db/schema\.ts|drizzle/)'; then
+    schema_touched=1
+    break
+  fi
+done
+
+if [[ "$schema_touched" == "0" ]]; then
+  exit 0
+fi
+
+echo "[pre-push] Schema or migration files changed — verifying production migration ledger..." >&2
+
+if [[ -z "${SUPABASE_ACCESS_TOKEN:-}" ]] && command -v security >/dev/null 2>&1; then
+  SUPABASE_ACCESS_TOKEN="$(security find-generic-password -s "Supabase CLI" -w 2>/dev/null || true)"
+  export SUPABASE_ACCESS_TOKEN
+fi
+export SUPABASE_PROJECT_REF="${SUPABASE_PROJECT_REF:-kdtkvzbkppdqjjqzinbi}"
+
+if [[ -z "${SUPABASE_ACCESS_TOKEN:-}" ]]; then
+  echo "[pre-push] BLOCKED: SUPABASE_ACCESS_TOKEN is unavailable, so the production migration ledger cannot be verified." >&2
+  echo "[pre-push] Set SUPABASE_ACCESS_TOKEN + SUPABASE_PROJECT_REF=kdtkvzbkppdqjjqzinbi and run:" >&2
+  echo "[pre-push]   cd web && npx tsx scripts/db/check-migrations.ts prod" >&2
+  echo "[pre-push] Apply any missing migration first with:" >&2
+  echo "[pre-push]   cd web && npx tsx scripts/db/apply-migration.ts prod <tag>" >&2
+  exit 1
+fi
+
+if ! (cd "$REPO_ROOT/web" && npx tsx scripts/db/check-migrations.ts prod); then
+  echo >&2
+  echo "[pre-push] BLOCKED: Push to ${REMOTE_NAME} rejected because production is missing one or more migrations." >&2
+  echo "[pre-push] Apply pending migrations before pushing:" >&2
+  echo "[pre-push]   cd web && npx tsx scripts/db/apply-migration.ts prod <tag>" >&2
+  exit 1
+fi

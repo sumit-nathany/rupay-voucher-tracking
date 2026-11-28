@@ -43,22 +43,22 @@
 | **A-04** | WhatsApp digest channel | Proactive notifications | P3 | M | A-01, A-02 |
 | **A-05** | Reminder preferences UI | Proactive notifications | P1 | M | A-01 |
 | **A-06** | In-app attention centre (bell + unread badge) | Proactive notifications | P2 | M | A-01 |
-| **B-01** | Active-filter chips on `/benefits` | Work queue / triage | P1 | S | — |
-| **B-02** | Search scope no longer silently ignores filters | Work queue / triage | P0 | S | — |
+| **B-01** | ~~Active-filter chips on `/benefits`~~ | Work queue / triage | P1 | S | Done |
+| **B-02** | ~~Search scope no longer silently ignores filters~~ | Work queue / triage | P0 | S | Done |
 | **B-03** | Bulk status actions on the work queue | Work queue / triage | P1 | L | B-05 |
 | **B-04** | Server-side pagination + filtering for `listInstances` | Work queue / triage | P1 | M | — |
 | **B-05** | "Needs attention" saved views (default landing) | Work queue / triage | P1 | M | B-01, B-04 |
 | **B-06** | Push `offerKind` / `lapsed` filtering into SQL | Work queue / triage | P2 | S | B-04 |
-| **C-01** | Route error boundaries + retryable `ErrorPanel` | Resilience | P0 | S | — |
-| **C-02** | Guarded data loading on all authenticated pages | Resilience | P0 | M | C-01 |
+| **C-01** | ~~Route error boundaries + retryable `ErrorPanel`~~ | Resilience | P0 | S | Done |
+| **C-02** | ~~Guarded data loading on all authenticated pages~~ | Resilience | P0 | M | Done |
 | **C-03** | Surface silent client-side action failures | Resilience | P1 | M | C-01 |
 | **C-04** | Curation-status clarity: `uncurated` vs `no_benefits` | Onboarding | P1 | M | — |
 | **C-05** | "Card type not in catalog" request path | Onboarding | P1 | M | C-04 |
 | **C-06** | Redundant `add`-override detection (catalog catches up) | Onboarding | P2 | M | — |
 | **C-07** | First-run onboarding wizard: coverage & empty states | Onboarding | P2 | M | C-04 |
-| **C-08** | Move the browser runner to the shared attempt-reservation flow | Reliability | P1 | M | — |
+| **C-08** | ~~Move the browser runner to the shared attempt-reservation flow~~ | Reliability | P1 | M | Done |
 | **C-09** | Unify "today" on the Asia/Kolkata calendar date | Correctness | P0 | S | — *(fixed on `feat/cloud-run-worker`)* |
-| **C-10** | A pre-push guard for schema changes | Safety | P0 | S | — |
+| **C-10** | ~~A pre-push guard for schema changes~~ | Safety | P0 | S | Done |
 | **D-01** | Real table semantics for the benefits list (a11y) | Accessibility | P1 | M | — |
 | **D-02** | Accessible names for benefit rows (a11y) | Accessibility | P2 | S | D-01 |
 | **D-03** | Visible labels + live result counts for filters (a11y) | Accessibility | P2 | S | — |
@@ -66,10 +66,10 @@
 | **D-05** | Search & filter for cards / holders / accounts / overrides | Discoverability | P1 | M | — |
 | **D-06** | Search & filter for the admin catalog | Discoverability | P2 | M | — |
 | **D-07** | Mobile: benefits grid horizontal scroll & search field width | Mobile | P2 | S | — |
-| **D-08** | Delete dead `mobile-app-chrome.tsx` | Hygiene | P3 | S | — |
-| **D-09** | Stop logging OTPs / chat IDs / phone numbers | Security hygiene | P0 | S | — |
+| **D-08** | ~~Delete dead `mobile-app-chrome.tsx`~~ | Hygiene | P3 | S | Done |
+| **D-09** | ~~Stop logging OTPs / chat IDs / phone numbers~~ | Security hygiene | P0 | S | Done |
 | **D-10** | Missing empty states (automation, attempts, catalog) | Polish | P3 | S | — |
-| **D-11** | Filter-option load failure is swallowed silently | Resilience | P1 | S | C-02 |
+| **D-11** | ~~Filter-option load failure is swallowed silently~~ | Resilience | P1 | S | Done |
 | **D-12** | Warn on `uncurated` catalog rows in admin catalog | Polish | P3 | S | C-04 |
 
 ---
@@ -815,4 +815,12 @@ if (!isAll) {
 
 ## 3. Done
 
-_(Items move here as they land, with the PR link.)_
+- **D-08** — Deleted dead `mobile-app-chrome.tsx` (`d93ae9b`).
+- **D-09** — Added `web/src/lib/log-redact.ts` (`maskIdentifier`, `maskPhoneNumber`, `redactLogText`) + tests and scrubbed OTPs, phone numbers, chat IDs, and raw message text from Telegram/WhatsApp webhooks.
+- **C-01** — Added `web/src/lib/safe-error.ts`, retryable `ErrorPanel`, `web/src/app/(app)/error.tsx`, `web/src/app/(app)/not-found.tsx`, and `web/src/app/global-error.tsx`.
+- **C-02** — Guarded server data fetches with explicit logging and `ErrorPanel` on `/cards`, `/holders`, `/overrides`, `/automation`, `/admin/catalog`, and `/admin/catalog/edit`.
+- **D-11** — Surfaced logged warnings when `/benefits` filter options fail to load (`web/src/app/(app)/benefits/page.tsx`, `web/src/components/benefits/filters.tsx`) and when `/cards` portal links fail.
+- **B-02** — Disabled scope-incompatible filter controls and displayed an explicit explanation when `search_scope=all` is active.
+- **B-01** — Added `buildActiveFilterChips` (`web/src/components/benefits/filter-chips.ts`) + removable, keyboard-accessible active filter chips on `/benefits`.
+- **C-08** — Moved `worker/src/browser-runner.ts` and `worker/src/batch.ts` to the shared `recoverExpiredAttempts`, `reserveCandidate`, `startSubmission`, and `finalizeFailedOrder` flow, with concurrency test in `web/src/domain/automation-worker.test.ts`.
+- **C-10** — Added fail-closed production migration ledger guard in `.githooks/pre-push` and `.github/workflows/migration-guard.yml`, documented in `docs/environments-and-deployment.md`.
