@@ -56,3 +56,33 @@ export function isValidPaymentDetails(details: PaymentDetails | null | undefined
     Boolean(details.cvv && details.cvv.trim().length >= 3)
   );
 }
+
+/**
+ * Decrypt and validate payment details from the card record first, falling back
+ * to the per-mapping ciphertext. Calls `onDecryptError` if any ciphertext fails.
+ */
+export function tryDecryptValidPaymentDetails(
+  cardEncrypted: string | null | undefined,
+  cardId: string,
+  mappingEncrypted?: string | null,
+  mappingId?: string,
+  onDecryptError?: () => void,
+): { details: PaymentDetails; fromMapping: boolean } | null {
+  if (cardEncrypted) {
+    try {
+      const dec = decryptPaymentDetails(cardEncrypted, cardId);
+      if (isValidPaymentDetails(dec)) return { details: dec, fromMapping: false };
+    } catch {
+      onDecryptError?.();
+    }
+  }
+  if (mappingEncrypted && mappingId) {
+    try {
+      const dec = decryptPaymentDetails(mappingEncrypted, mappingId);
+      if (isValidPaymentDetails(dec)) return { details: dec, fromMapping: true };
+    } catch {
+      onDecryptError?.();
+    }
+  }
+  return null;
+}
