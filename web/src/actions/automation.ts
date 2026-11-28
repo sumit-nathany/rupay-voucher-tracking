@@ -1,12 +1,12 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { getCtx } from '@/lib/session';
 import * as auto from '@/domain/automation';
 import * as worker from '@/domain/automation-worker';
 import * as queueDomain from '@/domain/ordering-queue';
 import { getTelegramClient } from '@/lib/telegram-client';
+import { revalidateRoutes } from './revalidation';
 
 export async function getAutomationDashboardAction() {
   const ctx = await getCtx();
@@ -54,7 +54,7 @@ export async function saveAutomationSettingsAction(input: z.infer<typeof saveSet
   const ctx = await getCtx();
   const parsed = saveSettingsSchema.parse(input);
   const result = await auto.saveAutomationSettings(ctx, parsed);
-  revalidatePath('/automation');
+  revalidateRoutes('automation');
   return result;
 }
 
@@ -82,8 +82,7 @@ export async function createPortalAccountAction(input: z.infer<typeof createAcco
   const ctx = await getCtx();
   const parsed = createAccountSchema.parse(input);
   const result = await auto.createPortalAccount(ctx, parsed);
-  revalidatePath('/automation');
-  revalidatePath('/accounts');
+  revalidateRoutes('accountsLight');
   return result;
 }
 
@@ -106,43 +105,32 @@ export async function updatePortalAccountAction(input: z.infer<typeof updateAcco
   const ctx = await getCtx();
   const parsed = updateAccountSchema.parse(input);
   const result = await auto.updatePortalAccount(ctx, parsed);
-  revalidatePath('/automation');
-  revalidatePath('/accounts');
-  revalidatePath('/benefits');
-  revalidatePath('/cards');
-  revalidatePath('/');
+  revalidateRoutes('accounts');
   return result;
 }
 
 export async function togglePortalAccountActiveAction(input: { id: string; active: boolean }) {
   const ctx = await getCtx();
   await auto.setPortalAccountActive(ctx, input.id, input.active);
-  revalidatePath('/automation');
-  revalidatePath('/accounts');
-  revalidatePath('/benefits');
-  revalidatePath('/cards');
-  revalidatePath('/');
+  revalidateRoutes('accounts');
 }
 
 export async function togglePortalAccountAutomationAction(input: { id: string; enabled: boolean }) {
   const ctx = await getCtx();
   await auto.togglePortalAccountAutomation(ctx, input.id, input.enabled);
-  revalidatePath('/automation');
-  revalidatePath('/accounts');
+  revalidateRoutes('accountsLight');
 }
 
 export async function pausePortalAccountAction(input: { id: string }) {
   const ctx = await getCtx();
   await auto.pausePortalAccount(ctx, input.id);
-  revalidatePath('/automation');
-  revalidatePath('/accounts');
+  revalidateRoutes('accountsLight');
 }
 
 export async function resumePortalAccountAction(input: { id: string }) {
   const ctx = await getCtx();
   await auto.resumePortalAccount(ctx, input.id);
-  revalidatePath('/automation');
-  revalidatePath('/accounts');
+  revalidateRoutes('accountsLight');
 }
 
 export const reconnectPortalAccountAction = resumePortalAccountAction;
@@ -150,8 +138,7 @@ export const reconnectPortalAccountAction = resumePortalAccountAction;
 export async function deletePortalAccountAction(input: { id: string }) {
   const ctx = await getCtx();
   await auto.deletePortalAccount(ctx, input.id);
-  revalidatePath('/automation');
-  revalidatePath('/accounts');
+  revalidateRoutes('accountsLight');
 }
 
 const saveMappingSchema = z.object({
@@ -180,15 +167,13 @@ export async function savePortalCardMappingAction(input: z.infer<typeof saveMapp
   const ctx = await getCtx();
   const parsed = saveMappingSchema.parse(input);
   await auto.savePortalCardMapping(ctx, parsed);
-  revalidatePath('/automation');
-  revalidatePath('/accounts');
+  revalidateRoutes('accountsLight');
 }
 
 export async function deletePortalCardMappingAction(input: { id: string }) {
   const ctx = await getCtx();
   await auto.deletePortalCardMapping(ctx, input.id);
-  revalidatePath('/automation');
-  revalidatePath('/accounts');
+  revalidateRoutes('accountsLight');
 }
 
 const setCardPortalAccountsSchema = z.object({
@@ -200,9 +185,7 @@ export async function setCardPortalAccountsAction(input: z.infer<typeof setCardP
   const ctx = await getCtx();
   const parsed = setCardPortalAccountsSchema.parse(input);
   await auto.setCardPortalAccounts(ctx, parsed);
-  revalidatePath('/automation');
-  revalidatePath('/accounts');
-  revalidatePath('/cards');
+  revalidateRoutes('cardAccounts');
 }
 
 const setPortalAccountCardsSchema = z.object({
@@ -214,9 +197,7 @@ export async function setPortalAccountCardsAction(input: z.infer<typeof setPorta
   const ctx = await getCtx();
   const parsed = setPortalAccountCardsSchema.parse(input);
   await auto.setPortalAccountCards(ctx, parsed);
-  revalidatePath('/automation');
-  revalidatePath('/accounts');
-  revalidatePath('/cards');
+  revalidateRoutes('cardAccounts');
 }
 
 
@@ -241,7 +222,7 @@ export async function createOrderingRuleAction(input: z.infer<typeof ruleSchema>
   const ctx = await getCtx();
   const parsed = ruleSchema.parse(input);
   const result = await auto.createOrderingRule(ctx, parsed);
-  revalidatePath('/automation');
+  revalidateRoutes('automation');
   return result;
 }
 
@@ -251,13 +232,13 @@ export async function updateOrderingRuleAction(input: z.infer<typeof updateRuleS
   const ctx = await getCtx();
   const parsed = updateRuleSchema.parse(input);
   await auto.updateOrderingRule(ctx, parsed);
-  revalidatePath('/automation');
+  revalidateRoutes('automation');
 }
 
 export async function deleteOrderingRuleAction(input: { id: string }) {
   const ctx = await getCtx();
   await auto.deleteOrderingRule(ctx, input.id);
-  revalidatePath('/automation');
+  revalidateRoutes('automation');
 }
 
 const resolveAttemptSchema = z.object({
@@ -270,8 +251,7 @@ export async function resolveUncertainAttemptAction(input: z.infer<typeof resolv
   const ctx = await getCtx();
   const parsed = resolveAttemptSchema.parse(input);
   await worker.resolveUncertainAttempt(ctx, parsed);
-  revalidatePath('/automation');
-  revalidatePath('/benefits');
+  revalidateRoutes('automation', 'instances');
 }
 
 export async function sendTestTelegramMessageAction(input?: { chatId?: string }) {
@@ -299,7 +279,7 @@ export async function sendTestTelegramMessageAction(input?: { chatId?: string })
 export async function triggerManualOrderAction() {
   const ctx = await getCtx();
   await auto.requestManualAutomationRun(ctx);
-  revalidatePath('/automation');
+  revalidateRoutes('automation');
   return { success: true };
 }
 
@@ -324,7 +304,7 @@ export async function populateAndSortQueueAction(input?: z.infer<typeof populate
   const ctx = await getCtx();
   const parsed = input ? populateQueueSchema.parse(input) : undefined;
   const result = await queueDomain.populateAndSortQueue(ctx, parsed?.strategy, parsed?.filter);
-  revalidatePath('/automation');
+  revalidateRoutes('automation');
   return result;
 }
 
@@ -340,7 +320,7 @@ export async function updateQueueItemAction(input: z.infer<typeof updateQueueIte
   const ctx = await getCtx();
   const parsed = updateQueueItemSchema.parse(input);
   await queueDomain.updateQueueItem(ctx, parsed);
-  revalidatePath('/automation');
+  revalidateRoutes('automation');
 }
 
 const moveQueueItemSchema = z.object({
@@ -353,7 +333,7 @@ export async function moveQueueItemAction(input: z.infer<typeof moveQueueItemSch
   const ctx = await getCtx();
   const parsed = moveQueueItemSchema.parse(input);
   await queueDomain.moveQueueItem(ctx, parsed.instanceId, parsed.direction, parsed.currentInstanceIds);
-  revalidatePath('/automation');
+  revalidateRoutes('automation');
 }
 
 const reorderQueueSchema = z.object({
@@ -364,7 +344,7 @@ export async function reorderQueueAction(input: z.infer<typeof reorderQueueSchem
   const ctx = await getCtx();
   const parsed = reorderQueueSchema.parse(input);
   await queueDomain.reorderQueue(ctx, parsed.orderedInstanceIds);
-  revalidatePath('/automation');
+  revalidateRoutes('automation');
 }
 
 const moveQueueItemToTopSchema = z.object({
@@ -375,6 +355,5 @@ export async function moveQueueItemToTopAction(input: z.infer<typeof moveQueueIt
   const ctx = await getCtx();
   const parsed = moveQueueItemToTopSchema.parse(input);
   await queueDomain.moveQueueItemToTop(ctx, parsed.instanceId);
-  revalidatePath('/automation');
+  revalidateRoutes('automation');
 }
-

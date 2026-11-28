@@ -9,29 +9,27 @@ import {
   getOrSetDeskEmptyCache,
   getOrSetAttentionCountsCache,
 } from '@/lib/workspace-cache';
+import { withAction } from './action-utils';
 import type { Ctx } from '@/lib/context';
 
 /**
  * Page-load path: generate (idempotent, runs the withdrawal sweep) for the
  * viewed period first, then list, in one server action. No separate generate step.
  */
-export async function loadBenefitsAction(input: Parameters<typeof q.listInstances>[1]) {
-  try {
-    const ctx = await getCtx();
+export const loadBenefitsAction = withAction(
+  'loadBenefitsAction',
+  async (ctx, input: Parameters<typeof q.listInstances>[1]) => {
     const viewKey = JSON.stringify(input.view);
     await getOrRunEnsureWithCooldown(ctx.db, ctx.workspaceId, viewKey, ctx.today, () =>
       ensureInstances(ctx, input.view),
     );
-    return await q.listInstances(ctx, input);
-  } catch (err) {
-    console.error('[loadBenefitsAction] failed:', err);
-    throw err;
-  }
-}
+    return q.listInstances(ctx, input);
+  },
+);
 
-export async function loadBenefitsPageAction(input: Parameters<typeof q.listInstancesPage>[1]) {
-  try {
-    const ctx = await getCtx();
+export const loadBenefitsPageAction = withAction(
+  'loadBenefitsPageAction',
+  async (ctx, input: Parameters<typeof q.listInstancesPage>[1]) => {
     // Only run ensureInstances for page 1 (offset == 0) and when not scoped to "all" search.
     // If paginating (offset > 0), instances for this period were already ensured on page 1.
     if ((!input.offset || input.offset === 0) && input.scope !== 'all') {
@@ -40,86 +38,65 @@ export async function loadBenefitsPageAction(input: Parameters<typeof q.listInst
         ensureInstances(ctx, input.view),
       );
     }
-    return await q.listInstancesPage(ctx, input);
-  } catch (err) {
-    console.error('[loadBenefitsPageAction] failed:', err);
-    throw err;
-  }
-}
+    return q.listInstancesPage(ctx, input);
+  },
+);
 
 /** Dashboard page-load: ensure instances for the view, then summarize. */
-export async function loadDashboardAction(view: Parameters<typeof q.getDashboardSummary>[1]) {
-  try {
-    const ctx = await getCtx();
+export const loadDashboardAction = withAction(
+  'loadDashboardAction',
+  async (ctx, view: Parameters<typeof q.getDashboardSummary>[1]) => {
     const viewKey = JSON.stringify(view);
     await getOrRunEnsureWithCooldown(ctx.db, ctx.workspaceId, viewKey, ctx.today, () =>
       ensureInstances(ctx, view),
     );
-    return await q.getDashboardSummary(ctx, view);
-  } catch (err) {
-    console.error('[loadDashboardAction] failed:', err);
-    throw err;
-  }
-}
+    return q.getDashboardSummary(ctx, view);
+  },
+);
 
 /** Dashboard incremental stream: ensure instances and summarize current period. */
-export async function loadDashboardPeriodAction(view: Parameters<typeof q.getDashboardPeriodSummary>[1]) {
-  try {
-    const ctx = await getCtx();
+export const loadDashboardPeriodAction = withAction(
+  'loadDashboardPeriodAction',
+  async (ctx, view: Parameters<typeof q.getDashboardPeriodSummary>[1]) => {
     const viewKey = JSON.stringify(view);
     await getOrRunEnsureWithCooldown(ctx.db, ctx.workspaceId, viewKey, ctx.today, () =>
       ensureInstances(ctx, view),
     );
-    return await q.getDashboardPeriodSummary(ctx, view);
-  } catch (err) {
-    console.error('[loadDashboardPeriodAction] failed:', err);
-    throw err;
-  }
-}
+    return q.getDashboardPeriodSummary(ctx, view);
+  },
+);
 
 /** Fast check whether the workspace has any cards yet (no instance generation). */
-export async function isWorkspaceDeskEmptyAction(): Promise<boolean> {
-  try {
-    const ctx = await getCtx();
-    return await getOrSetDeskEmptyCache(ctx.db, ctx.workspaceId, () => q.isWorkspaceDeskEmpty(ctx));
-  } catch (err) {
-    console.error('[isWorkspaceDeskEmptyAction] failed:', err);
-    throw err;
-  }
-}
+export const isWorkspaceDeskEmptyAction = withAction(
+  'isWorkspaceDeskEmptyAction',
+  async (ctx) => {
+    return getOrSetDeskEmptyCache(ctx.db, ctx.workspaceId, () => q.isWorkspaceDeskEmpty(ctx));
+  },
+);
 
 /** Dashboard incremental stream: get redeemed values for current quarter and year. */
-export async function loadDashboardRedeemedValuesAction(today?: string) {
-  try {
-    const ctx = await getCtx();
-    return await q.getDashboardRedeemedValues(ctx, today);
-  } catch (err) {
-    console.error('[loadDashboardRedeemedValuesAction] failed:', err);
-    throw err;
-  }
-}
+export const loadDashboardRedeemedValuesAction = withAction(
+  'loadDashboardRedeemedValuesAction',
+  async (ctx, today?: string) => {
+    return q.getDashboardRedeemedValues(ctx, today);
+  },
+);
 
 /** Dashboard incremental stream: get vouchers expiring in the next 30 days. */
-export async function loadDashboardExpiringSoonAction(today?: string) {
-  try {
-    const ctx = await getCtx();
-    return await q.getDashboardExpiringSoon(ctx, today);
-  } catch (err) {
-    console.error('[loadDashboardExpiringSoonAction] failed:', err);
-    throw err;
-  }
-}
+export const loadDashboardExpiringSoonAction = withAction(
+  'loadDashboardExpiringSoonAction',
+  async (ctx, today?: string) => {
+    return q.getDashboardExpiringSoon(ctx, today);
+  },
+);
 
 /** Dashboard incremental stream: get lifetime redeemed and missed totals. */
-export async function loadDashboardLifetimeAction(today?: string) {
-  try {
-    const ctx = await getCtx();
-    return await q.getDashboardLifetime(ctx, today);
-  } catch (err) {
-    console.error('[loadDashboardLifetimeAction] failed:', err);
-    throw err;
-  }
-}
+export const loadDashboardLifetimeAction = withAction(
+  'loadDashboardLifetimeAction',
+  async (ctx, today?: string) => {
+    return q.getDashboardLifetime(ctx, today);
+  },
+);
 
 /** Read-only variants (no generation), e.g. for refreshing after an edit. */
 export async function listInstancesAction(input: Parameters<typeof q.listInstances>[1]) {
@@ -148,4 +125,3 @@ export async function loadAttentionCountsAction() {
 export async function listCategoryFilterOptionsAction(input?: Parameters<typeof q.listCategoryFilterOptions>[1]) {
   return q.listCategoryFilterOptions(await getCtx(), input);
 }
-

@@ -1,8 +1,8 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { getCtx, isSystemAdmin } from '@/lib/session';
 import * as d from '@/domain/benefit-values';
+import { revalidateRoutes } from './revalidation';
 
 export interface ActionResult<T = unknown> {
   success: boolean;
@@ -22,20 +22,13 @@ function formatActionError(err: unknown, fallback: string): string {
   return fallback;
 }
 
-function revalidateValuationRoutes() {
-  revalidatePath('/');
-  revalidatePath('/benefits');
-  revalidatePath('/overrides');
-  revalidatePath('/automation');
-}
-
 export async function changeBenefitValueAction(
   input: d.ChangeBenefitValueInput,
 ): Promise<ActionResult<d.ChangeBenefitValueResult>> {
   try {
     const ctx = await getCtx();
     const res = await d.changeBenefitValue(ctx, input);
-    revalidateValuationRoutes();
+    revalidateRoutes('valuation');
     return { success: true, data: res };
   } catch (err: unknown) {
     console.error('[changeBenefitValueAction]', err);
@@ -70,7 +63,7 @@ export async function upsertBenefitValueOverrideAction(input: {
   try {
     const ctx = await getCtx();
     const res = await d.upsertBenefitValueOverride(ctx, input);
-    revalidateValuationRoutes();
+    revalidateRoutes('valuation');
     return { success: true, data: res };
   } catch (err: unknown) {
     console.error('[upsertBenefitValueOverrideAction]', err);
@@ -88,7 +81,7 @@ export async function deleteBenefitValueOverrideAction(input: {
   try {
     const ctx = await getCtx();
     await d.deleteBenefitValueOverride(ctx, input);
-    revalidateValuationRoutes();
+    revalidateRoutes('valuation');
     return { success: true };
   } catch (err: unknown) {
     console.error('[deleteBenefitValueOverrideAction]', err);

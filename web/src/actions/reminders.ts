@@ -1,6 +1,5 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { eq } from 'drizzle-orm';
 import { automationSettings, workspaces } from '@/db/schema';
 import { getCtx, getCtxAndUser } from '@/lib/session';
@@ -19,6 +18,7 @@ import {
   type DueReminderItem,
   type ReminderChannel,
 } from '@/domain/reminders';
+import { revalidateRoutes } from './revalidation';
 
 export async function getReminderSettingsOverviewAction() {
   const { ctx } = await getCtxAndUser();
@@ -48,6 +48,7 @@ export async function getReminderSettingsOverviewAction() {
     })),
     channels: {
       telegramConnected: Boolean(autoRow?.telegramChatId),
+      // Future: WhatsApp and Email channels (not yet integrated)
       whatsappPhoneSet: Boolean(autoRow?.whatsappPhoneNumber),
       whatsappTemplateConfigured: Boolean(
         process.env.WHATSAPP_REMINDER_TEMPLATE_NAME || process.env.TWILIO_REMINDER_CONTENT_SID,
@@ -62,9 +63,7 @@ export async function updateWorkspaceNotificationSettingsAction(
 ) {
   const ctx = await getCtx();
   const res = await updateWorkspaceNotificationSettings(ctx, input);
-  revalidatePath('/profile');
-  revalidatePath('/');
-  revalidatePath('/benefits');
+  revalidateRoutes('reminders');
   return res;
 }
 
@@ -73,7 +72,7 @@ export async function updateHolderNotificationPreferenceAction(
 ) {
   const ctx = await getCtx();
   const res = await updateHolderNotificationPreference(ctx, input);
-  revalidatePath('/profile');
+  revalidateRoutes('reminders');
   return res;
 }
 

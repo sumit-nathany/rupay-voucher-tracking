@@ -1,6 +1,5 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import { getCtx, requireSystemAdmin, isSystemAdmin } from '@/lib/session';
@@ -12,6 +11,7 @@ import {
   triggerCloudRunJob,
   type CloudWorkerStatus,
 } from '@/lib/gcp-worker-client';
+import { revalidateRoutes } from './revalidation';
 
 export interface AdminWorkerStatusResponse extends CloudWorkerStatus {
   isSuperAdmin: boolean;
@@ -51,8 +51,7 @@ export async function toggleAdminWorkerSchedulerAction(input: z.infer<typeof tog
   const parsed = toggleSchedulerSchema.parse(input);
   const result = await setCloudSchedulerState(parsed.enable ? 'enable' : 'disable');
 
-  revalidatePath('/admin/worker');
-  revalidatePath('/automation');
+  revalidateRoutes('adminWorker');
   return result;
 }
 
@@ -62,8 +61,7 @@ export async function triggerAdminWorkerRunAction() {
 
   const result = await triggerCloudRunJob();
 
-  revalidatePath('/admin/worker');
-  revalidatePath('/automation');
+  revalidateRoutes('adminWorker');
   return result;
 }
 
@@ -78,7 +76,6 @@ export async function toggleAdminWorkspaceAutomationAction(input: z.infer<typeof
   const parsed = toggleWorkspaceAutomationSchema.parse(input);
   await auto.saveAutomationSettings(ctx, { enabled: parsed.enable });
 
-  revalidatePath('/admin/worker');
-  revalidatePath('/automation');
+  revalidateRoutes('adminWorker');
   return { success: true, enabled: parsed.enable };
 }
