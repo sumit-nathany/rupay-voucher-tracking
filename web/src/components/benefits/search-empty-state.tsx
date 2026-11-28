@@ -40,28 +40,28 @@ export function SearchEmptyState({
   function handleSearchAcrossEverything() {
     const updated = buildSearchScopeParams(sp.toString(), 'all', query);
     start(() => {
-      router.push(`${pathname}?${updated}`);
+      router.replace(`${pathname}?${updated}`, { scroll: false });
     });
   }
 
   function handleSwitchBackToCurrent() {
     const updated = buildSearchScopeParams(sp.toString(), 'current');
     start(() => {
-      router.push(`${pathname}?${updated}`);
+      router.replace(`${pathname}?${updated}`, { scroll: false });
     });
   }
 
   function handleClearFilters() {
     const updated = buildClearFiltersParams(sp.toString());
     start(() => {
-      router.push(`${pathname}?${updated}`);
+      router.replace(`${pathname}?${updated}`, { scroll: false });
     });
   }
 
   function handleClearSearch() {
     const updated = buildClearSearchParams(sp.toString());
     start(() => {
-      router.push(`${pathname}?${updated}`);
+      router.replace(`${pathname}?${updated}`, { scroll: false });
     });
   }
 

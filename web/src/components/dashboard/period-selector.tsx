@@ -59,7 +59,7 @@ export function PeriodSelector({
     p.delete('lifetime');
     for (const k of ['v', 'y', 'n']) p.delete(k);
     for (const [k, v] of Object.entries(viewToParams(next))) p.set(k, v);
-    start(() => router.push(`${pathname}?${p.toString()}`));
+    start(() => router.replace(`${pathname}?${p.toString()}`, { scroll: false }));
   }
 
   const year = view.year;

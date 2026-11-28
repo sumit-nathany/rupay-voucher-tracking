@@ -35,7 +35,7 @@ export function BenefitsPager({
     if (clamped <= 1) params.delete('page');
     else params.set('page', String(clamped));
     const qs = params.toString();
-    start(() => router.push(qs ? `${pathname}?${qs}` : pathname));
+    start(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
   }
 
   return (

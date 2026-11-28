@@ -66,7 +66,7 @@ export function Filters({
       if (v) p.set(k, v);
       else p.delete(k);
     }
-    start(() => router.push(`${pathname}?${p.toString()}`));
+    start(() => router.replace(`${pathname}?${p.toString()}`, { scroll: false }));
   }
 
   function setClientOnly(changes: { sort?: string; group?: string }) {
