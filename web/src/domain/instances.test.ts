@@ -349,4 +349,81 @@ describe('sale and details', () => {
     expect(cleared.portalAccountId).toBeNull();
     expect(cleared.portalAccountLabel).toBeNull();
   });
+
+  describe('bulkSetInstanceStatus', () => {
+    it('atomically transitions batches across all supported bulk actions', async () => {
+      const id1 = await fresh('Not Ordered');
+      const id2 = await fresh('Not Ordered');
+
+      const ordered = await inst.bulkSetInstanceStatus(A, {
+        instanceIds: [id1, id2],
+        status: 'Ordered but Coupon not received',
+      });
+      expect(ordered.updatedCount).toBe(2);
+
+      const rec = await inst.bulkSetInstanceStatus(A, {
+        instanceIds: [id1, id2],
+        status: 'Coupon Received',
+      });
+      expect(rec.updatedCount).toBe(2);
+
+      const used = await inst.bulkSetInstanceStatus(A, {
+        instanceIds: [id1, id2],
+        status: 'Coupon Redeemed',
+      });
+      expect(used.updatedCount).toBe(2);
+
+      const s1 = await fresh('Not Ordered');
+      const s2 = await fresh('Not Ordered');
+      await inst.bulkSetInstanceStatus(A, { instanceIds: [s1, s2], status: 'Skipped' });
+      expect((await inst.getInstance(A, s1)).orderStatus).toBe('Skipped');
+      await inst.bulkSetInstanceStatus(A, { instanceIds: [s1, s2], status: 'Not Ordered' });
+      expect((await inst.getInstance(A, s1)).orderStatus).toBe('Not Ordered');
+    });
+
+    it('rolls back the entire batch if one instance is Withdrawn or has an illegal transition', async () => {
+      const ok = await fresh('Not Ordered');
+      const withdrawn = await fresh('Withdrawn');
+      const skipped = await fresh('Skipped');
+
+      await expect(
+        inst.bulkSetInstanceStatus(A, {
+          instanceIds: [ok, withdrawn],
+          status: 'Ordered but Coupon not received',
+        }),
+      ).rejects.toBeInstanceOf(inst.InstanceStateError);
+      expect((await inst.getInstance(A, ok)).orderStatus).toBe('Not Ordered');
+
+      await expect(
+        inst.bulkSetInstanceStatus(A, {
+          instanceIds: [ok, skipped],
+          status: 'Coupon Received',
+        }),
+      ).rejects.toBeInstanceOf(inst.InstanceStateError);
+      expect((await inst.getInstance(A, ok)).orderStatus).toBe('Not Ordered');
+    });
+
+    it('rejects batches containing an instance from another workspace without modifying anything', async () => {
+      const aId = await fresh('Not Ordered');
+      const [hB] = await db.insert(cardHolders).values({ workspaceId: B.workspaceId, name: 'hB' }).returning();
+      const [cB] = await db.insert(cards).values({
+        workspaceId: B.workspaceId,
+        holderId: hB.id,
+        bankCardTypeId: typeId,
+        displayName: 'card-b',
+        trackingFrom: '2026-01-01',
+      }).returning();
+      const bId = await mkInstance(B, cB.id, typeId, benefitId, 'Not Ordered');
+
+      await expect(
+        inst.bulkSetInstanceStatus(A, {
+          instanceIds: [aId, bId],
+          status: 'Ordered but Coupon not received',
+        }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+
+      expect((await inst.getInstance(A, aId)).orderStatus).toBe('Not Ordered');
+      expect((await inst.getInstance(B, bId)).orderStatus).toBe('Not Ordered');
+    });
+  });
 });

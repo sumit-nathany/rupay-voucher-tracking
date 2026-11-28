@@ -14,6 +14,12 @@ export async function revealCodeAction(instanceId: string) {
 export async function setStatusAction(input: Parameters<typeof d.setStatus>[1]) {
   return d.setStatus(await getCtx(), input);
 }
+export async function bulkSetStatusAction(input: Parameters<typeof d.bulkSetInstanceStatus>[1]) {
+  const res = await d.bulkSetInstanceStatus(await getCtx(), input);
+  revalidatePath('/');
+  revalidatePath('/benefits');
+  return res;
+}
 export async function skipInstanceAction(instanceId: string) {
   return d.skipInstance(await getCtx(), instanceId);
 }

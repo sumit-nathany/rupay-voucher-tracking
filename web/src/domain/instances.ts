@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   benefitCatalogVersions,
@@ -11,6 +11,7 @@ import {
 } from '@/db/schema';
 import { NotFoundError, type Ctx } from '@/lib/context';
 import { decryptCode, encryptCode } from '@/lib/crypto';
+import { BULK_STATUS_TARGETS, type BulkStatusTarget } from './bulk-status';
 
 // Instance workflow actions (PLAN.md "Status workflow", "Voucher code display",
 // Security model #2/#3). Every query is filtered by ctx.workspaceId; no function
@@ -51,6 +52,12 @@ const toMoney = (n: number) => n.toFixed(2);
 const num = (s: string | number | null | undefined): number | null => (s == null ? null : Number(s));
 
 const statusInput = z.object({ instanceId: uuid, status: z.enum(ORDER_STATUSES) }).strict();
+const bulkStatusInput = z
+  .object({
+    instanceIds: z.array(uuid).min(1).max(100),
+    status: z.enum(BULK_STATUS_TARGETS),
+  })
+  .strict();
 const idInput = z.object({ instanceId: uuid }).strict();
 const saleInput = z.object({ instanceId: uuid, soldFor: money.nullable() }).strict();
 const detailsInput = z
@@ -341,6 +348,81 @@ export async function unskipInstance(ctx: Ctx, instanceId: string): Promise<Inst
   const row = await load(ctx, id);
   if (row.orderStatus !== 'Skipped') throw new InstanceStateError('Instance is not Skipped');
   return update(ctx, row, { orderStatus: 'Not Ordered' });
+}
+
+/**
+ * Atomically transitions all given workspace instances to `status` inside a
+ * single transaction. Validates every instance with `assertTransition`; if any
+ * instance is missing (or in another workspace) or cannot legally transition,
+ * the transaction aborts and zero rows are modified.
+ */
+export async function bulkSetInstanceStatus(
+  ctx: Ctx,
+  input: { instanceIds: string[]; status: BulkStatusTarget },
+): Promise<{ updatedCount: number; status: BulkStatusTarget }> {
+  const parsed = bulkStatusInput.parse(input);
+  const uniqueIds = Array.from(new Set(parsed.instanceIds));
+
+  return ctx.db.transaction(async (tx) => {
+    const rows = await tx
+      .select({
+        id: benefitInstances.id,
+        orderStatus: benefitInstances.orderStatus,
+        benefitName: sql<string>`coalesce(${benefitCatalogVersions.exactBenefit}, ${cardBenefitOverrides.exactBenefit}, 'Benefit')`,
+      })
+      .from(benefitInstances)
+      .leftJoin(
+        benefitCatalogVersions,
+        eq(benefitCatalogVersions.id, benefitInstances.generatedFromVersion),
+      )
+      .leftJoin(
+        cardBenefitOverrides,
+        and(
+          eq(cardBenefitOverrides.id, benefitInstances.overrideId),
+          eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
+        ),
+      )
+      .where(
+        and(
+          eq(benefitInstances.workspaceId, ctx.workspaceId),
+          eq(benefitInstances.archived, false),
+          inArray(benefitInstances.id, uniqueIds),
+        ),
+      );
+
+    if (rows.length !== uniqueIds.length) {
+      throw new NotFoundError('One or more benefit instances were not found');
+    }
+
+    const toUpdateIds: string[] = [];
+    for (const row of rows) {
+      const from = row.orderStatus as OrderStatus;
+      try {
+        assertTransition(from, parsed.status);
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : 'Illegal status transition';
+        throw new InstanceStateError(`${row.benefitName}: ${reason}`);
+      }
+      if (from !== parsed.status) {
+        toUpdateIds.push(row.id);
+      }
+    }
+
+    if (toUpdateIds.length > 0) {
+      await tx
+        .update(benefitInstances)
+        .set({ orderStatus: parsed.status, updatedAt: new Date() })
+        .where(
+          and(
+            eq(benefitInstances.workspaceId, ctx.workspaceId),
+            eq(benefitInstances.archived, false),
+            inArray(benefitInstances.id, toUpdateIds),
+          ),
+        );
+    }
+
+    return { updatedCount: toUpdateIds.length, status: parsed.status };
+  });
 }
 
 // ── data edits ──────────────────────────────────────────────────────────────
