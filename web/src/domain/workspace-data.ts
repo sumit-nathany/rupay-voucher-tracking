@@ -138,11 +138,13 @@ export async function updateHolder(ctx: Ctx, input: unknown) {
 /** Deletes only a holder with no cards; otherwise the user should deactivate. */
 export async function deleteHolder(ctx: Ctx, input: unknown) {
   const { id } = parse(idOnly, input);
-  await getHolder(ctx, { id });
-  const [{ n }] = await ctx.db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(cards)
-    .where(and(eq(cards.workspaceId, ctx.workspaceId), eq(cards.holderId, id)));
+  const [, [{ n }]] = await Promise.all([
+    getHolder(ctx, { id }),
+    ctx.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(cards)
+      .where(and(eq(cards.workspaceId, ctx.workspaceId), eq(cards.holderId, id))),
+  ]);
   if (n > 0) throw new ConflictError('Holder still has cards; deactivate the holder instead of deleting');
   await ctx.db
     .delete(cardHolders)
@@ -315,14 +317,20 @@ export async function getCard(ctx: Ctx, input: unknown) {
 
 export async function createCard(ctx: Ctx, input: unknown) {
   const v = parse(cardCreate, input);
-  await getHolder(ctx, { id: v.holderId }); // same-workspace check (DB composite FK is the backstop)
-  const [type] = await ctx.db
-    .select({ id: bankCardTypes.id, active: bankCardTypes.active })
-    .from(bankCardTypes)
-    .where(eq(bankCardTypes.id, v.bankCardTypeId));
+  const [, [type]] = await Promise.all([
+    getHolder(ctx, { id: v.holderId }), // same-workspace check (DB composite FK is the backstop)
+    ctx.db
+      .select({
+        id: bankCardTypes.id,
+        active: bankCardTypes.active,
+        displayName: bankCardTypes.displayName,
+      })
+      .from(bankCardTypes)
+      .where(eq(bankCardTypes.id, v.bankCardTypeId)),
+  ]);
   if (!type) throw new ValidationError('Unknown card type');
   if (type.active === false) throw new ValidationError('This card type is no longer available');
-  const displayName = await resolveCardDisplayName(ctx, v.bankCardTypeId, v.displayName);
+  const displayName = v.displayName?.trim() || type.displayName;
 
   let lastDigits = v.lastDigits;
   if (!lastDigits && v.paymentDetails?.cardNumber) {
@@ -428,29 +436,31 @@ export async function updateCard(ctx: Ctx, input: unknown) {
   }
 
   if (Object.keys(set).length === 0) return existing;
-  const [row] = await ctx.db
-    .update(cards)
-    .set(set)
-    .where(and(eq(cards.workspaceId, ctx.workspaceId), eq(cards.id, id)))
-    .returning();
-  if (!row) throw new NotFoundError('Card not found');
+  return ctx.db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(cards)
+      .set(set)
+      .where(and(eq(cards.workspaceId, ctx.workspaceId), eq(cards.id, id)))
+      .returning();
+    if (!row) throw new NotFoundError('Card not found');
 
-  if (inactiveDateForPruning) {
-    await ctx.db
-      .delete(benefitInstances)
-      .where(
-        and(
-          eq(benefitInstances.workspaceId, ctx.workspaceId),
-          eq(benefitInstances.cardId, id),
-          gte(benefitInstances.periodEnd, inactiveDateForPruning),
-          isNull(benefitInstances.rupayBookingId),
-          isNull(benefitInstances.codeEncrypted),
-          inArray(benefitInstances.orderStatus, ['Not Ordered', 'Withdrawn', 'Skipped']),
-        ),
-      );
-  }
+    if (inactiveDateForPruning) {
+      await tx
+        .delete(benefitInstances)
+        .where(
+          and(
+            eq(benefitInstances.workspaceId, ctx.workspaceId),
+            eq(benefitInstances.cardId, id),
+            gte(benefitInstances.periodEnd, inactiveDateForPruning),
+            isNull(benefitInstances.rupayBookingId),
+            isNull(benefitInstances.codeEncrypted),
+            inArray(benefitInstances.orderStatus, ['Not Ordered', 'Withdrawn', 'Skipped']),
+          ),
+        );
+    }
 
-  return row;
+    return row;
+  });
 }
 
 /**
@@ -713,11 +723,13 @@ export async function setOverrideActive(ctx: Ctx, input: unknown) {
 /** Hard delete only while no instance references the override; otherwise turn it off. */
 export async function deleteOverride(ctx: Ctx, input: unknown) {
   const { id } = parse(idOnly, input);
-  await getOverride(ctx, { id });
-  const [i] = await ctx.db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(benefitInstances)
-    .where(and(eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.overrideId, id)));
+  const [, [i]] = await Promise.all([
+    getOverride(ctx, { id }),
+    ctx.db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(benefitInstances)
+      .where(and(eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.overrideId, id))),
+  ]);
   if (i.n > 0) throw new ConflictError('Override has generated instances; turn it off instead of deleting');
   await ctx.db
     .delete(cardBenefitOverrides)

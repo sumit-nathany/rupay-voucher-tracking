@@ -8,6 +8,7 @@ import {
 } from '@/db/schema';
 import type { Database, Ctx } from '@/lib/context';
 import { NotFoundError } from '@/lib/context';
+import { ConflictError, ValidationError } from './workspace-data';
 import { today as todayInIST } from '@/lib/periods';
 import { decryptPortalCredentials } from '@/lib/portal-credentials';
 import {
@@ -70,24 +71,28 @@ export async function recoverExpiredAttempts(db: Database, now: Date = new Date(
       ),
     );
 
-  for (const exp of expiredSubmitting) {
-    await db
-      .update(portalOrderAttempts)
-      .set({
-        state: 'uncertain',
-        failureCode: 'worker_lost_after_submit_started',
-        finishedAt: now,
-      })
-      .where(eq(portalOrderAttempts.id, exp.id));
+  if (expiredSubmitting.length > 0) {
+    const attemptIds = expiredSubmitting.map((e) => e.id);
+    const accountIds = Array.from(new Set(expiredSubmitting.map((e) => e.portalAccountId)));
+    await db.transaction(async (tx) => {
+      await tx
+        .update(portalOrderAttempts)
+        .set({
+          state: 'uncertain',
+          failureCode: 'worker_lost_after_submit_started',
+          finishedAt: now,
+        })
+        .where(inArray(portalOrderAttempts.id, attemptIds));
 
-    await db
-      .update(portalAccounts)
-      .set({
-        status: 'needs_attention',
-        statusDetailCode: 'worker_lost_after_submit_started',
-        updatedAt: now,
-      })
-      .where(eq(portalAccounts.id, exp.portalAccountId));
+      await tx
+        .update(portalAccounts)
+        .set({
+          status: 'needs_attention',
+          statusDetailCode: 'worker_lost_after_submit_started',
+          updatedAt: now,
+        })
+        .where(inArray(portalAccounts.id, accountIds));
+    });
   }
 }
 
@@ -233,42 +238,44 @@ export async function finalizeConfirmedOrder(
     rupayBookingIdToSet = instance.rupayBookingId ?? null;
   }
 
-  // Update instance status to Ordered but Coupon not received
-  await db
-    .update(benefitInstances)
-    .set({
-      orderStatus: 'Ordered but Coupon not received',
-      orderDate,
-      rupayBookingId: rupayBookingIdToSet,
-      portalAccountId: attempt.portalAccountId,
-      updatedAt: now,
-    })
-    .where(eq(benefitInstances.id, instance.id));
+  await db.transaction(async (tx) => {
+    // Update instance status to Ordered but Coupon not received
+    await tx
+      .update(benefitInstances)
+      .set({
+        orderStatus: 'Ordered but Coupon not received',
+        orderDate,
+        rupayBookingId: rupayBookingIdToSet,
+        portalAccountId: attempt.portalAccountId,
+        updatedAt: now,
+      })
+      .where(eq(benefitInstances.id, instance.id));
 
-  // Update attempt
-  await db
-    .update(portalOrderAttempts)
-    .set({
-      state: 'confirmed',
-      bookingReference,
-      failureCode: hasConflict ? 'tracker_reference_conflict' : null,
-      finishedAt: now,
-    })
-    .where(eq(portalOrderAttempts.id, attempt.id));
+    // Update attempt
+    await tx
+      .update(portalOrderAttempts)
+      .set({
+        state: 'confirmed',
+        bookingReference,
+        failureCode: hasConflict ? 'tracker_reference_conflict' : null,
+        finishedAt: now,
+      })
+      .where(eq(portalOrderAttempts.id, attempt.id));
 
-  // Update portal account with 24h cooldown
-  const cooldownUntil = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-  await db
-    .update(portalAccounts)
-    .set({
-      lastConfirmedOrderAt: now,
-      lastCheckedAt: now,
-      cooldownUntil,
-      status: hasConflict ? 'needs_attention' : 'connected',
-      statusDetailCode: hasConflict ? 'tracker_reference_conflict' : 'order_completed_cooldown',
-      updatedAt: now,
-    })
-    .where(eq(portalAccounts.id, attempt.portalAccountId));
+    // Update portal account with 24h cooldown
+    const cooldownUntil = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    await tx
+      .update(portalAccounts)
+      .set({
+        lastConfirmedOrderAt: now,
+        lastCheckedAt: now,
+        cooldownUntil,
+        status: hasConflict ? 'needs_attention' : 'connected',
+        statusDetailCode: hasConflict ? 'tracker_reference_conflict' : 'order_completed_cooldown',
+        updatedAt: now,
+      })
+      .where(eq(portalAccounts.id, attempt.portalAccountId));
+  });
 }
 
 /**
@@ -290,50 +297,52 @@ export async function finalizeFailedOrder(
   const isPostSubmit = error instanceof PortalOrderError ? error.isPostSubmit : attempt.state === 'submitting';
   const failureCode: PortalFailureCode = error instanceof PortalOrderError ? error.code : 'unknown';
 
-  if (isPostSubmit) {
-    // Post-submit or ambiguous outcome -> uncertain
-    await db
-      .update(portalOrderAttempts)
-      .set({
-        state: 'uncertain',
-        failureCode,
-        finishedAt: now,
-      })
-      .where(eq(portalOrderAttempts.id, attempt.id));
+  await db.transaction(async (tx) => {
+    if (isPostSubmit) {
+      // Post-submit or ambiguous outcome -> uncertain
+      await tx
+        .update(portalOrderAttempts)
+        .set({
+          state: 'uncertain',
+          failureCode,
+          finishedAt: now,
+        })
+        .where(eq(portalOrderAttempts.id, attempt.id));
 
-    await db
-      .update(portalAccounts)
-      .set({
-        status: 'needs_attention',
-        statusDetailCode: failureCode,
-        lastCheckedAt: now,
-        updatedAt: now,
-      })
-      .where(eq(portalAccounts.id, attempt.portalAccountId));
-  } else {
-    // Pre-submit failure
-    await db
-      .update(portalOrderAttempts)
-      .set({
-        state: 'failed_pre_submit',
-        failureCode,
-        finishedAt: now,
-      })
-      .where(eq(portalOrderAttempts.id, attempt.id));
-
-    // Update account state if challenge or credentials expired
-    if (failureCode === 'credentials_expired' || failureCode === 'challenge_required' || failureCode === 'portal_changed') {
-      await db
+      await tx
         .update(portalAccounts)
         .set({
-          status: failureCode === 'portal_changed' ? 'portal_changed' : failureCode,
+          status: 'needs_attention',
           statusDetailCode: failureCode,
           lastCheckedAt: now,
           updatedAt: now,
         })
         .where(eq(portalAccounts.id, attempt.portalAccountId));
+    } else {
+      // Pre-submit failure
+      await tx
+        .update(portalOrderAttempts)
+        .set({
+          state: 'failed_pre_submit',
+          failureCode,
+          finishedAt: now,
+        })
+        .where(eq(portalOrderAttempts.id, attempt.id));
+
+      // Update account state if challenge or credentials expired
+      if (failureCode === 'credentials_expired' || failureCode === 'challenge_required' || failureCode === 'portal_changed') {
+        await tx
+          .update(portalAccounts)
+          .set({
+            status: failureCode === 'portal_changed' ? 'portal_changed' : failureCode,
+            statusDetailCode: failureCode,
+            lastCheckedAt: now,
+            updatedAt: now,
+          })
+          .where(eq(portalAccounts.id, attempt.portalAccountId));
+      }
     }
-  }
+  });
 }
 
 /**
@@ -360,13 +369,13 @@ export async function resolveUncertainAttempt(
 
   if (!attempt) throw new NotFoundError('Attempt not found');
   if (attempt.state !== 'uncertain') {
-    throw new Error('Only uncertain attempts can be resolved');
+    throw new ValidationError('Only uncertain attempts can be resolved');
   }
 
   if (input.resolution === 'confirmed') {
     const ref = input.bookingReference?.trim();
     if (!ref) {
-      throw new Error('Booking reference is required when confirming an order');
+      throw new ValidationError('Booking reference is required when confirming an order');
     }
 
     const [dup] = await ctx.db
@@ -382,77 +391,106 @@ export async function resolveUncertainAttempt(
       .limit(1);
 
     if (dup) {
-      throw new Error(`Booking reference "${ref}" is already assigned to another benefit instance`);
+      throw new ConflictError(`Booking reference "${ref}" is already assigned to another benefit instance`);
     }
 
-    // Set instance to Ordered but Coupon not received
-    await ctx.db
-      .update(benefitInstances)
-      .set({
-        orderStatus: 'Ordered but Coupon not received',
-        orderDate: ctx.today,
-        rupayBookingId: ref,
-        portalAccountId: attempt.portalAccountId,
-        updatedAt: now,
-      })
-      .where(eq(benefitInstances.id, attempt.instanceId));
+    await ctx.db.transaction(async (tx) => {
+      // Set instance to Ordered but Coupon not received
+      await tx
+        .update(benefitInstances)
+        .set({
+          orderStatus: 'Ordered but Coupon not received',
+          orderDate: ctx.today,
+          rupayBookingId: ref,
+          portalAccountId: attempt.portalAccountId,
+          updatedAt: now,
+        })
+        .where(eq(benefitInstances.id, attempt.instanceId));
 
-    // Update attempt
-    await ctx.db
-      .update(portalOrderAttempts)
-      .set({
-        state: 'confirmed',
-        bookingReference: ref,
-        finishedAt: now,
-      })
-      .where(eq(portalOrderAttempts.id, attempt.id));
+      // Update attempt
+      await tx
+        .update(portalOrderAttempts)
+        .set({
+          state: 'confirmed',
+          bookingReference: ref,
+          finishedAt: now,
+        })
+        .where(eq(portalOrderAttempts.id, attempt.id));
 
-    // Update portal account confirmed timestamp
-    await ctx.db
-      .update(portalAccounts)
-      .set({
-        lastConfirmedOrderAt: now,
-        lastCheckedAt: now,
-        updatedAt: now,
-      })
-      .where(eq(portalAccounts.id, attempt.portalAccountId));
+      // Update portal account confirmed timestamp
+      await tx
+        .update(portalAccounts)
+        .set({
+          lastConfirmedOrderAt: now,
+          lastCheckedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(portalAccounts.id, attempt.portalAccountId));
+
+      // Clear needs_attention if no other uncertain attempts remain
+      const remainingUncertain = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(portalOrderAttempts)
+        .where(
+          and(
+            eq(portalOrderAttempts.portalAccountId, attempt.portalAccountId),
+            eq(portalOrderAttempts.state, 'uncertain'),
+          ),
+        );
+
+      if (remainingUncertain[0].count === 0) {
+        await tx
+          .update(portalAccounts)
+          .set({
+            status: 'connected',
+            statusDetailCode: null,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(portalAccounts.id, attempt.portalAccountId),
+              eq(portalAccounts.status, 'needs_attention'),
+            ),
+          );
+      }
+    });
   } else {
-    // resolved_no_order: leaves instance Not Ordered
-    await ctx.db
-      .update(portalOrderAttempts)
-      .set({
-        state: 'resolved_no_order',
-        finishedAt: now,
-      })
-      .where(eq(portalOrderAttempts.id, attempt.id));
-  }
+    await ctx.db.transaction(async (tx) => {
+      // resolved_no_order: leaves instance Not Ordered
+      await tx
+        .update(portalOrderAttempts)
+        .set({
+          state: 'resolved_no_order',
+          finishedAt: now,
+        })
+        .where(eq(portalOrderAttempts.id, attempt.id));
 
-  // Check if any other uncertain attempts remain on this portal account
-  const remainingUncertain = await ctx.db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(portalOrderAttempts)
-    .where(
-      and(
-        eq(portalOrderAttempts.portalAccountId, attempt.portalAccountId),
-        eq(portalOrderAttempts.state, 'uncertain'),
-      ),
-    );
+      const remainingUncertain = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(portalOrderAttempts)
+        .where(
+          and(
+            eq(portalOrderAttempts.portalAccountId, attempt.portalAccountId),
+            eq(portalOrderAttempts.state, 'uncertain'),
+          ),
+        );
 
-  if (remainingUncertain[0].count === 0) {
-    // Clear needs_attention
-    await ctx.db
-      .update(portalAccounts)
-      .set({
-        status: 'connected',
-        statusDetailCode: null,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(portalAccounts.id, attempt.portalAccountId),
-          eq(portalAccounts.status, 'needs_attention'),
-        ),
-      );
+      if (remainingUncertain[0].count === 0) {
+        await tx
+          .update(portalAccounts)
+          .set({
+            status: 'connected',
+            statusDetailCode: null,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(portalAccounts.id, attempt.portalAccountId),
+              eq(portalAccounts.status, 'needs_attention'),
+            ),
+          );
+      }
+    });
   }
 }
 

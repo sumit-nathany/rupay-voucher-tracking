@@ -38,53 +38,70 @@ export async function getAvailableBenefitsForPreorder(
 ): Promise<PreorderBenefit[]> {
   const { workspaceId, cardId, portalAccountId, bankCardTypeId, periodStart, today } = params;
 
-  // 1. Fetch all unredeemed, active instances for this card in this period
-  const instances = await db
-    .select({
-      id: schema.benefitInstances.id,
-      bankCardTypeId: schema.benefitInstances.bankCardTypeId,
-      benefitId: schema.benefitInstances.benefitId,
-      generatedFromVersion: schema.benefitInstances.generatedFromVersion,
-      orderDeadline: schema.benefitInstances.orderDeadline,
-      cashValue: schema.benefitInstances.cashValue,
-      portalRefusal: schema.benefitInstances.portalRefusal,
-      orderStatus: schema.benefitInstances.orderStatus,
-    })
-    .from(schema.benefitInstances)
-    .where(
-      and(
-        eq(schema.benefitInstances.workspaceId, workspaceId),
-        eq(schema.benefitInstances.cardId, cardId),
-        eq(schema.benefitInstances.periodStart, periodStart),
-        eq(schema.benefitInstances.orderStatus, 'Not Ordered'),
-        gte(schema.benefitInstances.orderDeadline, today),
-        isNull(schema.benefitInstances.portalRefusal),
+  // 1 & 2. Fetch unredeemed active instances AND Truztee portal conflicts in parallel
+  const [instances, redeemedRows, activeAttemptRows] = await Promise.all([
+    db
+      .select({
+        id: schema.benefitInstances.id,
+        bankCardTypeId: schema.benefitInstances.bankCardTypeId,
+        benefitId: schema.benefitInstances.benefitId,
+        generatedFromVersion: schema.benefitInstances.generatedFromVersion,
+        orderDeadline: schema.benefitInstances.orderDeadline,
+        cashValue: schema.benefitInstances.cashValue,
+        portalRefusal: schema.benefitInstances.portalRefusal,
+        orderStatus: schema.benefitInstances.orderStatus,
+      })
+      .from(schema.benefitInstances)
+      .where(
+        and(
+          eq(schema.benefitInstances.workspaceId, workspaceId),
+          eq(schema.benefitInstances.cardId, cardId),
+          eq(schema.benefitInstances.periodStart, periodStart),
+          eq(schema.benefitInstances.orderStatus, 'Not Ordered'),
+          gte(schema.benefitInstances.orderDeadline, today),
+          isNull(schema.benefitInstances.portalRefusal),
+        ),
       ),
-    );
+    db
+      .select({
+        benefitId: schema.benefitInstances.benefitId,
+      })
+      .from(schema.benefitInstances)
+      .where(
+        and(
+          eq(schema.benefitInstances.portalAccountId, portalAccountId),
+          eq(schema.benefitInstances.bankCardTypeId, bankCardTypeId),
+          eq(schema.benefitInstances.periodStart, periodStart),
+          ne(schema.benefitInstances.orderStatus, 'Not Ordered'),
+          ne(schema.benefitInstances.orderStatus, 'Withdrawn'),
+          ne(schema.benefitInstances.orderStatus, 'Skipped'),
+        ),
+      ),
+    db
+      .select({
+        benefitId: schema.benefitInstances.benefitId,
+      })
+      .from(schema.portalOrderAttempts)
+      .innerJoin(
+        schema.benefitInstances,
+        eq(schema.portalOrderAttempts.instanceId, schema.benefitInstances.id),
+      )
+      .where(
+        and(
+          eq(schema.portalOrderAttempts.portalAccountId, portalAccountId),
+          eq(schema.benefitInstances.bankCardTypeId, bankCardTypeId),
+          eq(schema.benefitInstances.periodStart, periodStart),
+          inArray(schema.portalOrderAttempts.state, ['reserved', 'submitting', 'confirmed', 'uncertain']),
+        ),
+      ),
+  ]);
 
   if (instances.length === 0) return [];
 
-  // 2. RuPay Truztee multi-card conflict filter:
-  // Truztee enforces entitlement at (portal_account, bank_card_type, period) level.
-  // Check which benefits this portal account has already redeemed on this card type in this period:
-  const redeemedRows = await db
-    .select({
-      benefitId: schema.benefitInstances.benefitId,
-    })
-    .from(schema.benefitInstances)
-    .where(
-      and(
-        eq(schema.benefitInstances.portalAccountId, portalAccountId),
-        eq(schema.benefitInstances.bankCardTypeId, bankCardTypeId),
-        eq(schema.benefitInstances.periodStart, periodStart),
-        ne(schema.benefitInstances.orderStatus, 'Not Ordered'),
-        ne(schema.benefitInstances.orderStatus, 'Withdrawn'),
-        ne(schema.benefitInstances.orderStatus, 'Skipped'),
-      ),
-    );
-
   const lockedBenefitIds = new Set(
-    redeemedRows.map((r) => r.benefitId).filter((id): id is string => Boolean(id)),
+    [...redeemedRows, ...activeAttemptRows]
+      .map((r) => r.benefitId)
+      .filter((id): id is string => Boolean(id)),
   );
 
   const eligible = instances.filter(
@@ -93,39 +110,37 @@ export async function getAvailableBenefitsForPreorder(
 
   if (eligible.length === 0) return [];
 
-  // 3. Enrich with catalog version and options
+  // 3. Enrich with catalog version and options in parallel
   const versionIds = Array.from(
     new Set(eligible.map((i) => i.generatedFromVersion).filter((id): id is string => Boolean(id))),
   );
 
-  const versions =
+  const [versions, allOptions] =
     versionIds.length > 0
-      ? await db
-          .select({
-            id: schema.benefitCatalogVersions.id,
-            benefitType: schema.benefitCatalogVersions.benefitType,
-            benefitProvider: schema.benefitCatalogVersions.benefitProvider,
-            exactBenefit: schema.benefitCatalogVersions.exactBenefit,
-            defaultCashValue: schema.benefitCatalogVersions.defaultCashValue,
-          })
-          .from(schema.benefitCatalogVersions)
-          .where(inArray(schema.benefitCatalogVersions.id, versionIds))
-      : [];
+      ? await Promise.all([
+          db
+            .select({
+              id: schema.benefitCatalogVersions.id,
+              benefitType: schema.benefitCatalogVersions.benefitType,
+              benefitProvider: schema.benefitCatalogVersions.benefitProvider,
+              exactBenefit: schema.benefitCatalogVersions.exactBenefit,
+              defaultCashValue: schema.benefitCatalogVersions.defaultCashValue,
+            })
+            .from(schema.benefitCatalogVersions)
+            .where(inArray(schema.benefitCatalogVersions.id, versionIds)),
+          db
+            .select({
+              id: schema.benefitOptions.id,
+              versionId: schema.benefitOptions.versionId,
+              provider: schema.benefitOptions.provider,
+              offerName: schema.benefitOptions.offerName,
+              cashValue: schema.benefitOptions.cashValue,
+            })
+            .from(schema.benefitOptions)
+            .where(inArray(schema.benefitOptions.versionId, versionIds)),
+        ])
+      : [[], []];
   const versionMap = new Map(versions.map((v) => [v.id, v]));
-
-  const allOptions =
-    versionIds.length > 0
-      ? await db
-          .select({
-            id: schema.benefitOptions.id,
-            versionId: schema.benefitOptions.versionId,
-            provider: schema.benefitOptions.provider,
-            offerName: schema.benefitOptions.offerName,
-            cashValue: schema.benefitOptions.cashValue,
-          })
-          .from(schema.benefitOptions)
-          .where(inArray(schema.benefitOptions.versionId, versionIds))
-      : [];
 
   const optionsByVersion = new Map<string, PreorderOption[]>();
   for (const opt of allOptions) {

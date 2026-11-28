@@ -1,5 +1,5 @@
 import { eq, and, gte, asc, inArray, notInArray, isNull, isNotNull, ne, sql } from 'drizzle-orm';
-import type { Ctx } from '@/lib/context';
+import { NotFoundError, type Ctx } from '@/lib/context';
 import * as schema from '@/db/schema';
 import { resolveOfferKind } from '@/domain/benefit-offer-kind';
 import { decryptPaymentDetails, isValidPaymentDetails } from '@/lib/card-payment-details';
@@ -164,6 +164,7 @@ async function fetchRawQueueCandidates(
         and(
           eq(schema.portalOrderAttempts.workspaceId, ctx.workspaceId),
           inArray(schema.portalOrderAttempts.state, ['reserved', 'submitting', 'confirmed', 'uncertain']),
+          gte(schema.benefitInstances.periodEnd, ctx.today),
         ),
       ),
     ctx.db
@@ -181,6 +182,7 @@ async function fetchRawQueueCandidates(
           isNotNull(schema.benefitInstances.portalAccountId),
           ne(schema.benefitInstances.orderStatus, 'Not Ordered'),
           eq(schema.benefitInstances.archived, false),
+          gte(schema.benefitInstances.periodEnd, ctx.today),
         ),
       ),
     ctx.db
@@ -199,8 +201,16 @@ async function fetchRawQueueCandidates(
 
   const cardToAccountsMap = new Map<string, Array<{ id: string; label: string }>>();
   const accountToCardIdsMap = new Map<string, Set<string>>();
+  const validPaymentMappingIds = new Set<string>();
+  const mappingsByCard = new Map<string, Map<string, (typeof rawMappings)[number]>>();
   for (const m of rawMappings) {
-    if (m.portalAccountStatus !== 'connected') continue;
+    let byAcc = mappingsByCard.get(m.cardId);
+    if (!byAcc) {
+      byAcc = new Map();
+      mappingsByCard.set(m.cardId, byAcc);
+    }
+    byAcc.set(m.portalAccountId, m);
+
     let hasValid = false;
     if (m.cardPaymentDetailsEncrypted) {
       try {
@@ -215,6 +225,9 @@ async function fetchRawQueueCandidates(
       } catch {}
     }
     if (!hasValid) continue;
+    validPaymentMappingIds.add(m.id);
+
+    if (m.portalAccountStatus !== 'connected') continue;
 
     const list = cardToAccountsMap.get(m.cardId) || [];
     list.push({ id: m.portalAccountId, label: m.portalAccountLabel });
@@ -383,28 +396,12 @@ async function fetchRawQueueCandidates(
     const daysRemaining = computeDaysRemaining(row.orderDeadline, ctx.today);
 
     // Compute RuPay account suggestions for this benefit instance
-    const cardMappings = rawMappings.filter((m) => m.cardId === row.cardId);
-    const cardMappingByAccount = new Map(cardMappings.map((m) => [m.portalAccountId, m]));
+    const cardMappingByAccount = mappingsByCard.get(row.cardId);
 
     const suggestedAccounts: AccountSuggestion[] = allWorkspaceAccounts.map((acc) => {
-      const mapping = cardMappingByAccount.get(acc.id);
+      const mapping = cardMappingByAccount?.get(acc.id);
       const isMapped = Boolean(mapping);
-
-      let hasValidPayment = false;
-      if (mapping) {
-        if (mapping.cardPaymentDetailsEncrypted) {
-          try {
-            const dec = decryptPaymentDetails(mapping.cardPaymentDetailsEncrypted, row.cardId);
-            if (isValidPaymentDetails(dec)) hasValidPayment = true;
-          } catch {}
-        }
-        if (!hasValidPayment && mapping.mappingPaymentDetailsEncrypted) {
-          try {
-            const dec = decryptPaymentDetails(mapping.mappingPaymentDetailsEncrypted, mapping.id);
-            if (isValidPaymentDetails(dec)) hasValidPayment = true;
-          } catch {}
-        }
-      }
+      const hasValidPayment = mapping ? validPaymentMappingIds.has(mapping.id) : false;
 
       const isConnected = acc.status === 'connected';
       const entitlementKey = `${acc.id}:${row.bankCardTypeId}:${row.benefitId || row.overrideId}:${row.periodStart}`;
@@ -702,7 +699,6 @@ export async function populateAndSortQueue(
   filter?: QueueFilter,
 ): Promise<QueueItemView[]> {
   // Always sort the full global queue so global positions 1..N remain contiguous and valid
-  await syncGlobalOrderingQueue(ctx);
   const all = await listOrderingQueue(ctx);
   if (all.length === 0) return [];
 
@@ -725,31 +721,31 @@ export async function populateAndSortQueue(
     return a.instanceId.localeCompare(b.instanceId);
   });
 
-  // Persist sequential positions in ordering_queue_items for all items in workspace
-  for (let idx = 0; idx < all.length; idx++) {
-    const item = all[idx];
+  const now = new Date();
+  const upsertRows = all.map((item, idx) => {
     const newPos = idx + 1;
     item.position = newPos;
+    return {
+      workspaceId: ctx.workspaceId,
+      instanceId: item.instanceId,
+      position: newPos,
+      enabled: item.enabled,
+      chosenOptionId: item.chosenOptionId,
+      portalAccountId: item.chosenPortalAccountId ?? null,
+      updatedAt: now,
+    };
+  });
 
-    await ctx.db
-      .insert(schema.orderingQueueItems)
-      .values({
-        workspaceId: ctx.workspaceId,
-        instanceId: item.instanceId,
-        position: newPos,
-        enabled: item.enabled,
-        chosenOptionId: item.chosenOptionId,
-        portalAccountId: item.chosenPortalAccountId ?? null,
-        updatedAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: [schema.orderingQueueItems.workspaceId, schema.orderingQueueItems.instanceId],
-        set: {
-          position: newPos,
-          updatedAt: new Date(),
-        },
-      });
-  }
+  await ctx.db
+    .insert(schema.orderingQueueItems)
+    .values(upsertRows)
+    .onConflictDoUpdate({
+      target: [schema.orderingQueueItems.workspaceId, schema.orderingQueueItems.instanceId],
+      set: {
+        position: sql`excluded.position`,
+        updatedAt: now,
+      },
+    });
 
   if (!filter || (!filter.cardId && !filter.portalAccountId && !filter.category)) {
     return all;
@@ -796,7 +792,7 @@ export async function updateQueueItem(
         ),
       );
     if (!acc) {
-      throw new Error(`Portal account not found or not in workspace.`);
+      throw new NotFoundError(`Portal account not found or not in workspace.`);
     }
   }
 
@@ -859,13 +855,44 @@ export async function reorderQueue(
   ctx: Ctx,
   orderedInstanceIds: string[],
 ): Promise<void> {
-  for (let idx = 0; idx < orderedInstanceIds.length; idx++) {
-    const instId = orderedInstanceIds[idx];
-    await updateQueueItem(ctx, {
-      instanceId: instId,
-      position: idx + 1,
+  if (orderedInstanceIds.length === 0) return;
+
+  const uniqueIds = Array.from(new Set(orderedInstanceIds));
+  const instRows = await ctx.db
+    .select({
+      id: schema.benefitInstances.id,
+      chosenOptionId: schema.benefitInstances.chosenOptionId,
+    })
+    .from(schema.benefitInstances)
+    .where(
+      and(
+        eq(schema.benefitInstances.workspaceId, ctx.workspaceId),
+        inArray(schema.benefitInstances.id, uniqueIds),
+      ),
+    );
+  const optionByInst = new Map(instRows.map((r) => [r.id, r.chosenOptionId]));
+  const now = new Date();
+
+  const values = orderedInstanceIds.map((instId, idx) => ({
+    workspaceId: ctx.workspaceId,
+    instanceId: instId,
+    position: idx + 1,
+    enabled: true,
+    chosenOptionId: optionByInst.get(instId) ?? null,
+    portalAccountId: null,
+    updatedAt: now,
+  }));
+
+  await ctx.db
+    .insert(schema.orderingQueueItems)
+    .values(values)
+    .onConflictDoUpdate({
+      target: [schema.orderingQueueItems.workspaceId, schema.orderingQueueItems.instanceId],
+      set: {
+        position: sql`excluded.position`,
+        updatedAt: now,
+      },
     });
-  }
 }
 
 /**

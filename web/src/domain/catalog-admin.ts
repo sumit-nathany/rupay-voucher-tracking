@@ -8,10 +8,10 @@ import {
   benefits,
   cardVariants,
   cards,
-  systemAdmins,
   workspaces,
 } from '@/db/schema';
 import { AuthzError, NotFoundError, type Ctx } from '@/lib/context';
+import { isSystemAdmin } from '@/lib/session';
 import { inferOfferKind, OFFER_KINDS, type OfferKind } from '@/domain/benefit-offer-kind';
 import { parseCardList } from '@/lib/card-list';
 import { computePeriods, type Frequency } from '@/lib/periods';
@@ -75,11 +75,9 @@ export interface FrequencyChangePreview {
 }
 
 export async function assertSystemAdmin(ctx: Ctx): Promise<void> {
-  const [row] = await ctx.db
-    .select({ id: systemAdmins.id })
-    .from(systemAdmins)
-    .where(eq(systemAdmins.userId, ctx.userId));
-  if (!row) throw new AuthzError('System admin access required');
+  if (!(await isSystemAdmin(ctx.db, ctx.userId))) {
+    throw new AuthzError('System admin access required');
+  }
 }
 
 // ── validation ──────────────────────────────────────────────────────────────
@@ -194,24 +192,27 @@ function dayBefore(d: string): string {
  * own start and after every other version's start, so windows never overlap.
  */
 async function openVersionForSuccession(tx: Tx, benefitId: string, effectiveFrom: string) {
-  const [benefit] = await tx.select().from(benefits).where(eq(benefits.id, benefitId));
+  const [[benefit], open, [later]] = await Promise.all([
+    tx.select().from(benefits).where(eq(benefits.id, benefitId)),
+    tx
+      .select()
+      .from(benefitCatalogVersions)
+      .where(and(eq(benefitCatalogVersions.benefitId, benefitId), isNull(benefitCatalogVersions.effectiveTo))),
+    tx
+      .select({ id: benefitCatalogVersions.id })
+      .from(benefitCatalogVersions)
+      .where(
+        and(
+          eq(benefitCatalogVersions.benefitId, benefitId),
+          gte(benefitCatalogVersions.effectiveFrom, effectiveFrom),
+        ),
+      )
+      .limit(1),
+  ]);
   if (!benefit) throw new NotFoundError('Benefit not found');
-  const open = await tx
-    .select()
-    .from(benefitCatalogVersions)
-    .where(and(eq(benefitCatalogVersions.benefitId, benefitId), isNull(benefitCatalogVersions.effectiveTo)));
   if (open.length !== 1) {
     throw new CatalogRuleError('Benefit must have exactly one open (effective_to NULL) version');
   }
-  const [later] = await tx
-    .select({ id: benefitCatalogVersions.id })
-    .from(benefitCatalogVersions)
-    .where(
-      and(
-        eq(benefitCatalogVersions.benefitId, benefitId),
-        gte(benefitCatalogVersions.effectiveFrom, effectiveFrom),
-      ),
-    );
   if (later || effectiveFrom <= open[0].effectiveFrom) {
     throw new CatalogRuleError('effective_from must be after the start of every existing version');
   }
@@ -393,53 +394,40 @@ export async function previewFrequencyChange(
   const p = frequencyChangePreviewInput.parse(input);
 
   // Get current benefit and its open version
-  const [benefit] = await ctx.db.select().from(benefits).where(eq(benefits.id, p.benefitId));
+  const [[benefit], [currentVersion]] = await Promise.all([
+    ctx.db.select().from(benefits).where(eq(benefits.id, p.benefitId)),
+    ctx.db
+      .select()
+      .from(benefitCatalogVersions)
+      .where(and(eq(benefitCatalogVersions.benefitId, p.benefitId), isNull(benefitCatalogVersions.effectiveTo))),
+  ]);
   if (!benefit) throw new NotFoundError('Benefit not found');
-
-  const [currentVersion] = await ctx.db
-    .select()
-    .from(benefitCatalogVersions)
-    .where(and(eq(benefitCatalogVersions.benefitId, p.benefitId), isNull(benefitCatalogVersions.effectiveTo)));
   if (!currentVersion) throw new CatalogRuleError('Benefit has no open version');
 
   const bankCardTypeId = benefit.bankCardTypeId;
   const todayStr = ctx.today;
   const newFreq = p.newFrequency;
 
-  // Check if benefit has options
-  const options = await ctx.db
-    .select()
-    .from(benefitOptions)
-    .where(eq(benefitOptions.versionId, currentVersion.id));
-  const hasOptions = options.length > 0;
-
-  // Find all cards of this bank card type across all workspaces
-  const cardRows = await ctx.db
-    .select({
-      workspaceId: cards.workspaceId,
-      cardId: cards.id,
-      workspaceName: workspaces.name,
-    })
-    .from(cards)
-    .innerJoin(workspaces, eq(workspaces.id, cards.workspaceId))
-    .where(eq(cards.bankCardTypeId, bankCardTypeId));
-
-  // Group by workspace
-  const workspaceMap = new Map<string, { workspaceName: string; cardIds: string[] }>();
-  for (const c of cardRows) {
-    const entry = workspaceMap.get(c.workspaceId) ?? { workspaceName: c.workspaceName, cardIds: [] };
-    entry.cardIds.push(c.cardId);
-    workspaceMap.set(c.workspaceId, entry);
-  }
-
-  // For each workspace, query instances for the old benefitId
-  const affectedWorkspaces: FrequencyChangePreview['affectedWorkspaces'] = [];
-
-  for (const [workspaceId, { workspaceName, cardIds }] of workspaceMap) {
-    // Get instances for old benefitId where period_end >= effectiveFrom and not archived
-    const instances = await ctx.db
+  // Fetch options, affected cards, and all candidate instances in parallel (avoids per-workspace N+1)
+  const [options, cardRows, allInstances] = await Promise.all([
+    ctx.db
+      .select({ id: benefitOptions.id })
+      .from(benefitOptions)
+      .where(eq(benefitOptions.versionId, currentVersion.id)),
+    ctx.db
+      .select({
+        workspaceId: cards.workspaceId,
+        cardId: cards.id,
+        workspaceName: workspaces.name,
+      })
+      .from(cards)
+      .innerJoin(workspaces, eq(workspaces.id, cards.workspaceId))
+      .where(eq(cards.bankCardTypeId, bankCardTypeId)),
+    ctx.db
       .select({
         id: benefitInstances.id,
+        workspaceId: benefitInstances.workspaceId,
+        cardId: benefitInstances.cardId,
         periodStart: benefitInstances.periodStart,
         periodEnd: benefitInstances.periodEnd,
         orderStatus: benefitInstances.orderStatus,
@@ -449,13 +437,42 @@ export async function previewFrequencyChange(
       .from(benefitInstances)
       .where(
         and(
-          eq(benefitInstances.workspaceId, workspaceId),
-          inArray(benefitInstances.cardId, cardIds),
           eq(benefitInstances.benefitId, p.benefitId),
           gte(benefitInstances.periodEnd, p.effectiveFrom),
           eq(benefitInstances.archived, false),
         ),
-      );
+      ),
+  ]);
+  const hasOptions = options.length > 0;
+
+  // Group cards and instances by workspace
+  const workspaceMap = new Map<string, { workspaceName: string; cardIds: Set<string> }>();
+  for (const c of cardRows) {
+    let entry = workspaceMap.get(c.workspaceId);
+    if (!entry) {
+      entry = { workspaceName: c.workspaceName, cardIds: new Set() };
+      workspaceMap.set(c.workspaceId, entry);
+    }
+    entry.cardIds.add(c.cardId);
+  }
+
+  const instancesByWorkspace = new Map<string, typeof allInstances>();
+  for (const inst of allInstances) {
+    const wsEntry = workspaceMap.get(inst.workspaceId);
+    if (!wsEntry || !wsEntry.cardIds.has(inst.cardId)) continue;
+    let list = instancesByWorkspace.get(inst.workspaceId);
+    if (!list) {
+      list = [];
+      instancesByWorkspace.set(inst.workspaceId, list);
+    }
+    list.push(inst);
+  }
+
+  // Compute impact per workspace
+  const affectedWorkspaces: FrequencyChangePreview['affectedWorkspaces'] = [];
+
+  for (const [workspaceId, { workspaceName, cardIds }] of workspaceMap) {
+    const instances = instancesByWorkspace.get(workspaceId) ?? [];
 
     // Split into current period and future periods
     const currentPeriod = instances.filter((i) => i.periodStart <= todayStr && i.periodEnd >= todayStr);
@@ -502,7 +519,7 @@ export async function previewFrequencyChange(
     affectedWorkspaces.push({
       workspaceId,
       workspaceName,
-      cardCount: cardIds.length,
+      cardCount: cardIds.size,
       currentPeriod: {
         totalInstances: currentCounts.total,
         notOrdered: currentCounts.notOrdered,
@@ -846,27 +863,29 @@ function isUniqueViolation(e: unknown): boolean {
 
 export async function listCatalogForAdmin(ctx: Ctx) {
   await assertSystemAdmin(ctx);
-  const variants = await ctx.db
-    .select()
-    .from(cardVariants)
-    .orderBy(asc(cardVariants.sortOrder), asc(cardVariants.name));
-  const types = await ctx.db
-    .select({
-      id: bankCardTypes.id,
-      displayName: bankCardTypes.displayName,
-      variantId: bankCardTypes.variantId,
-      active: bankCardTypes.active,
-      curationStatus: bankCardTypes.curationStatus,
-    })
-    .from(bankCardTypes)
-    .orderBy(asc(bankCardTypes.displayName));
-  const benefitCounts = await ctx.db
-    .select({
-      bankCardTypeId: benefits.bankCardTypeId,
-      count: sql<number>`count(*)::int`,
-    })
-    .from(benefits)
-    .groupBy(benefits.bankCardTypeId);
+  const [variants, types, benefitCounts] = await Promise.all([
+    ctx.db
+      .select()
+      .from(cardVariants)
+      .orderBy(asc(cardVariants.sortOrder), asc(cardVariants.name)),
+    ctx.db
+      .select({
+        id: bankCardTypes.id,
+        displayName: bankCardTypes.displayName,
+        variantId: bankCardTypes.variantId,
+        active: bankCardTypes.active,
+        curationStatus: bankCardTypes.curationStatus,
+      })
+      .from(bankCardTypes)
+      .orderBy(asc(bankCardTypes.displayName)),
+    ctx.db
+      .select({
+        bankCardTypeId: benefits.bankCardTypeId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(benefits)
+      .groupBy(benefits.bankCardTypeId),
+  ]);
   const benefitCountByTypeId = Object.fromEntries(
     benefitCounts.map((r) => [r.bankCardTypeId, r.count]),
   ) as Record<string, number>;
