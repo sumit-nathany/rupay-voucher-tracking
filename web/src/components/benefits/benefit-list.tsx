@@ -33,6 +33,7 @@ import {
   type ColumnId,
 } from './columns';
 import { ColumnPicker } from './column-picker';
+import { BenefitsPager } from './benefits-pager';
 
 interface RowProps {
   it: InstanceListItem;
@@ -288,9 +289,15 @@ const Row = memo(function Row({ it, onOpen, activeColumns, gridTemplate, hasCol 
 
 export function BenefitList({
   items,
+  total,
+  page = 1,
+  pageSize = 50,
   portalAccounts,
 }: {
   items: InstanceListItem[];
+  total?: number;
+  page?: number;
+  pageSize?: number;
   portalAccounts?: Array<{ id: string; label: string; phoneNumber?: string | null; status?: string }>;
 }) {
   const { open, drawer } = useBenefitDrawer({ portalAccounts });
@@ -391,14 +398,23 @@ export function BenefitList({
     [items, groupMode, sort],
   );
 
+  const totalMatches = total ?? items.length;
+  const startRow = totalMatches === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endRow = Math.min(totalMatches, (page - 1) * pageSize + items.length);
+
   return (
     <div className="space-y-6">
       {/* Table toolbar: counts + column customization */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {items.length} {items.length === 1 ? 'benefit' : 'benefits'}
-            {groups.length > 1 ? ` · ${groups.length} groups` : ''}
+          <span
+            aria-live="polite"
+            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+          >
+            {totalMatches > pageSize
+              ? `Showing ${startRow}\u2013${endRow} of ${totalMatches} benefits`
+              : `${totalMatches} ${totalMatches === 1 ? 'benefit match' : 'benefits match'}`}
+            {groups.length > 1 ? ` · ${groups.length} groups on page` : ''}
           </span>
           {viewCtx.status === 'Ordered' && (
             <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
@@ -462,6 +478,7 @@ export function BenefitList({
           </section>
         ))}
       </div>
+      {total !== undefined && <BenefitsPager total={total} page={page} pageSize={pageSize} />}
       {drawer}
     </div>
   );

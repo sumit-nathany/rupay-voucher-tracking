@@ -59,6 +59,9 @@ export function Filters({
 
   function set(changes: Record<string, string>) {
     const p = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : spRef.current.toString());
+    if (!Object.prototype.hasOwnProperty.call(changes, 'page')) {
+      p.delete('page');
+    }
     for (const [k, v] of Object.entries(changes)) {
       if (v) p.set(k, v);
       else p.delete(k);
@@ -211,167 +214,211 @@ export function Filters({
         </ul>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-2">
         <div
-          className={`grid grid-cols-2 gap-2 sm:flex sm:min-w-0 sm:flex-1 sm:flex-wrap sm:items-center transition-opacity ${
+          className={`grid grid-cols-2 gap-2 sm:flex sm:min-w-0 sm:flex-1 sm:flex-wrap sm:items-end transition-opacity ${
             isSearchAll ? 'opacity-60' : ''
           }`}
         >
           {/* Holder */}
-          <Select
-            disabled={isSearchAll}
-            value={holder || '__all__'}
-            onValueChange={(v) => set({ holder: v === '__all__' ? '' : v, card: '' })}
-          >
-            <SelectTrigger
-              aria-label="Holder"
-              disabled={isSearchAll}
-              aria-disabled={isSearchAll || undefined}
-              className={`${base} ${holder ? activeFilter : ''}`}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">All holders</SelectItem>
-              {holders.map((h) => (
-                <SelectItem key={h.id} value={h.id}>{h.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {/* Card */}
-          <Select
-            disabled={isSearchAll}
-            value={card || '__all__'}
-            onValueChange={(v) => set({ card: v === '__all__' ? '' : v })}
-          >
-            <SelectTrigger
-              aria-label="Card"
-              disabled={isSearchAll}
-              aria-disabled={isSearchAll || undefined}
-              className={`${base} ${card ? activeFilter : ''}`}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">All cards</SelectItem>
-              {visibleCards.map((c) => (
-                <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {/* RuPay Account */}
-          {portalAccounts && portalAccounts.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <label htmlFor="filter-holder" className="text-[11px] font-medium text-muted-foreground leading-none">
+              Holder
+            </label>
             <Select
               disabled={isSearchAll}
-              value={accountId || '__all__'}
-              onValueChange={(v) => set({ account: v === '__all__' ? '' : v, portal_account: '' })}
+              value={holder || '__all__'}
+              onValueChange={(v) => set({ holder: v === '__all__' ? '' : v, card: '' })}
             >
               <SelectTrigger
-                aria-label="RuPay Account"
+                id="filter-holder"
+                aria-label="Holder"
                 disabled={isSearchAll}
                 aria-disabled={isSearchAll || undefined}
-                className={`${base} ${accountId ? activeFilter : ''}`}
+                className={`${base} ${holder ? activeFilter : ''}`}
               >
-                <SelectValue placeholder="All RuPay accounts" />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__all__">All RuPay accounts</SelectItem>
-                {portalAccounts.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>{a.label}</SelectItem>
+                <SelectItem value="__all__">All holders</SelectItem>
+                {holders.map((h) => (
+                  <SelectItem key={h.id} value={h.id}>{h.label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          {/* Card */}
+          <div className="flex flex-col gap-1">
+            <label htmlFor="filter-card" className="text-[11px] font-medium text-muted-foreground leading-none">
+              Card
+            </label>
+            <Select
+              disabled={isSearchAll}
+              value={card || '__all__'}
+              onValueChange={(v) => set({ card: v === '__all__' ? '' : v })}
+            >
+              <SelectTrigger
+                id="filter-card"
+                aria-label="Card"
+                disabled={isSearchAll}
+                aria-disabled={isSearchAll || undefined}
+                className={`${base} ${card ? activeFilter : ''}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All cards</SelectItem>
+                {visibleCards.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* RuPay Account */}
+          {portalAccounts && portalAccounts.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <label htmlFor="filter-account" className="text-[11px] font-medium text-muted-foreground leading-none">
+                RuPay account
+              </label>
+              <Select
+                disabled={isSearchAll}
+                value={accountId || '__all__'}
+                onValueChange={(v) => set({ account: v === '__all__' ? '' : v, portal_account: '' })}
+              >
+                <SelectTrigger
+                  id="filter-account"
+                  aria-label="RuPay Account"
+                  disabled={isSearchAll}
+                  aria-disabled={isSearchAll || undefined}
+                  className={`${base} ${accountId ? activeFilter : ''}`}
+                >
+                  <SelectValue placeholder="All RuPay accounts" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all__">All RuPay accounts</SelectItem>
+                  {portalAccounts.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>{a.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           )}
 
           {/* Status */}
-          <Select
-            disabled={isSearchAll}
-            value={status || '__all__'}
-            onValueChange={(v) => set({ status: v === '__all__' ? '' : v })}
-          >
-            <SelectTrigger
-              aria-label="Status"
+          <div className="flex flex-col gap-1">
+            <label htmlFor="filter-status" className="text-[11px] font-medium text-muted-foreground leading-none">
+              Status
+            </label>
+            <Select
               disabled={isSearchAll}
-              aria-disabled={isSearchAll || undefined}
-              className={`${base} ${status ? activeFilter : ''}`}
+              value={status || '__all__'}
+              onValueChange={(v) => set({ status: v === '__all__' ? '' : v })}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">All statuses</SelectItem>
-              {STATUS_OPTIONS.map((s) => (
-                <SelectItem key={s} value={s}>{s}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                id="filter-status"
+                aria-label="Status"
+                disabled={isSearchAll}
+                aria-disabled={isSearchAll || undefined}
+                className={`${base} ${status ? activeFilter : ''}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All statuses</SelectItem>
+                {STATUS_OPTIONS.map((s) => (
+                  <SelectItem key={s} value={s}>{s}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
           {/* Category */}
-          <Select
-            disabled={isSearchAll}
-            value={category || '__all__'}
-            onValueChange={(v) => set({ category: v === '__all__' ? '' : v, benefit: '' })}
-          >
-            <SelectTrigger
-              aria-label="Category"
+          <div className="flex flex-col gap-1">
+            <label htmlFor="filter-category" className="text-[11px] font-medium text-muted-foreground leading-none">
+              Category
+            </label>
+            <Select
               disabled={isSearchAll}
-              aria-disabled={isSearchAll || undefined}
-              className={`${base} ${category ? activeFilter : ''}`}
+              value={category || '__all__'}
+              onValueChange={(v) => set({ category: v === '__all__' ? '' : v, benefit: '' })}
             >
-              <SelectValue placeholder="All categories" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">All categories</SelectItem>
-              {categories.map((c) => (
-                <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                id="filter-category"
+                aria-label="Category"
+                disabled={isSearchAll}
+                aria-disabled={isSearchAll || undefined}
+                className={`${base} ${category ? activeFilter : ''}`}
+              >
+                <SelectValue placeholder="All categories" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All categories</SelectItem>
+                {categories.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
           {/* Sort */}
-          <Select
-            value={sort === 'value-asc' || sort === 'time-asc' || sort === 'time-desc' ? sort : 'value-desc'}
-            onValueChange={(v) => setClientOnly({ sort: v === 'value-desc' ? '' : v })}
-          >
-            <SelectTrigger aria-label="Sort by" className={`${base} ${sort && sort !== 'value-desc' ? activeFilter : ''}`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="value-desc">Value: high &#x2192; low</SelectItem>
-              <SelectItem value="value-asc">Value: low &#x2192; high</SelectItem>
-              <SelectItem value="time-asc">Time range: earliest &#x2192; latest</SelectItem>
-              <SelectItem value="time-desc">Time range: latest &#x2192; earliest</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="filter-sort" className="text-[11px] font-medium text-muted-foreground leading-none">
+              Sort
+            </label>
+            <Select
+              value={sort === 'value-asc' || sort === 'time-asc' || sort === 'time-desc' ? sort : 'value-desc'}
+              onValueChange={(v) => setClientOnly({ sort: v === 'value-desc' ? '' : v })}
+            >
+              <SelectTrigger id="filter-sort" aria-label="Sort by" className={`${base} ${sort && sort !== 'value-desc' ? activeFilter : ''}`}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="value-desc">Value: high &#x2192; low</SelectItem>
+                <SelectItem value="value-asc">Value: low &#x2192; high</SelectItem>
+                <SelectItem value="time-asc">Time range: earliest &#x2192; latest</SelectItem>
+                <SelectItem value="time-desc">Time range: latest &#x2192; earliest</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
           {/* Offer type */}
-          <Select
-            disabled={isSearchAll}
-            value={discounts === '1' ? 'all' : discounts === 'only' ? 'discount-only' : 'vouchers'}
-            onValueChange={(v) =>
-              set({ discounts: v === 'all' ? '1' : v === 'discount-only' ? 'only' : '' })
-            }
-          >
-            <SelectTrigger
-              aria-label="Offer type"
+          <div className="flex flex-col gap-1">
+            <label htmlFor="filter-offers" className="text-[11px] font-medium text-muted-foreground leading-none">
+              Offers
+            </label>
+            <Select
               disabled={isSearchAll}
-              aria-disabled={isSearchAll || undefined}
-              className={`${base} ${discounts ? activeFilter : ''}`}
+              value={discounts === '1' ? 'all' : discounts === 'only' ? 'discount-only' : 'vouchers'}
+              onValueChange={(v) =>
+                set({ discounts: v === 'all' ? '1' : v === 'discount-only' ? 'only' : '' })
+              }
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="vouchers">Gift vouchers only</SelectItem>
-              <SelectItem value="all">Gift Vouchers + Discount Coupons</SelectItem>
-              <SelectItem value="discount-only">Discount coupons only</SelectItem>
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                id="filter-offers"
+                aria-label="Offer type"
+                disabled={isSearchAll}
+                aria-disabled={isSearchAll || undefined}
+                className={`${base} ${discounts ? activeFilter : ''}`}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="vouchers">Gift vouchers only</SelectItem>
+                <SelectItem value="all">Gift Vouchers + Discount Coupons</SelectItem>
+                <SelectItem value="discount-only">Discount coupons only</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         <div className="flex w-full flex-col gap-2 border-border border-t pt-2 sm:border-t-0 sm:pt-0 sm:ml-auto sm:w-auto sm:shrink-0 sm:border-l sm:pl-4">
           {/* Row 1: Group by */}
-          <div className="flex justify-end">
+          <div className="flex flex-col items-stretch sm:items-end gap-1">
+            <label htmlFor="filter-group" className="text-[11px] font-medium text-muted-foreground leading-none">
+              Group by
+            </label>
             <Select
               value={groupMode}
               onValueChange={(v) => {
@@ -380,8 +427,9 @@ export function Filters({
               }}
             >
               <SelectTrigger
+                id="filter-group"
                 aria-label="Group by"
-                className={`w-fit self-end ${groupRaw && groupMode !== groupDefault ? activeFilter : ''}`}
+                className={`w-full sm:w-fit sm:self-end ${groupRaw && groupMode !== groupDefault ? activeFilter : ''}`}
               >
                 <SelectValue />
               </SelectTrigger>
@@ -396,51 +444,63 @@ export function Filters({
           </div>
 
           {/* Row 2: Search input + scope */}
-          <div className="flex items-center justify-end gap-2">
-            <div className="relative w-36 sm:w-44 focus-within:w-60 transition-all duration-200">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input
-                type="search"
-                aria-label="Search benefits"
-                placeholder={searchScope === 'all' && Boolean(urlSearch) ? 'Search everything\u2026' : 'Search\u2026'}
-                value={text}
-                onChange={(e) => {
-                  setText(e.target.value);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    set({ q: text.trim() });
-                  }
-                }}
-                className="pl-9 w-full"
-              />
+          <div className="flex flex-col sm:flex-row sm:items-end justify-end gap-2">
+            <div className="flex flex-col gap-1 w-full sm:w-auto">
+              <label htmlFor="filter-search" className="text-[11px] font-medium text-muted-foreground leading-none">
+                Search
+              </label>
+              <div className="relative w-full sm:w-44 focus-within:sm:w-60 transition-all duration-200">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                <Input
+                  id="filter-search"
+                  type="search"
+                  aria-label="Search benefits"
+                  placeholder={isSearchAll ? 'Search everything\u2026' : 'Search\u2026'}
+                  value={text}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      set({ q: text.trim() });
+                    }
+                  }}
+                  className="pl-9 w-full"
+                />
+              </div>
             </div>
 
-            <Select
-              value={hasSearch && searchScopeRaw === 'all' ? 'all' : 'current'}
-              disabled={!hasSearch}
-              onValueChange={(v) => {
-                if (!text.trim()) return;
-                set({
-                  search_scope: v === 'all' ? 'all' : '',
-                  q: text.trim(),
-                });
-              }}
-            >
-              <SelectTrigger
-                aria-label="Search scope"
+            <div className="flex flex-col gap-1">
+              <label htmlFor="filter-scope" className="text-[11px] font-medium text-muted-foreground leading-none">
+                Scope
+              </label>
+              <Select
+                value={hasSearch && searchScopeRaw === 'all' ? 'all' : 'current'}
                 disabled={!hasSearch}
-                title={!hasSearch ? 'Enter search terms to search across everything' : undefined}
-                className={hasSearch && searchScopeRaw === 'all' ? activeFilter : ''}
+                onValueChange={(v) => {
+                  if (!text.trim()) return;
+                  set({
+                    search_scope: v === 'all' ? 'all' : '',
+                    q: text.trim(),
+                  });
+                }}
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="current">Current filters</SelectItem>
-                <SelectItem value="all">Across everything</SelectItem>
-              </SelectContent>
-            </Select>
+                <SelectTrigger
+                  id="filter-scope"
+                  aria-label="Search scope"
+                  disabled={!hasSearch}
+                  title={!hasSearch ? 'Enter search terms to search across everything' : undefined}
+                  className={hasSearch && searchScopeRaw === 'all' ? activeFilter : ''}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="current">Current filters</SelectItem>
+                  <SelectItem value="all">Across everything</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
       </div>
