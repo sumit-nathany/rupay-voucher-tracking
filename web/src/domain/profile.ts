@@ -45,22 +45,20 @@ export async function getProfileView(
   ctx: Ctx,
   authMeta: AuthMetadata,
 ): Promise<UserProfileView> {
-  const [workspace] = await ctx.db
-    .select({
-      id: workspaces.id,
-      name: workspaces.name,
-      createdAt: workspaces.createdAt,
-    })
-    .from(workspaces)
-    .where(eq(workspaces.id, ctx.workspaceId));
-
-  const [sysAdminRow] = await ctx.db
-    .select({ id: systemAdmins.id })
-    .from(systemAdmins)
-    .where(eq(systemAdmins.userId, ctx.userId));
-
-  const [cardsCountRes, holdersCountRes, accountsCountRes, benefitsCountRes] =
+  const [workspaceRes, sysAdminRes, cardsCountRes, holdersCountRes, accountsCountRes, benefitsCountRes] =
     await Promise.all([
+      ctx.db
+        .select({
+          id: workspaces.id,
+          name: workspaces.name,
+          createdAt: workspaces.createdAt,
+        })
+        .from(workspaces)
+        .where(eq(workspaces.id, ctx.workspaceId)),
+      ctx.db
+        .select({ id: systemAdmins.id })
+        .from(systemAdmins)
+        .where(eq(systemAdmins.userId, ctx.userId)),
       ctx.db
         .select({ count: sql<number>`count(*)::int` })
         .from(cards)
@@ -78,6 +76,9 @@ export async function getProfileView(
         .from(benefitInstances)
         .where(and(eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false))),
     ]);
+
+  const workspace = workspaceRes[0];
+  const sysAdminRow = sysAdminRes[0];
 
   return {
     userId: ctx.userId,

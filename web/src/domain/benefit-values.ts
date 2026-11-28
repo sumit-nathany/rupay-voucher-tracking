@@ -409,7 +409,7 @@ export async function changeBenefitValue(
 export async function listDistinctWorkspaceBenefits(ctx: Ctx): Promise<WorkspaceDistinctBenefit[]> {
   const [instanceRows, overrides] = await Promise.all([
     ctx.db
-      .select({
+      .selectDistinct({
         chosenName: benefitOptions.offerName,
         chosenProvider: benefitOptions.provider,
         chosenValue: benefitOptions.cashValue,

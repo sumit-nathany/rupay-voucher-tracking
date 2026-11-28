@@ -68,62 +68,109 @@ export async function ensureInstances(ctx: Ctx, view: ViewedPeriod): Promise<Ens
 
   return ctx.db.transaction(async (tx) => {
     // (a) active cards of active card types in this workspace
-    const cardRows = (
-      await tx
-        .select({
-          id: cards.id,
-          bankCardTypeId: cards.bankCardTypeId,
-          trackingFrom: cards.trackingFrom,
-          cardActive: cards.active,
-          typeActive: bankCardTypes.active,
-        })
-        .from(cards)
-        .innerJoin(bankCardTypes, eq(bankCardTypes.id, cards.bankCardTypeId))
-        .where(eq(cards.workspaceId, ctx.workspaceId))
-    ).filter((c) => c.cardActive !== false && c.typeActive !== false);
+    const cardRows = await tx
+      .select({
+        id: cards.id,
+        bankCardTypeId: cards.bankCardTypeId,
+        trackingFrom: cards.trackingFrom,
+      })
+      .from(cards)
+      .innerJoin(bankCardTypes, eq(bankCardTypes.id, cards.bankCardTypeId))
+      .where(
+        and(
+          eq(cards.workspaceId, ctx.workspaceId),
+          sql`${cards.active} IS NOT FALSE`,
+          sql`${bankCardTypes.active} IS NOT FALSE`,
+        ),
+      );
 
     const values: NewInstance[] = [];
 
     if (cardRows.length > 0) {
       const typeIds = [...new Set(cardRows.map((c) => c.bankCardTypeId))];
       const cardIds = cardRows.map((c) => c.id);
+      const periodRanges = expanded.map((p) =>
+        and(eq(benefitInstances.periodStart, p.start), eq(benefitInstances.periodEnd, p.end)),
+      );
 
-      const versionRows = await tx
-        .select({
-          id: benefitCatalogVersions.id,
-          benefitId: benefitCatalogVersions.benefitId,
-          bankCardTypeId: benefits.bankCardTypeId,
-          frequency: benefitCatalogVersions.frequency,
-          instanceCount: benefitCatalogVersions.instanceCount,
-          effectiveFrom: benefitCatalogVersions.effectiveFrom,
-          effectiveTo: benefitCatalogVersions.effectiveTo,
-        })
-        .from(benefitCatalogVersions)
-        .innerJoin(benefits, eq(benefits.id, benefitCatalogVersions.benefitId))
-        .where(inArray(benefits.bankCardTypeId, typeIds));
+      const [versionRows, overrideRows, existingRows] = await Promise.all([
+        tx
+          .select({
+            id: benefitCatalogVersions.id,
+            benefitId: benefitCatalogVersions.benefitId,
+            bankCardTypeId: benefits.bankCardTypeId,
+            frequency: benefitCatalogVersions.frequency,
+            instanceCount: benefitCatalogVersions.instanceCount,
+            effectiveFrom: benefitCatalogVersions.effectiveFrom,
+            effectiveTo: benefitCatalogVersions.effectiveTo,
+          })
+          .from(benefitCatalogVersions)
+          .innerJoin(benefits, eq(benefits.id, benefitCatalogVersions.benefitId))
+          .where(inArray(benefits.bankCardTypeId, typeIds)),
+        tx
+          .select()
+          .from(cardBenefitOverrides)
+          .where(
+            and(
+              eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
+              inArray(cardBenefitOverrides.cardId, cardIds),
+              eq(cardBenefitOverrides.active, true),
+            ),
+          ),
+        tx
+          .select({
+            cardId: benefitInstances.cardId,
+            benefitId: benefitInstances.benefitId,
+            overrideId: benefitInstances.overrideId,
+            periodStart: benefitInstances.periodStart,
+            instanceNumber: benefitInstances.instanceNumber,
+          })
+          .from(benefitInstances)
+          .where(
+            and(
+              eq(benefitInstances.workspaceId, ctx.workspaceId),
+              eq(benefitInstances.archived, false),
+              inArray(benefitInstances.cardId, cardIds),
+              sql`(${sql.join(periodRanges, sql` OR `)})`,
+            ),
+          ),
+      ]);
+
+      const existingKeys = new Set(
+        existingRows.map(
+          (r) => `${r.cardId}|${r.benefitId ?? ''}|${r.overrideId ?? ''}|${r.periodStart}|${r.instanceNumber}`,
+        ),
+      );
 
       const versionsByType = new Map<string, Map<string, VersionRow[]>>();
       for (const v of versionRows) {
-        const byBenefit = versionsByType.get(v.bankCardTypeId) ?? new Map<string, VersionRow[]>();
-        byBenefit.set(v.benefitId, [...(byBenefit.get(v.benefitId) ?? []), v]);
-        versionsByType.set(v.bankCardTypeId, byBenefit);
+        let byBenefit = versionsByType.get(v.bankCardTypeId);
+        if (!byBenefit) {
+          byBenefit = new Map<string, VersionRow[]>();
+          versionsByType.set(v.bankCardTypeId, byBenefit);
+        }
+        let list = byBenefit.get(v.benefitId);
+        if (!list) {
+          list = [];
+          byBenefit.set(v.benefitId, list);
+        }
+        list.push(v);
       }
 
-      const overrideRows = await tx
-        .select()
-        .from(cardBenefitOverrides)
-        .where(
-          and(
-            eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
-            inArray(cardBenefitOverrides.cardId, cardIds),
-            eq(cardBenefitOverrides.active, true),
-          ),
-        );
+      const overridesByCard = new Map<string, typeof overrideRows>();
+      for (const o of overrideRows) {
+        let list = overridesByCard.get(o.cardId);
+        if (!list) {
+          list = [];
+          overridesByCard.set(o.cardId, list);
+        }
+        list.push(o);
+      }
 
       for (const card of cardRows) {
         const periods = boundPeriods(expanded, card.trackingFrom, todayStr);
         if (periods.length === 0) continue;
-        const myOverrides = overrideRows.filter((o) => o.cardId === card.id);
+        const myOverrides = overridesByCard.get(card.id) ?? [];
         const suppressed = new Set(
           myOverrides.filter((o) => o.kind === 'suppress').map((o) => o.benefitId),
         );
@@ -141,6 +188,7 @@ export async function ensureInstances(ctx: Ctx, view: ViewedPeriod): Promise<Ens
             const v = pickVersion(versions, p, todayStr);
             if (!v) continue;
             for (let n = 1; n <= v.instanceCount; n++) {
+              if (existingKeys.has(`${card.id}|${benefitId}||${p.start}|${n}`)) continue;
               values.push({
                 ...base,
                 benefitId,
@@ -161,6 +209,7 @@ export async function ensureInstances(ctx: Ctx, view: ViewedPeriod): Promise<Ens
           for (const p of periods) {
             if (p.frequency !== (o.frequency as Frequency)) continue;
             for (let n = 1; n <= o.instanceCount; n++) {
+              if (existingKeys.has(`${card.id}||${o.id}|${p.start}|${n}`)) continue;
               values.push({
                 ...base,
                 overrideId: o.id,

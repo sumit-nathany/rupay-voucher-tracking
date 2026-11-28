@@ -87,14 +87,6 @@ export async function createSupabaseServerClient() {
   });
 }
 
-/** Retrieve currently authenticated Supabase Auth user without provisioning workspace. */
-export const getSessionUser = cache(async (): Promise<User | null> => {
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) return null;
-  return data.user;
-});
-
 /** Build the request Ctx from the Supabase session. Throws AuthzError if unauthenticated. */
 export async function getCtx(): Promise<Ctx> {
   const { ctx } = await getCtxAndUser();
@@ -108,7 +100,11 @@ export const getCtxAndUser = cache(async (): Promise<{ ctx: Ctx; user: User }> =
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new AuthzError('Not authenticated');
   const { db } = await import('@/db');
-  const m = await provisionWorkspace(db, data.user.id);
+  // Resolve workspace membership and warm the React-cached system-admin check in parallel.
+  const [m] = await Promise.all([
+    provisionWorkspace(db, data.user.id),
+    isSystemAdmin(db, data.user.id),
+  ]);
   return {
     ctx: { userId: data.user.id, workspaceId: m.workspaceId, role: m.role, db, today: today() },
     user: data.user,
