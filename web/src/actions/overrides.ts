@@ -1,22 +1,39 @@
 'use server';
+import { revalidatePath } from 'next/cache';
 import { getCtx } from '@/lib/session';
 import * as d from '@/domain/workspace-data';
+import { findRedundantAddOverrides } from '@/domain/redundant-overrides';
 
 export async function listOverrides(input?: unknown) {
   return d.listOverrides(await getCtx(), input);
+}
+export async function listRedundantOverridesAction() {
+  return findRedundantAddOverrides(await getCtx());
 }
 export async function getOverride(input: unknown) {
   return d.getOverride(await getCtx(), input);
 }
 export async function createOverride(input: unknown) {
-  return d.createOverride(await getCtx(), input);
+  const res = await d.createOverride(await getCtx(), input);
+  revalidatePath('/overrides');
+  revalidatePath('/cards');
+  return res;
 }
 export async function updateOverride(input: unknown) {
-  return d.updateOverride(await getCtx(), input);
+  const res = await d.updateOverride(await getCtx(), input);
+  revalidatePath('/overrides');
+  revalidatePath('/cards');
+  return res;
 }
 export async function setOverrideActive(input: unknown) {
-  return d.setOverrideActive(await getCtx(), input);
+  const res = await d.setOverrideActive(await getCtx(), input);
+  revalidatePath('/overrides');
+  revalidatePath('/cards');
+  return res;
 }
 export async function deleteOverride(input: unknown) {
-  return d.deleteOverride(await getCtx(), input);
+  const res = await d.deleteOverride(await getCtx(), input);
+  revalidatePath('/overrides');
+  revalidatePath('/cards');
+  return res;
 }

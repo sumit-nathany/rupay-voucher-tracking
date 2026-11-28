@@ -22,9 +22,10 @@ import {
 import { ErrorText, Field, SubmitButton, useRunAction } from '@/components/holders/form-kit';
 import { formatCardLabel } from '@/domain/card-label';
 import { cn } from '@/lib/utils';
+import type { RedundantOverrideMatch } from '@/domain/redundant-overrides';
 import type { CardRow, HolderOption, VariantOption } from './card-form';
 import type { CardTypeOption } from './card-type-combobox';
-import { CurationBadge } from './curation-badge';
+import { CurationBadge, CurationNotice } from './curation-badge';
 
 export interface CardPortalAccountOption {
   id: string;
@@ -48,6 +49,7 @@ export function CardDetailSheet({
   holders,
   accounts = [],
   mappings = [],
+  redundantOverrides = [],
 }: {
   card: CardRow;
   holder?: HolderOption;
@@ -56,6 +58,7 @@ export function CardDetailSheet({
   holders: HolderOption[];
   accounts?: CardPortalAccountOption[];
   mappings?: CardMappingOption[];
+  redundantOverrides?: RedundantOverrideMatch[];
 }) {
   const [open, setOpen] = React.useState(false);
   const [mode, setMode] = React.useState<'view' | 'edit' | 'delete'>('view');
@@ -471,6 +474,21 @@ export function CardDetailSheet({
                     </div>
                   </div>
                 </div>
+
+                {bankCardType && <CurationNotice status={bankCardType.curationStatus} cardId={card.id} />}
+
+                {redundantOverrides.length > 0 && (
+                  <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                    <p className="font-medium">
+                      The shared catalog now includes {redundantOverrides.length} benefit{redundantOverrides.length === 1 ? '' : 's'} matching your custom override{redundantOverrides.length === 1 ? '' : 's'}.
+                    </p>
+                    <p>
+                      <Link href="/overrides?tab=cards" className="font-semibold underline hover:opacity-80">
+                        Review on Overrides &rarr; Card Benefits
+                      </Link>
+                    </p>
+                  </div>
+                )}
 
                 {/* Payment Checkout Details Section */}
                 <div className="rounded-xl border border-border/70 bg-card/60 p-4 space-y-3">
