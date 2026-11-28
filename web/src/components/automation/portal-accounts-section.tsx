@@ -6,15 +6,12 @@ import { KeyRound, ArrowRight, Plus, Pause, Play, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { pausePortalAccountAction, resumePortalAccountAction } from '@/actions/automation';
-import type { PortalAccountView, PortalCardMappingView } from '@/domain/automation';
-import type { CardOption } from './mapping-dialogs';
+import type { PortalAccountView } from '@/domain/automation';
 
 export function PortalAccountsSection({
   accounts,
 }: {
   accounts: PortalAccountView[];
-  mappings?: PortalCardMappingView[];
-  availableCards?: CardOption[];
 }) {
   const [togglingId, setTogglingId] = useState<string | null>(null);
 

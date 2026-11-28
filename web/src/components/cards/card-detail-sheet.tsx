@@ -54,7 +54,6 @@ export function CardDetailSheet({
   bankCardType?: CardTypeOption;
   variant?: VariantOption;
   holders: HolderOption[];
-  variants?: VariantOption[];
   accounts?: CardPortalAccountOption[];
   mappings?: CardMappingOption[];
 }) {

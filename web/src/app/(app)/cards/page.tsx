@@ -40,11 +40,15 @@ export default async function CardsPage() {
     status: a.status,
   }));
 
-  const mappingOptions = mappings.map((m) => ({
-    id: m.id,
-    portalAccountId: m.portalAccountId,
-    cardId: m.cardId,
-  }));
+  const mappingsByCard = new Map<string, Array<{ id: string; portalAccountId: string; cardId: string }>>();
+  for (const m of mappings) {
+    let list = mappingsByCard.get(m.cardId);
+    if (!list) {
+      list = [];
+      mappingsByCard.set(m.cardId, list);
+    }
+    list.push({ id: m.id, portalAccountId: m.portalAccountId, cardId: m.cardId });
+  }
 
   return (
     <ContentStage className="max-w-3xl [.nav-unpinned_&]:max-w-4xl">
@@ -97,9 +101,8 @@ export default async function CardsPage() {
                   }
                   variant={v ? { id: v.id, name: v.name } : undefined}
                   holders={holderOptions}
-                  variants={variants}
                   accounts={accountOptions}
-                  mappings={mappingOptions}
+                  mappings={mappingsByCard.get(c.id) ?? []}
                 />
               </li>
             );

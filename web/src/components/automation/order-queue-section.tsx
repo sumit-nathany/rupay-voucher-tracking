@@ -39,7 +39,6 @@ import {
   updateQueueItemAction,
   reorderQueueAction,
   moveQueueItemToTopAction,
-  listOrderingQueueAction,
 } from '@/actions/automation';
 
 const DEFAULT_PAGE_SIZE = 5;
@@ -247,9 +246,8 @@ export function OrderQueueSection({
   const handleAutoSort = (strategy: 'nearest_expiring' | 'highest_value') => {
     startTransition(async () => {
       try {
-        // Auto-sort operates on the global queue so rank ordering remains clean
-        await populateAndSortQueueAction({ strategy });
-        const fresh = await listOrderingQueueAction();
+        // Auto-sort operates on the global queue and returns the sorted list directly
+        const fresh = await populateAndSortQueueAction({ strategy });
         setItems(fresh);
       } catch (err) {
         console.error('Failed to sort queue:', err);

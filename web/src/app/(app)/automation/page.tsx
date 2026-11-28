@@ -67,7 +67,6 @@ export default async function AutomationPage() {
 
       <AutomationDashboard
         accounts={dashboard.accounts}
-        mappings={dashboard.mappings}
         availableCards={availableCards}
         queue={dashboard.queue}
         attempts={dashboard.attempts}

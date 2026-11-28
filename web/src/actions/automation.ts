@@ -10,15 +10,17 @@ import { getTelegramClient } from '@/lib/telegram-client';
 
 export async function getAutomationDashboardAction() {
   const ctx = await getCtx();
-  const [settings, accounts, mappings, rules, attempts, nextRunInfo, queue] = await Promise.all([
+  // Run queue sync alongside independent reads first so getNextEligibleRunTime
+  // observes freshly synced ordering_queue_items without racing.
+  const [settings, accounts, mappings, rules, attempts, queue] = await Promise.all([
     auto.getAutomationSettings(ctx),
     auto.listPortalAccounts(ctx),
     auto.listPortalCardMappings(ctx),
     auto.listOrderingRules(ctx),
     auto.listAutomationAttempts(ctx, 30),
-    auto.getNextEligibleRunTime(ctx.db, ctx.workspaceId),
     queueDomain.listOrderingQueue(ctx),
   ]);
+  const nextRunInfo = await auto.getNextEligibleRunTime(ctx.db, ctx.workspaceId);
 
   return {
     settings: {

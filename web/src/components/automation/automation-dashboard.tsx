@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import { ListOrdered, KeyRound, History } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import type { PortalAccountView, PortalCardMappingView, AttemptView } from '@/domain/automation';
+import type { PortalAccountView, AttemptView } from '@/domain/automation';
 import type { QueueItemView } from '@/domain/ordering-queue';
 import type { CardOption } from './mapping-dialogs';
 import { PortalAccountsSection } from './portal-accounts-section';
@@ -19,7 +19,6 @@ import {
 
 export interface AutomationDashboardProps {
   accounts: PortalAccountView[];
-  mappings: PortalCardMappingView[];
   availableCards: CardOption[];
   queue: QueueItemView[];
   attempts: AttemptView[];
@@ -31,7 +30,6 @@ type TabValue = 'queue' | 'activity' | 'setup';
 
 export function AutomationDashboard({
   accounts,
-  mappings,
   availableCards,
   queue,
   attempts: initialAttempts,
@@ -129,11 +127,7 @@ export function AutomationDashboard({
         <TabsContent value="setup" className="focus-visible:outline-none">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch max-w-5xl">
             <div className="md:col-span-5 lg:col-span-4 flex flex-col">
-              <PortalAccountsSection
-                accounts={accounts}
-                mappings={mappings}
-                availableCards={availableCards}
-              />
+              <PortalAccountsSection accounts={accounts} />
             </div>
 
             <div className="md:col-span-7 lg:col-span-8 flex flex-col">
