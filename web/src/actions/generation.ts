@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { getCtx } from '@/lib/session'; // provided by the session-layer agent; returns Ctx
 import { ensureInstances } from '@/domain/generation';
+import { invalidateEnsureCooldown } from '@/lib/workspace-cache';
 
 const viewSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('year'), year: z.number().int().min(2000).max(2100) }),
@@ -26,5 +27,6 @@ const viewSchema = z.discriminatedUnion('kind', [
 export async function ensureInstancesAction(view: unknown) {
   const parsed = viewSchema.parse(view);
   const ctx = await getCtx();
+  invalidateEnsureCooldown(ctx.db, ctx.workspaceId);
   return ensureInstances(ctx, parsed);
 }

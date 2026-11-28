@@ -1,4 +1,5 @@
 import type { Database } from '@/lib/context';
+import { invalidateEnsureCooldown } from './workspace-cache';
 
 interface CacheEntry<T> {
   value: T;
@@ -46,6 +47,7 @@ export async function getOrSetCatalogCache<T>(
 export function invalidateCatalogCache(db?: Database): void {
   if (db) {
     dbCacheStore.delete(db as object);
+    invalidateEnsureCooldown(db);
   }
   try {
     // Optional Next.js App Router cache invalidation tag

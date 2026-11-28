@@ -1,4 +1,4 @@
-import { getAttentionBucketCounts } from '@/domain/instance-queries';
+import { loadAttentionCountsAction } from '@/actions/instance-queries';
 import { getCtxAndUser, isSystemAdmin } from '@/lib/session';
 import { AppShell } from './app-shell';
 
@@ -6,7 +6,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { ctx, user } = await getCtxAndUser();
   const [showAdmin, attentionCounts] = await Promise.all([
     isSystemAdmin(ctx.db, ctx.userId),
-    getAttentionBucketCounts(ctx).catch(() => null),
+    loadAttentionCountsAction().catch(() => null),
   ]);
   return (
     <AppShell

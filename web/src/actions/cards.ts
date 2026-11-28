@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { getCtx } from '@/lib/session';
 import * as d from '@/domain/workspace-data';
+import { invalidateEnsureCooldown, invalidateWorkspaceCache } from '@/lib/workspace-cache';
 
 export async function listCardVariants() {
   return d.listCardVariants(await getCtx());
@@ -28,17 +29,23 @@ function revalidateCardRoutes() {
 }
 
 export async function createCard(input: unknown) {
-  const res = await d.createCard(await getCtx(), input);
+  const ctx = await getCtx();
+  const res = await d.createCard(ctx, input);
+  invalidateWorkspaceCache(ctx.db, ctx.workspaceId);
   revalidateCardRoutes();
   return res;
 }
 export async function updateCard(input: unknown) {
-  const res = await d.updateCard(await getCtx(), input);
+  const ctx = await getCtx();
+  const res = await d.updateCard(ctx, input);
+  invalidateEnsureCooldown(ctx.db, ctx.workspaceId);
   revalidateCardRoutes();
   return res;
 }
 export async function deleteCard(input: unknown) {
-  const res = await d.deleteCard(await getCtx(), input);
+  const ctx = await getCtx();
+  const res = await d.deleteCard(ctx, input);
+  invalidateWorkspaceCache(ctx.db, ctx.workspaceId);
   revalidateCardRoutes();
   return res;
 }
