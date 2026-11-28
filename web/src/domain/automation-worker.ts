@@ -36,7 +36,10 @@ export interface AutomationJobStats {
  *  - Submitting attempts that expired after submission started become uncertain,
  *    set the account to needs_attention, and require manual reconciliation.
  */
-export async function recoverExpiredAttempts(db: Database, now: Date = new Date()): Promise<void> {
+export async function recoverExpiredAttempts(
+  db: Database,
+  now: Date = new Date(),
+): Promise<{ cancelled: number; uncertain: number }> {
   // 1. Expired reserved attempts (no submission started)
   const expiredReserved = await db
     .select({ id: portalOrderAttempts.id })
@@ -94,6 +97,11 @@ export async function recoverExpiredAttempts(db: Database, now: Date = new Date(
         .where(inArray(portalAccounts.id, accountIds));
     });
   }
+
+  return {
+    cancelled: expiredReserved.length,
+    uncertain: expiredSubmitting.length,
+  };
 }
 
 /**

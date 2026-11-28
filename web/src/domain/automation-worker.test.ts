@@ -25,6 +25,7 @@ import { encryptPaymentDetails } from '@/lib/card-payment-details';
 import {
   runAutomationJob,
   recoverExpiredAttempts,
+  reserveCandidate,
   resolveUncertainAttempt,
 } from './automation-worker';
 
@@ -290,5 +291,33 @@ describe('automation worker', () => {
     expect(attempt.state).toBe('confirmed');
     expect(attempt.bookingReference).toBe('PORTAL-GENERATED-ID');
     expect(attempt.failureCode).toBe('tracker_reference_conflict');
+  });
+
+  it('produces at most one reserved attempt under concurrent reserveCandidate calls', async () => {
+    const { acc, card, inst } = await setupFixture();
+
+    const candidate = {
+      ruleId: null,
+      rulePriority: 1,
+      instanceId: inst.id,
+      cardId: card.id,
+      chosenOptionId: null,
+      deadline: '2026-10-31',
+    };
+
+    const results = await Promise.all([
+      reserveCandidate(db, acc, candidate),
+      reserveCandidate(db, acc, candidate),
+    ]);
+
+    const reserved = results.filter((r): r is NonNullable<typeof r> => r !== null);
+    expect(reserved).toHaveLength(1);
+
+    const rows = await db
+      .select()
+      .from(portalOrderAttempts)
+      .where(eq(portalOrderAttempts.instanceId, inst.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].state).toBe('reserved');
   });
 });

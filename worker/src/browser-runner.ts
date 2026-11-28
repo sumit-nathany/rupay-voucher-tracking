@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import { eq, and, inArray, lte, or } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import { chromium } from 'playwright-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import type { BrowserContext, Page, Locator } from 'playwright';
@@ -35,7 +35,14 @@ import { handlePostPaymentTransition, analyzeCurrentPageWithLLM } from './llm-ga
 import { getWhatsAppClient } from '../../web/src/lib/whatsapp-client';
 import { getTelegramClient } from '../../web/src/lib/telegram-client';
 import { humanClick, humanType, humanDelay, humanHesitate, installVisualMouseCursor } from './human-interaction';
-import { finalizeConfirmedOrder } from '../../web/src/domain/automation-worker';
+import {
+  reserveCandidate,
+  startSubmission,
+  recoverExpiredAttempts,
+  finalizeConfirmedOrder,
+  finalizeFailedOrder,
+} from '../../web/src/domain/automation-worker';
+import { PortalOrderError } from '../../web/src/lib/portal-client';
 import { getAvailableBenefitsForPreorder } from '../../web/src/domain/preorder';
 
 export interface BrowserRunnerOptions {
@@ -96,6 +103,21 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
 
   let context: BrowserContext | null = null;
   let cleanedUp = false;
+  let attempt: { id: string; instanceId: string; portalAccountId: string } | null = null;
+  let attemptFinalized = false;
+  let submissionStarted = false;
+
+  async function finalizeReservedAttempt(
+    state: 'cancelled' | 'failed_pre_submit',
+    failureCode: string,
+  ): Promise<void> {
+    if (!attempt || attemptFinalized) return;
+    attemptFinalized = true;
+    await db
+      .update(schema.portalOrderAttempts)
+      .set({ state, failureCode, finishedAt: new Date() })
+      .where(eq(schema.portalOrderAttempts.id, attempt.id));
+  }
 
   try {
   // Resolve account from options or CLI argument (--account=<id or label>)
@@ -120,20 +142,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   }
 
   if (!options?.preselectedCandidate) {
-    // Auto-recover stale in-flight attempts (> 10 mins old or expired lease)
-    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
-    await db
-      .update(schema.portalOrderAttempts)
-      .set({ state: 'failed_pre_submit', failureCode: 'abandoned_or_timeout', finishedAt: new Date() })
-      .where(
-        and(
-          inArray(schema.portalOrderAttempts.state, ['reserved', 'submitting']),
-          or(
-            lte(schema.portalOrderAttempts.leaseExpiresAt, new Date()),
-            lte(schema.portalOrderAttempts.reservedAt, tenMinutesAgo),
-          ),
-        ),
-      );
+    await recoverExpiredAttempts(db);
   }
 
   let account = accounts[0];
@@ -627,6 +636,20 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
 
       await tg.editMessageText(telegramChatId, sentMessageId, summaryText).catch(() => {});
     }
+  }
+
+  // Reserve candidate via the shared locked domain path before touching the portal.
+  attempt = await reserveCandidate(db, account, candidate, options?.jobRunId);
+  if (!attempt) {
+    console.log(
+      `[runner] Instance ${candidate.instanceId} already has an active reservation/submission. Skipping.`,
+    );
+    return {
+      attempted: false,
+      accountLabel: account.label,
+      instanceId: candidate.instanceId,
+      reason: 'no_candidate',
+    };
   }
 
   console.log('\n--- Step 2: Launching Browser with Isolated Account Profile ---');
@@ -1519,6 +1542,7 @@ async function addCardToPortalAccount(
       cooldownDetectedUntil = cdTime;
 
       await notifyTelegramFailure('Portal cooldown detected', step7Analysis.explanation, page);
+      await finalizeReservedAttempt('cancelled', 'account_cooldown').catch(() => {});
       return { attempted: true, accountLabel: account.label, instanceId: candidate.instanceId, reason: 'cooldown_active' };
     }
     if (step7Analysis.classification === 'BLOCKED_ERROR') {
@@ -1617,6 +1641,7 @@ async function addCardToPortalAccount(
     console.log(`NOTICE: Account cooldown active until ${cd.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)`);
     console.log(`The database has been updated. Next automation run will wait until then.`);
     console.log(`======================================================\n`);
+    await finalizeReservedAttempt('cancelled', 'account_cooldown').catch(() => {});
     return {
       attempted: true,
       accountLabel: account.label,
@@ -1631,6 +1656,7 @@ async function addCardToPortalAccount(
     await activePaymentPage.screenshot({ path: 'gateway-redirect-failed.png' }).catch(() => {});
 
     await notifyTelegramFailure('Gateway redirect failed', 'Payment gateway did not redirect within 30s.', activePaymentPage);
+    await finalizeReservedAttempt('failed_pre_submit', 'gateway_redirect_failed').catch(() => {});
 
     return {
       attempted: true,
@@ -1671,6 +1697,22 @@ async function addCardToPortalAccount(
 
   console.log('Payment Gateway Elements Detected:', JSON.stringify(formAnalysis, null, 2));
 
+  // Transition attempt reserved -> submitting immediately before gateway submission.
+  const canSubmit = await startSubmission(db, attempt.id);
+  if (!canSubmit) {
+    attemptFinalized = true;
+    console.warn(
+      `[runner] Skipping submission: attempt ${attempt.id} was cancelled (instance no longer Not Ordered or automation paused).`,
+    );
+    return {
+      attempted: false,
+      accountLabel: account.label,
+      instanceId: candidate.instanceId,
+      reason: 'no_candidate',
+    };
+  }
+  submissionStarted = true;
+
   // Step 8: Static Payment Gateway Automation
   if (paymentDetails && (paymentDetails.mode === 'full' || paymentDetails.mode === 'saved_card')) {
     console.log('\n--- Step 8: Executing Static Gateway Automation ---');
@@ -1705,21 +1747,6 @@ async function addCardToPortalAccount(
     : activePaymentPage;
 
   let otpCompleted = false;
-
-  // Create portal order attempt record to track this execution
-  const [attempt] = await db
-    .insert(schema.portalOrderAttempts)
-    .values({
-      workspaceId: account.workspaceId,
-      portalAccountId: account.id,
-      instanceId: candidate.instanceId,
-      ruleId: candidate.ruleId,
-      state: 'submitting',
-      submissionStartedAt: new Date(),
-      leaseExpiresAt: new Date(Date.now() + 5 * 60 * 1000),
-      jobRunId: options?.jobRunId ?? null,
-    })
-    .returning();
 
   // A portal refusal: the portal or the bank will not serve this benefit for
   // this card. The wording on the page is the authority — the LLM only tells
@@ -1758,6 +1785,7 @@ async function addCardToPortalAccount(
         finishedAt: new Date(),
       })
       .where(eq(schema.portalOrderAttempts.id, attempt.id));
+    attemptFinalized = true;
 
     // Record the refusal against the benefit instance. The instance's order
     // status is deliberately left alone — the benefit was never ordered, so it
@@ -1833,6 +1861,7 @@ async function addCardToPortalAccount(
         failureCode: 'otp_screen_not_reached',
       })
       .where(eq(schema.portalOrderAttempts.id, attempt.id));
+    attemptFinalized = true;
     if (!cooldownDetectedUntil) {
       await recordPortalAccountCooldown(
         db,
@@ -2028,6 +2057,7 @@ async function addCardToPortalAccount(
 
       try {
         await finalizeConfirmedOrder(db as any, attempt.id, bookingRef, today);
+        attemptFinalized = true;
         if (candidate.chosenOptionId) {
           await db
             .update(schema.benefitInstances)
@@ -2052,6 +2082,7 @@ async function addCardToPortalAccount(
           .update(schema.portalOrderAttempts)
           .set({ state: 'confirmed', bookingReference: bookingRef, finishedAt: new Date() })
           .where(eq(schema.portalOrderAttempts.id, attempt.id));
+        attemptFinalized = true;
 
         const cooldown24h = new Date(Date.now() + 24 * 60 * 60 * 1000);
         await recordPortalAccountCooldown(db as any, account.id, cooldown24h, 'order_completed_cooldown');
@@ -2124,6 +2155,7 @@ async function addCardToPortalAccount(
         finishedAt: new Date(),
       })
       .where(eq(schema.portalOrderAttempts.id, attempt.id));
+    attemptFinalized = true;
 
     if (!isDefinitiveFailure) {
       await db
@@ -2170,6 +2202,7 @@ async function addCardToPortalAccount(
       .update(schema.portalOrderAttempts)
       .set({ state: 'failed_pre_submit', failureCode: 'otp_timeout', finishedAt: new Date() })
       .where(eq(schema.portalOrderAttempts.id, attempt.id));
+    attemptFinalized = true;
 
     if (!cooldownDetectedUntil) {
       await recordPortalAccountCooldown(
@@ -2202,6 +2235,18 @@ async function addCardToPortalAccount(
     reason: 'otp_timeout',
   };
   } finally {
+    if (attempt && !attemptFinalized) {
+      if (submissionStarted) {
+        await finalizeFailedOrder(
+          db,
+          attempt.id,
+          new PortalOrderError('unknown', 'Worker exited unexpectedly after submission started', true),
+        ).catch(() => {});
+        attemptFinalized = true;
+      } else {
+        await finalizeReservedAttempt('cancelled', 'aborted_before_submit').catch(() => {});
+      }
+    }
     cleanedUp = true;
     if (context) {
       await context.close().catch(() => {});
