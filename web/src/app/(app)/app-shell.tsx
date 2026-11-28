@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { NavigationProgressProvider } from '@/components/layout/navigation-progress';
+import { AttentionBell } from '@/components/layout/attention-bell';
+import type { AttentionBucketCounts } from '@/domain/instance-queries';
 import { BrandMark } from './brand-mark';
 import { NavLinks } from './nav-links';
 
@@ -22,10 +24,12 @@ export interface AppShellUser {
 export function AppShell({
   showAdmin,
   user,
+  attentionCounts = null,
   children,
 }: {
   showAdmin: boolean;
   user?: AppShellUser;
+  attentionCounts?: AttentionBucketCounts | null;
   children: React.ReactNode;
 }) {
   // true = keep nav bar always (pinned desktop sidebar); false = hide nav bar
@@ -180,6 +184,10 @@ export function AppShell({
               >
                 <PanelLeftClose className="h-4 w-4" />
               </Button>
+            )}
+
+            {user && (
+              <AttentionBell counts={attentionCounts} />
             )}
 
             {user && (

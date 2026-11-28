@@ -1,13 +1,21 @@
 import { getUserProfileAction } from '@/actions/profile';
+import { getReminderSettingsOverviewAction } from '@/actions/reminders';
 import { ContentStage } from '@/components/layout/content-stage';
 import { PageHeader } from '@/components/layout/page-header';
 import { ErrorPanel } from '@/components/dashboard/error-panel';
 import { ProfileView } from '@/components/profile/profile-view';
+import { ReminderSettingsSection } from '@/components/profile/reminder-settings';
 
 export const dynamic = 'force-dynamic';
 
 export default async function ProfilePage() {
-  const result = await getUserProfileAction();
+  const [result, reminderOverview] = await Promise.all([
+    getUserProfileAction(),
+    getReminderSettingsOverviewAction().catch((err) => {
+      console.error('[profile] reminder overview load failed:', err);
+      return null;
+    }),
+  ]);
 
   if (!result.ok || !result.data) {
     return (
@@ -30,6 +38,11 @@ export default async function ProfilePage() {
         description="View your profile details, workspace access, and update your password."
       />
       <ProfileView initialData={result.data} />
+      {reminderOverview && (
+        <div id="reminders">
+          <ReminderSettingsSection initial={reminderOverview} />
+        </div>
+      )}
     </ContentStage>
   );
 }
