@@ -12,7 +12,21 @@ if (!url) {
 
 // Supabase transaction pooler (port 6543 / Supavisor) does not support
 // prepared statements, so prepare must be false (PLAN.md: Connection pooling).
-const client = postgres(url, { prepare: false });
+const globalForDb = globalThis as unknown as {
+  __pgClient?: ReturnType<typeof postgres>;
+};
+
+const client =
+  globalForDb.__pgClient ??
+  postgres(url, {
+    prepare: false,
+    max: 10,
+    idle_timeout: 20,
+  });
+
+if (process.env.NODE_ENV !== "production") {
+  globalForDb.__pgClient = client;
+}
 
 export const db = drizzle(client, { schema });
 export { schema };

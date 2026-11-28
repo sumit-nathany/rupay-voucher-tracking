@@ -121,24 +121,18 @@ async function load(ctx: Ctx, instanceId: string): Promise<Row> {
 const isUuid = (s: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
-const optionsByVersionCache = new Map<string, BenefitOptionView[]>();
-
 async function getCachedVersionOptions(ctx: Ctx, versionId: string): Promise<BenefitOptionView[]> {
-  const cached = optionsByVersionCache.get(versionId);
-  if (cached) return cached;
   const opts = await ctx.db
     .select()
     .from(benefitOptions)
     .where(eq(benefitOptions.versionId, versionId))
     .orderBy(asc(benefitOptions.sortOrder), asc(benefitOptions.provider));
-  const mapped = opts.map((o) => ({
+  return opts.map((o) => ({
     id: o.id,
     provider: o.provider,
     offerName: o.offerName,
     cashValue: o.cashValue == null ? null : Number(o.cashValue),
   }));
-  optionsByVersionCache.set(versionId, mapped);
-  return mapped;
 }
 
 async function loadView(ctx: Ctx, instanceId: string): Promise<InstanceView> {

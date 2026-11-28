@@ -246,6 +246,13 @@
       "when": 1793630805611,
       "tag": "0034_rapid_northstar",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795864806667,
+      "tag": "0035_tricky_tomas",
+      "breakpoints": true
     }
   ]
 }

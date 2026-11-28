@@ -145,7 +145,10 @@ export const benefits = app.table(
       .references(() => bankCardTypes.id),
     createdAt: createdAt(),
   },
-  (t) => [unique("benefits_id_bank_card_type_id_key").on(t.id, t.bankCardTypeId)],
+  (t) => [
+    unique("benefits_id_bank_card_type_id_key").on(t.id, t.bankCardTypeId),
+    index("idx_benefits_bank_card_type").on(t.bankCardTypeId),
+  ],
 );
 
 export const benefitCatalogVersions = app.table(
@@ -258,6 +261,8 @@ export const cards = app.table(
       columns: [t.workspaceId, t.holderId],
       foreignColumns: [cardHolders.workspaceId, cardHolders.id],
     }),
+    index("idx_cards_workspace_holder").on(t.workspaceId, t.holderId),
+    index("idx_cards_bank_card_type").on(t.bankCardTypeId),
   ],
 );
 
@@ -494,6 +499,24 @@ export const benefitInstances = app.table(
     }).onDelete("set null"),
     index("idx_benefit_instances_portal_account").on(t.workspaceId, t.portalAccountId),
     index("idx_benefit_instances_archived").on(t.archived),
+    index("idx_benefit_instances_workspace_archived_period").on(
+      t.workspaceId,
+      t.archived,
+      t.periodStart,
+      t.periodEnd,
+    ),
+    index("idx_benefit_instances_workspace_archived_status_end").on(
+      t.workspaceId,
+      t.archived,
+      t.orderStatus,
+      t.periodEnd,
+    ),
+    index("idx_benefit_instances_expiring")
+      .on(t.workspaceId, t.expiryDate)
+      .where(sql`${t.archived} = false AND ${t.orderStatus} = 'Coupon Received' AND ${t.soldFor} IS NULL`),
+    index("idx_benefit_instances_workspace_card").on(t.workspaceId, t.cardId),
+    index("idx_benefit_instances_workspace_override").on(t.workspaceId, t.overrideId),
+    index("idx_benefit_instances_benefit").on(t.benefitId),
   ],
 );
 
@@ -736,6 +759,7 @@ export const portalOrderAttempts = app.table(
     }).onDelete("cascade"),
     index("portal_order_attempts_account_submission_idx").on(t.portalAccountId, t.submissionStartedAt.desc()),
     index("portal_order_attempts_workspace_instance_idx").on(t.workspaceId, t.instanceId),
+    index("idx_portal_order_attempts_state_lease").on(t.state, t.leaseExpiresAt),
   ],
 );
 
