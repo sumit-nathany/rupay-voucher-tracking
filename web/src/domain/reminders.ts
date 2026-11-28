@@ -1,0 +1,955 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import {
+  automationSettings,
+  benefitCatalogVersions,
+  benefitInstances,
+  cardBenefitOverrides,
+  cardHolders,
+  cards,
+  notificationPreferences,
+  notificationUnsubscribeTokens,
+  portalOrderAttempts,
+  reminderLog,
+  workspaceNotificationSettings,
+  workspaces,
+} from '@/db/schema';
+import { AuthzError, NotFoundError, type Ctx, type Database } from '@/lib/context';
+import type { EmailClient } from '@/lib/email-client';
+import type { TelegramClient } from '@/lib/telegram-client';
+import type { WhatsAppClient } from '@/lib/whatsapp-client';
+import { benefitOptionLabel } from './benefit-label';
+import { formatCardLabel } from './card-label';
+import { ValidationError } from './workspace-data';
+
+export type ReminderType = 'expiry' | 'order_lapse' | 'stale_order';
+export type ReminderChannel = 'in_app' | 'telegram' | 'email' | 'whatsapp';
+
+export const DEFAULT_DAYS_BEFORE = [7, 3, 1] as const;
+export const DEFAULT_DIGEST_HOUR_IST = 9;
+export const DEFAULT_STALE_ORDER_DAYS = 7;
+
+export interface WorkspaceNotificationSettingsView {
+  workspaceId: string;
+  muted: boolean;
+  emailEnabled: boolean;
+  telegramEnabled: boolean;
+  whatsappEnabled: boolean;
+  daysBefore: number[];
+  digestHourIst: number;
+  staleOrderDays: number;
+}
+
+export interface HolderNotificationPreferenceView {
+  holderId: string;
+  holderName: string;
+  email: string | null;
+  active: boolean;
+  emailEnabled: boolean;
+  telegramEnabled: boolean | null;
+  whatsappEnabled: boolean | null;
+  daysBefore: number[] | null;
+}
+
+export interface DueReminderItem {
+  instanceId: string;
+  workspaceId: string;
+  holderId: string;
+  holderName: string;
+  holderEmail: string | null;
+  cardId: string;
+  cardLabel: string;
+  benefitLabel: string;
+  periodLabel: string;
+  orderStatus: string;
+  orderDeadline: string;
+  expiryDate: string | null;
+  orderDate: string | null;
+  cashValue: number | null;
+  reminderType: ReminderType;
+  daysBefore: number;
+  daysRemaining: number;
+  targetDate: string | null;
+  offerKind: string;
+}
+
+export interface ReminderEnvelope {
+  workspaceId: string;
+  workspaceName: string;
+  channel: ReminderChannel;
+  recipientLabel: string;
+  items: DueReminderItem[];
+  unsubscribeUrl?: string;
+}
+
+const uuid = z.string().uuid();
+
+const workspaceSettingsPatch = z
+  .object({
+    muted: z.boolean().optional(),
+    emailEnabled: z.boolean().optional(),
+    telegramEnabled: z.boolean().optional(),
+    whatsappEnabled: z.boolean().optional(),
+    daysBefore: z
+      .array(z.number().int().min(0).max(90))
+      .min(1)
+      .max(10)
+      .optional(),
+    digestHourIst: z.number().int().min(0).max(23).optional(),
+    staleOrderDays: z.number().int().min(1).max(60).optional(),
+  })
+  .strict();
+
+const holderPrefPatch = z
+  .object({
+    holderId: uuid,
+    emailEnabled: z.boolean().optional(),
+    telegramEnabled: z.boolean().nullable().optional(),
+    whatsappEnabled: z.boolean().nullable().optional(),
+    daysBefore: z
+      .array(z.number().int().min(0).max(90))
+      .min(1)
+      .max(10)
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+const MS_PER_DAY = 86_400_000;
+
+/** Whole calendar days from `baseYmd` to `targetYmd` (`target - base`). */
+export function diffDaysYmd(targetYmd: string, baseYmd: string): number {
+  const t = Date.parse(`${targetYmd}T00:00:00Z`);
+  const b = Date.parse(`${baseYmd}T00:00:00Z`);
+  return Math.round((t - b) / MS_PER_DAY);
+}
+
+/** Current hour (0..23) in Asia/Kolkata. */
+export function currentIstHour(now: Date = new Date()): number {
+  const formatted = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    hour12: false,
+  }).format(now);
+  const parsed = Number.parseInt(formatted, 10);
+  return Number.isFinite(parsed) ? parsed % 24 : 0;
+}
+
+export function hashUnsubscribeToken(rawToken: string): string {
+  return createHash('sha256').update(rawToken).digest('hex');
+}
+
+function normalizeDaysBefore(days: number[] | null | undefined): number[] {
+  const src = days && days.length > 0 ? days : [...DEFAULT_DAYS_BEFORE];
+  return Array.from(new Set(src.filter((d) => Number.isInteger(d) && d >= 0 && d <= 90))).sort((a, b) => b - a);
+}
+
+/** Pure rule evaluator for a single benefit instance. */
+export function evaluateInstanceReminders(
+  row: {
+    instanceId: string;
+    orderStatus: string;
+    soldFor: string | null;
+    orderDeadline: string;
+    expiryDate: string | null;
+    orderDate: string | null;
+    portalRefusal: string | null;
+    archived: boolean;
+    cardActive: boolean;
+    hasActiveAttempt: boolean;
+  },
+  thresholds: { daysBefore: number[]; staleOrderDays: number },
+  todayYmd: string,
+): Array<{ reminderType: ReminderType; daysBefore: number; daysRemaining: number; targetDate: string | null }> {
+  if (row.archived || !row.cardActive) return [];
+  if (row.orderStatus === 'Skipped' || row.orderStatus === 'Withdrawn' || row.orderStatus === 'Coupon Redeemed') {
+    return [];
+  }
+  if (row.hasActiveAttempt) return [];
+
+  const matches: Array<{
+    reminderType: ReminderType;
+    daysBefore: number;
+    daysRemaining: number;
+    targetDate: string | null;
+  }> = [];
+  const daysSet = normalizeDaysBefore(thresholds.daysBefore);
+
+  if (row.orderStatus === 'Not Ordered' && row.portalRefusal === null) {
+    const daysLeft = diffDaysYmd(row.orderDeadline, todayYmd);
+    if (daysLeft >= 0 && daysSet.includes(daysLeft)) {
+      matches.push({
+        reminderType: 'order_lapse',
+        daysBefore: daysLeft,
+        daysRemaining: daysLeft,
+        targetDate: row.orderDeadline,
+      });
+    }
+  } else if (row.orderStatus === 'Coupon Received' && row.soldFor === null && row.expiryDate !== null) {
+    const daysLeft = diffDaysYmd(row.expiryDate, todayYmd);
+    if (daysLeft >= 0 && daysSet.includes(daysLeft)) {
+      matches.push({
+        reminderType: 'expiry',
+        daysBefore: daysLeft,
+        daysRemaining: daysLeft,
+        targetDate: row.expiryDate,
+      });
+    }
+  } else if (row.orderStatus === 'Ordered but Coupon not received' && row.orderDate !== null) {
+    const daysOpen = diffDaysYmd(todayYmd, row.orderDate);
+    if (daysOpen >= thresholds.staleOrderDays) {
+      matches.push({
+        reminderType: 'stale_order',
+        daysBefore: thresholds.staleOrderDays,
+        daysRemaining: -daysOpen,
+        targetDate: row.orderDate,
+      });
+    }
+  }
+
+  return matches;
+}
+
+export async function getWorkspaceNotificationSettings(
+  ctx: Ctx,
+): Promise<WorkspaceNotificationSettingsView> {
+  const [row] = await ctx.db
+    .select()
+    .from(workspaceNotificationSettings)
+    .where(eq(workspaceNotificationSettings.workspaceId, ctx.workspaceId))
+    .limit(1);
+
+  if (!row) {
+    return {
+      workspaceId: ctx.workspaceId,
+      muted: false,
+      emailEnabled: true,
+      telegramEnabled: true,
+      whatsappEnabled: false,
+      daysBefore: [...DEFAULT_DAYS_BEFORE],
+      digestHourIst: DEFAULT_DIGEST_HOUR_IST,
+      staleOrderDays: DEFAULT_STALE_ORDER_DAYS,
+    };
+  }
+
+  return {
+    workspaceId: row.workspaceId,
+    muted: row.muted,
+    emailEnabled: row.emailEnabled,
+    telegramEnabled: row.telegramEnabled,
+    whatsappEnabled: row.whatsappEnabled,
+    daysBefore: normalizeDaysBefore(row.daysBefore),
+    digestHourIst: row.digestHourIst,
+    staleOrderDays: row.staleOrderDays,
+  };
+}
+
+export async function updateWorkspaceNotificationSettings(
+  ctx: Ctx,
+  input: z.input<typeof workspaceSettingsPatch>,
+): Promise<WorkspaceNotificationSettingsView> {
+  if (ctx.role !== 'admin') {
+    throw new AuthzError('Only workspace admins can update notification settings');
+  }
+  const parsed = workspaceSettingsPatch.safeParse(input);
+  if (!parsed.success) {
+    throw new ValidationError(parsed.error.issues.map((i) => i.message).join('; '));
+  }
+  const p = parsed.data;
+  const current = await getWorkspaceNotificationSettings(ctx);
+  const next = {
+    muted: p.muted ?? current.muted,
+    emailEnabled: p.emailEnabled ?? current.emailEnabled,
+    telegramEnabled: p.telegramEnabled ?? current.telegramEnabled,
+    whatsappEnabled: p.whatsappEnabled ?? current.whatsappEnabled,
+    daysBefore: p.daysBefore ? normalizeDaysBefore(p.daysBefore) : current.daysBefore,
+    digestHourIst: p.digestHourIst ?? current.digestHourIst,
+    staleOrderDays: p.staleOrderDays ?? current.staleOrderDays,
+  };
+
+  await ctx.db
+    .insert(workspaceNotificationSettings)
+    .values({
+      workspaceId: ctx.workspaceId,
+      ...next,
+      updatedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: workspaceNotificationSettings.workspaceId,
+      set: {
+        ...next,
+        updatedAt: new Date(),
+      },
+    });
+
+  return {
+    workspaceId: ctx.workspaceId,
+    ...next,
+  };
+}
+
+export async function listHolderNotificationPreferences(
+  ctx: Ctx,
+): Promise<HolderNotificationPreferenceView[]> {
+  const holders = await ctx.db
+    .select({
+      holderId: cardHolders.id,
+      holderName: cardHolders.name,
+      email: cardHolders.email,
+      active: cardHolders.active,
+      prefEmail: notificationPreferences.emailEnabled,
+      prefTelegram: notificationPreferences.telegramEnabled,
+      prefWhatsapp: notificationPreferences.whatsappEnabled,
+      prefDaysBefore: notificationPreferences.daysBefore,
+    })
+    .from(cardHolders)
+    .leftJoin(
+      notificationPreferences,
+      and(
+        eq(notificationPreferences.workspaceId, ctx.workspaceId),
+        eq(notificationPreferences.holderId, cardHolders.id),
+      ),
+    )
+    .where(eq(cardHolders.workspaceId, ctx.workspaceId))
+    .orderBy(asc(cardHolders.name));
+
+  return holders.map((h) => ({
+    holderId: h.holderId,
+    holderName: h.holderName,
+    email: h.email,
+    active: h.active ?? true,
+    emailEnabled: h.prefEmail ?? true,
+    telegramEnabled: h.prefTelegram ?? null,
+    whatsappEnabled: h.prefWhatsapp ?? null,
+    daysBefore: h.prefDaysBefore ?? null,
+  }));
+}
+
+export async function updateHolderNotificationPreference(
+  ctx: Ctx,
+  input: z.input<typeof holderPrefPatch>,
+): Promise<HolderNotificationPreferenceView> {
+  const parsed = holderPrefPatch.safeParse(input);
+  if (!parsed.success) {
+    throw new ValidationError(parsed.error.issues.map((i) => i.message).join('; '));
+  }
+  const p = parsed.data;
+
+  const [holder] = await ctx.db
+    .select()
+    .from(cardHolders)
+    .where(and(eq(cardHolders.id, p.holderId), eq(cardHolders.workspaceId, ctx.workspaceId)))
+    .limit(1);
+  if (!holder) throw new NotFoundError('Card holder not found');
+
+  const [existing] = await ctx.db
+    .select()
+    .from(notificationPreferences)
+    .where(
+      and(
+        eq(notificationPreferences.workspaceId, ctx.workspaceId),
+        eq(notificationPreferences.holderId, holder.id),
+      ),
+    )
+    .limit(1);
+
+  const next = {
+    emailEnabled: p.emailEnabled !== undefined ? p.emailEnabled : (existing?.emailEnabled ?? true),
+    telegramEnabled:
+      p.telegramEnabled !== undefined ? p.telegramEnabled : (existing?.telegramEnabled ?? null),
+    whatsappEnabled:
+      p.whatsappEnabled !== undefined ? p.whatsappEnabled : (existing?.whatsappEnabled ?? null),
+    daysBefore:
+      p.daysBefore !== undefined
+        ? p.daysBefore === null
+          ? null
+          : normalizeDaysBefore(p.daysBefore)
+        : (existing?.daysBefore ?? null),
+  };
+
+  await ctx.db
+    .insert(notificationPreferences)
+    .values({
+      workspaceId: ctx.workspaceId,
+      holderId: holder.id,
+      emailEnabled: next.emailEnabled,
+      telegramEnabled: next.telegramEnabled,
+      whatsappEnabled: next.whatsappEnabled,
+      daysBefore: next.daysBefore ?? [...DEFAULT_DAYS_BEFORE],
+    })
+    .onConflictDoUpdate({
+      target: notificationPreferences.holderId,
+      set: {
+        emailEnabled: next.emailEnabled,
+        telegramEnabled: next.telegramEnabled,
+        whatsappEnabled: next.whatsappEnabled,
+        daysBefore: next.daysBefore ?? [...DEFAULT_DAYS_BEFORE],
+      },
+    });
+
+  return {
+    holderId: holder.id,
+    holderName: holder.name,
+    email: holder.email,
+    active: holder.active ?? true,
+    ...next,
+  };
+}
+
+export async function computeDueReminders(
+  ctx: Ctx,
+  options?: { ignoreMuted?: boolean; ignoreAlreadySent?: boolean },
+): Promise<DueReminderItem[]> {
+  const settings = await getWorkspaceNotificationSettings(ctx);
+  if (settings.muted && !options?.ignoreMuted) {
+    return [];
+  }
+
+  const rows = await ctx.db
+    .select({
+      instanceId: benefitInstances.id,
+      workspaceId: benefitInstances.workspaceId,
+      cardId: cards.id,
+      cardName: cards.displayName,
+      cardLastDigits: cards.lastDigits,
+      cardActive: cards.active,
+      holderId: cardHolders.id,
+      holderName: cardHolders.name,
+      holderEmail: cardHolders.email,
+      periodLabel: benefitInstances.periodLabel,
+      orderStatus: benefitInstances.orderStatus,
+      soldFor: benefitInstances.soldFor,
+      cashValue: benefitInstances.cashValue,
+      orderDate: benefitInstances.orderDate,
+      expiryDate: benefitInstances.expiryDate,
+      orderDeadline: benefitInstances.orderDeadline,
+      portalRefusal: benefitInstances.portalRefusal,
+      archived: benefitInstances.archived,
+      catType: benefitCatalogVersions.benefitType,
+      catProvider: benefitCatalogVersions.benefitProvider,
+      catExact: benefitCatalogVersions.exactBenefit,
+      catOfferKind: benefitCatalogVersions.offerKind,
+      ovType: cardBenefitOverrides.benefitType,
+      ovProvider: cardBenefitOverrides.benefitProvider,
+      ovExact: cardBenefitOverrides.exactBenefit,
+      ovOfferKind: cardBenefitOverrides.offerKind,
+      prefDaysBefore: notificationPreferences.daysBefore,
+    })
+    .from(benefitInstances)
+    .innerJoin(cards, and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)))
+    .innerJoin(cardHolders, and(eq(cardHolders.id, cards.holderId), eq(cardHolders.workspaceId, ctx.workspaceId)))
+    .leftJoin(benefitCatalogVersions, eq(benefitCatalogVersions.id, benefitInstances.generatedFromVersion))
+    .leftJoin(
+      cardBenefitOverrides,
+      and(
+        eq(cardBenefitOverrides.id, benefitInstances.overrideId),
+        eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
+      ),
+    )
+    .leftJoin(
+      notificationPreferences,
+      and(
+        eq(notificationPreferences.workspaceId, ctx.workspaceId),
+        eq(notificationPreferences.holderId, cardHolders.id),
+      ),
+    )
+    .where(
+      and(
+        eq(benefitInstances.workspaceId, ctx.workspaceId),
+        eq(benefitInstances.archived, false),
+        eq(cards.active, true),
+        inArray(benefitInstances.orderStatus, [
+          'Not Ordered',
+          'Ordered but Coupon not received',
+          'Coupon Received',
+        ]),
+      ),
+    )
+    .orderBy(asc(benefitInstances.orderDeadline), asc(benefitInstances.expiryDate));
+
+  if (rows.length === 0) return [];
+
+  const instanceIds = rows.map((r) => r.instanceId);
+  const [activeAttempts, loggedRows] = await Promise.all([
+    ctx.db
+      .select({ instanceId: portalOrderAttempts.instanceId })
+      .from(portalOrderAttempts)
+      .where(
+        and(
+          eq(portalOrderAttempts.workspaceId, ctx.workspaceId),
+          inArray(portalOrderAttempts.instanceId, instanceIds),
+          inArray(portalOrderAttempts.state, ['reserved', 'submitting', 'uncertain']),
+        ),
+      ),
+    options?.ignoreAlreadySent
+      ? Promise.resolve([])
+      : ctx.db
+          .select({
+            instanceId: reminderLog.instanceId,
+            reminderType: reminderLog.reminderType,
+            daysBefore: reminderLog.daysBefore,
+          })
+          .from(reminderLog)
+          .where(
+            and(
+              eq(reminderLog.workspaceId, ctx.workspaceId),
+              inArray(reminderLog.instanceId, instanceIds),
+            ),
+          ),
+  ]);
+
+  const busyInstanceSet = new Set(activeAttempts.map((a) => a.instanceId));
+  const loggedKeySet = new Set(
+    loggedRows.map((l) => `${l.instanceId}:${l.reminderType}:${l.daysBefore ?? ''}`),
+  );
+
+  const due: DueReminderItem[] = [];
+  for (const r of rows) {
+    const thresholds = r.prefDaysBefore && r.prefDaysBefore.length > 0 ? r.prefDaysBefore : settings.daysBefore;
+    const candidates = evaluateInstanceReminders(
+      {
+        instanceId: r.instanceId,
+        orderStatus: r.orderStatus,
+        soldFor: r.soldFor,
+        orderDeadline: r.orderDeadline,
+        expiryDate: r.expiryDate,
+        orderDate: r.orderDate,
+        portalRefusal: r.portalRefusal,
+        archived: r.archived,
+        cardActive: r.cardActive ?? true,
+        hasActiveAttempt: busyInstanceSet.has(r.instanceId),
+      },
+      { daysBefore: thresholds, staleOrderDays: settings.staleOrderDays },
+      ctx.today,
+    );
+
+    const benefitType = r.catType ?? r.ovType ?? 'Benefit';
+    const benefitProvider = r.catProvider ?? r.ovProvider ?? null;
+    const exactBenefit = r.catExact ?? r.ovExact ?? benefitType;
+    const offerKind = r.catOfferKind ?? r.ovOfferKind ?? 'voucher';
+
+    for (const c of candidates) {
+      const dedupeKey = `${r.instanceId}:${c.reminderType}:${c.daysBefore}`;
+      if (loggedKeySet.has(dedupeKey)) continue;
+
+      due.push({
+        instanceId: r.instanceId,
+        workspaceId: r.workspaceId,
+        holderId: r.holderId,
+        holderName: r.holderName,
+        holderEmail: r.holderEmail,
+        cardId: r.cardId,
+        cardLabel: formatCardLabel({
+          holderName: r.holderName,
+          cardName: r.cardName,
+          lastDigits: r.cardLastDigits,
+        }),
+        benefitLabel: benefitOptionLabel(benefitType, benefitProvider, exactBenefit),
+        periodLabel: r.periodLabel,
+        orderStatus: r.orderStatus,
+        orderDeadline: r.orderDeadline,
+        expiryDate: r.expiryDate,
+        orderDate: r.orderDate,
+        cashValue: r.cashValue != null ? Number(r.cashValue) : null,
+        reminderType: c.reminderType,
+        daysBefore: c.daysBefore,
+        daysRemaining: c.daysRemaining,
+        targetDate: c.targetDate,
+        offerKind,
+      });
+    }
+  }
+
+  return due;
+}
+
+/**
+ * Formats a clean, secret-free plain text & HTML email digest body.
+ * Never includes voucher codes, booking references, or phone numbers.
+ */
+export function buildDigestCopy(
+  workspaceName: string,
+  items: DueReminderItem[],
+  unsubscribeUrl?: string,
+  dashboardUrl?: string,
+): { subject: string; text: string; html: string } {
+  const orderDue = items.filter((i) => i.reminderType === 'order_lapse');
+  const expiring = items.filter((i) => i.reminderType === 'expiry');
+  const stale = items.filter((i) => i.reminderType === 'stale_order');
+
+  const subject = `RuPay Tracker: ${items.length} benefit reminder${items.length === 1 ? '' : 's'} for ${workspaceName}`;
+  const textLines: string[] = [
+    `RuPay Tracker Reminders — ${workspaceName}`,
+    '',
+  ];
+
+  const appendTextGroup = (title: string, rows: DueReminderItem[], desc: (r: DueReminderItem) => string) => {
+    if (rows.length === 0) return;
+    textLines.push(title);
+    for (const r of rows) {
+      textLines.push(`- ${r.benefitLabel} (${r.cardLabel}): ${desc(r)}`);
+    }
+    textLines.push('');
+  };
+
+  appendTextGroup('Order deadline approaching:', orderDue, (r) =>
+    r.daysRemaining === 0 ? 'due today' : `in ${r.daysRemaining} day(s) (${r.targetDate ?? ''})`,
+  );
+  appendTextGroup('Coupons expiring soon:', expiring, (r) =>
+    r.daysRemaining === 0 ? 'expires today' : `in ${r.daysRemaining} day(s) (${r.targetDate ?? ''})`,
+  );
+  appendTextGroup('Ordered but coupon not received:', stale, (r) =>
+    `open for ${Math.abs(r.daysRemaining)} day(s) since ${r.targetDate ?? ''}`,
+  );
+
+  if (dashboardUrl) {
+    textLines.push(`Open attention queue: ${dashboardUrl}`);
+  }
+  if (unsubscribeUrl) {
+    textLines.push(`Unsubscribe from email reminders: ${unsubscribeUrl}`);
+  }
+
+  const esc = (s: string) =>
+    s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+  const htmlSections: string[] = [];
+  const appendHtmlGroup = (title: string, rows: DueReminderItem[], desc: (r: DueReminderItem) => string) => {
+    if (rows.length === 0) return;
+    const lis = rows
+      .map(
+        (r) =>
+          `<li><strong>${esc(r.benefitLabel)}</strong> (${esc(r.cardLabel)}) — ${esc(desc(r))}</li>`,
+      )
+      .join('');
+    htmlSections.push(`<h3>${esc(title)}</h3><ul>${lis}</ul>`);
+  };
+
+  appendHtmlGroup('Order deadline approaching', orderDue, (r) =>
+    r.daysRemaining === 0 ? 'due today' : `in ${r.daysRemaining} day(s) (${r.targetDate ?? ''})`,
+  );
+  appendHtmlGroup('Coupons expiring soon', expiring, (r) =>
+    r.daysRemaining === 0 ? 'expires today' : `in ${r.daysRemaining} day(s) (${r.targetDate ?? ''})`,
+  );
+  appendHtmlGroup('Ordered but coupon not received', stale, (r) =>
+    `open for ${Math.abs(r.daysRemaining)} day(s) since ${r.targetDate ?? ''}`,
+  );
+
+  const html = [
+    `<div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.5;color:#111">`,
+    `<h2>RuPay Tracker Reminders — ${esc(workspaceName)}</h2>`,
+    ...htmlSections,
+    dashboardUrl ? `<p><a href="${esc(dashboardUrl)}">Review attention queue</a></p>` : '',
+    unsubscribeUrl
+      ? `<p style="font-size:12px;color:#666">Don't want email reminders? <a href="${esc(unsubscribeUrl)}">Unsubscribe from email digests</a>.</p>`
+      : '',
+    `</div>`,
+  ].join('');
+
+  return { subject, text: textLines.join('\n'), html };
+}
+
+export async function createUnsubscribeToken(
+  ctx: Ctx,
+  expiresInDays = 30,
+): Promise<string> {
+  const raw = randomBytes(32).toString('hex');
+  const tokenHash = hashUnsubscribeToken(raw);
+  const expiresAt = new Date(Date.now() + expiresInDays * MS_PER_DAY);
+  await ctx.db.insert(notificationUnsubscribeTokens).values({
+    workspaceId: ctx.workspaceId,
+    tokenHash,
+    expiresAt,
+  });
+  return raw;
+}
+
+export async function redeemUnsubscribeToken(
+  db: Database,
+  rawToken: string,
+): Promise<{ workspaceId: string } | null> {
+  const clean = rawToken.trim();
+  if (!/^[a-f0-9]{32,128}$/i.test(clean)) return null;
+  const tokenHash = hashUnsubscribeToken(clean);
+  const now = new Date();
+
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(notificationUnsubscribeTokens)
+      .where(
+        and(
+          eq(notificationUnsubscribeTokens.tokenHash, tokenHash),
+          isNull(notificationUnsubscribeTokens.usedAt),
+        ),
+      )
+      .limit(1);
+
+    if (!row) return null;
+    if (row.expiresAt && row.expiresAt.getTime() < now.getTime()) return null;
+
+    await tx
+      .update(notificationUnsubscribeTokens)
+      .set({ usedAt: now })
+      .where(eq(notificationUnsubscribeTokens.id, row.id));
+
+    await tx
+      .insert(workspaceNotificationSettings)
+      .values({
+        workspaceId: row.workspaceId,
+        emailEnabled: false,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: workspaceNotificationSettings.workspaceId,
+        set: { emailEnabled: false, updatedAt: now },
+      });
+
+    return { workspaceId: row.workspaceId };
+  });
+}
+
+export interface ReminderSenders {
+  telegram?: TelegramClient;
+  email?: EmailClient;
+  whatsapp?: WhatsAppClient;
+}
+
+export interface DispatchRemindersResult {
+  workspaceId: string;
+  dueCount: number;
+  sentCount: number;
+  channels: ReminderChannel[];
+  skippedReason?: string;
+}
+
+export async function dispatchDueRemindersForWorkspace(
+  ctx: Ctx,
+  senders: ReminderSenders,
+  options?: {
+    force?: boolean;
+    appBaseUrl?: string;
+    now?: Date;
+    fallbackEmails?: string[];
+  },
+): Promise<DispatchRemindersResult> {
+  const settings = await getWorkspaceNotificationSettings(ctx);
+  if (settings.muted && !options?.force) {
+    return { workspaceId: ctx.workspaceId, dueCount: 0, sentCount: 0, channels: [], skippedReason: 'muted' };
+  }
+
+  const now = options?.now ?? new Date();
+  if (!options?.force && currentIstHour(now) < settings.digestHourIst) {
+    return {
+      workspaceId: ctx.workspaceId,
+      dueCount: 0,
+      sentCount: 0,
+      channels: [],
+      skippedReason: 'before_digest_hour',
+    };
+  }
+
+  const [ws] = await ctx.db
+    .select({ id: workspaces.id, name: workspaces.name })
+    .from(workspaces)
+    .where(eq(workspaces.id, ctx.workspaceId))
+    .limit(1);
+  if (!ws) throw new NotFoundError('Workspace not found');
+
+  const [autoSettings, due] = await Promise.all([
+    ctx.db
+      .select({
+        telegramChatId: automationSettings.telegramChatId,
+        whatsappPhoneNumber: automationSettings.whatsappPhoneNumber,
+      })
+      .from(automationSettings)
+      .where(eq(automationSettings.workspaceId, ctx.workspaceId))
+      .limit(1)
+      .then((r) => r[0] ?? null),
+    computeDueReminders(ctx),
+  ]);
+
+  if (due.length === 0) {
+    return { workspaceId: ctx.workspaceId, dueCount: 0, sentCount: 0, channels: [] };
+  }
+
+  const holderPrefs = await listHolderNotificationPreferences(ctx);
+  const holderPrefById = new Map(holderPrefs.map((h) => [h.holderId, h]));
+
+  const canTelegram =
+    Boolean(senders.telegram) && settings.telegramEnabled && Boolean(autoSettings?.telegramChatId);
+  const canEmail = Boolean(senders.email) && settings.emailEnabled;
+  const canWhatsapp =
+    Boolean(senders.whatsapp) && settings.whatsappEnabled && Boolean(autoSettings?.whatsappPhoneNumber);
+
+  const intendedChannels: ReminderChannel[] = ['in_app'];
+  if (canTelegram) intendedChannels.push('telegram');
+  if (canEmail) intendedChannels.push('email');
+  if (canWhatsapp) intendedChannels.push('whatsapp');
+
+  const channelLabel = intendedChannels.join(',');
+
+  // Atomically claim each (instanceId, reminderType, daysBefore) once in PostgreSQL.
+  const claimedIds: Array<{ id: string; item: DueReminderItem }> = [];
+  for (const item of due) {
+    const inserted = await ctx.db
+      .insert(reminderLog)
+      .values({
+        workspaceId: ctx.workspaceId,
+        instanceId: item.instanceId,
+        reminderType: item.reminderType,
+        daysBefore: item.daysBefore,
+        channel: channelLabel,
+      })
+      .onConflictDoNothing({
+        target: [reminderLog.instanceId, reminderLog.reminderType, reminderLog.daysBefore],
+      })
+      .returning({ id: reminderLog.id });
+
+    if (inserted.length > 0) {
+      claimedIds.push({ id: inserted[0].id, item });
+    }
+  }
+
+  if (claimedIds.length === 0) {
+    return { workspaceId: ctx.workspaceId, dueCount: due.length, sentCount: 0, channels: [] };
+  }
+
+  const claimedItems = claimedIds.map((c) => c.item);
+  const deliveredChannels: ReminderChannel[] = [];
+  const dashboardUrl = options?.appBaseUrl
+    ? `${options.appBaseUrl.replace(/\/$/, '')}/benefits?view=attention`
+    : undefined;
+
+  if (canTelegram && senders.telegram && autoSettings?.telegramChatId) {
+    const tgItems = claimedItems.filter((item) => {
+      const hp = holderPrefById.get(item.holderId);
+      return hp?.telegramEnabled !== false;
+    });
+    if (tgItems.length > 0) {
+      const res = await senders.telegram.sendReminderDigest({
+        chatId: autoSettings.telegramChatId,
+        workspaceName: ws.name,
+        items: tgItems.map((i) => ({
+          reminderType: i.reminderType,
+          benefitLabel: i.benefitLabel,
+          cardLabel: i.cardLabel,
+          daysRemaining: i.daysRemaining,
+          targetDate: i.targetDate,
+        })),
+        dashboardUrl,
+      });
+      if (res.success) deliveredChannels.push('telegram');
+    }
+  }
+
+  if (canEmail && senders.email) {
+    const emailEligibleItems = claimedItems.filter((item) => {
+      const hp = holderPrefById.get(item.holderId);
+      return hp?.emailEnabled !== false;
+    });
+    const emails = Array.from(
+      new Set([
+        ...emailEligibleItems.map((i) => i.holderEmail?.trim()).filter((e): e is string => Boolean(e)),
+        ...(options?.fallbackEmails ?? []).map((e) => e.trim()).filter(Boolean),
+      ]),
+    );
+    if (emailEligibleItems.length > 0 && emails.length > 0) {
+      const rawToken = await createUnsubscribeToken(ctx);
+      const unsubscribeUrl = options?.appBaseUrl
+        ? `${options.appBaseUrl.replace(/\/$/, '')}/api/notifications/unsubscribe?token=${rawToken}`
+        : undefined;
+      const copy = buildDigestCopy(ws.name, emailEligibleItems, unsubscribeUrl, dashboardUrl);
+      const res = await senders.email.sendDigest({
+        to: emails,
+        subject: copy.subject,
+        text: copy.text,
+        html: copy.html,
+        unsubscribeUrl,
+      });
+      if (res.success) deliveredChannels.push('email');
+    }
+  }
+
+  if (canWhatsapp && senders.whatsapp && autoSettings?.whatsappPhoneNumber) {
+    const waItems = claimedItems.filter((item) => {
+      const hp = holderPrefById.get(item.holderId);
+      return hp?.whatsappEnabled !== false;
+    });
+    if (waItems.length > 0) {
+      const summaryText = `${waItems.length} benefit reminder(s) due in RuPay Tracker. Check /benefits?view=attention.`;
+      const res = await senders.whatsapp.sendTemplateDigest({
+        to: autoSettings.whatsappPhoneNumber,
+        workspaceName: ws.name,
+        summaryText,
+      });
+      if (res.success) deliveredChannels.push('whatsapp');
+    }
+  }
+
+  return {
+    workspaceId: ctx.workspaceId,
+    dueCount: due.length,
+    sentCount: claimedItems.length,
+    channels: deliveredChannels.length > 0 ? deliveredChannels : ['in_app'],
+  };
+}
+
+/**
+ * Multi-workspace worker entrypoint (`worker/src/batch.ts`).
+ * Sweeps every workspace safely using system worker context and `reminder_log` deduping.
+ */
+export async function dispatchDueRemindersForAllWorkspaces(
+  db: Database,
+  senders: ReminderSenders,
+  todayYmd: string,
+  now: Date = new Date(),
+  appBaseUrl?: string,
+): Promise<{ workspacesChecked: number; totalRemindersSent: number }> {
+  const allWs = await db
+    .select({ id: workspaces.id })
+    .from(workspaces)
+    .orderBy(desc(workspaces.createdAt));
+
+  let totalRemindersSent = 0;
+  for (const ws of allWs) {
+    try {
+      const res = await dispatchDueRemindersForWorkspace(
+        {
+          userId: '00000000-0000-0000-0000-000000000000',
+          workspaceId: ws.id,
+          role: 'admin',
+          db,
+          today: todayYmd,
+        },
+        senders,
+        { now, appBaseUrl },
+      );
+      totalRemindersSent += res.sentCount;
+    } catch (err) {
+      console.error(
+        `[reminders] Workspace ${ws.id} sweep failed:`,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
+  return { workspacesChecked: allWs.length, totalRemindersSent };
+}
+
+export async function listRecentReminderLogs(
+  ctx: Ctx,
+  limit = 20,
+): Promise<Array<{ id: string; reminderType: string; daysBefore: number | null; channel: string | null; sentAt: Date | null }>> {
+  return ctx.db
+    .select({
+      id: reminderLog.id,
+      reminderType: reminderLog.reminderType,
+      daysBefore: reminderLog.daysBefore,
+      channel: reminderLog.channel,
+      sentAt: reminderLog.sentAt,
+    })
+    .from(reminderLog)
+    .where(eq(reminderLog.workspaceId, ctx.workspaceId))
+    .orderBy(desc(sql`COALESCE(${reminderLog.sentAt}, NOW())`))
+    .limit(limit);
+}

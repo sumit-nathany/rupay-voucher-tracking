@@ -1,0 +1,336 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { createTestDb } from '@/test/db';
+import {
+  automationSettings,
+  bankCardTypes,
+  benefitCatalogVersions,
+  benefitInstances,
+  benefits,
+  cardHolders,
+  cards,
+  portalAccounts,
+  portalOrderAttempts,
+  workspaces,
+} from '@/db/schema';
+import { encryptCode } from '@/lib/crypto';
+import { AuthzError, NotFoundError, type Ctx } from '@/lib/context';
+import {
+  buildDigestCopy,
+  computeDueReminders,
+  createUnsubscribeToken,
+  dispatchDueRemindersForWorkspace,
+  redeemUnsubscribeToken,
+  updateHolderNotificationPreference,
+  updateWorkspaceNotificationSettings,
+} from './reminders';
+
+let db: Ctx['db'];
+let close: () => Promise<void>;
+let A: Ctx;
+let B: Ctx;
+let holderA: string;
+let holderB: string;
+let cardA: string;
+let cardB: string;
+let typeId: string;
+let benefitId: string;
+let versionId: string;
+
+beforeAll(async () => {
+  process.env.VOUCHER_ENCRYPTION_KEY = process.env.VOUCHER_ENCRYPTION_KEY || Buffer.alloc(32, 7).toString('base64');
+  ({ db, close } = await createTestDb());
+  const [wa] = await db.insert(workspaces).values({ name: 'Family Alpha' }).returning();
+  const [wb] = await db.insert(workspaces).values({ name: 'Family Beta' }).returning();
+  A = { userId: randomUUID(), workspaceId: wa.id, role: 'admin', db, today: '2026-06-24' };
+  B = { userId: randomUUID(), workspaceId: wb.id, role: 'admin', db, today: '2026-06-24' };
+
+  const [t] = await db.insert(bankCardTypes).values({ displayName: 'HDFC RuPay Select' }).returning();
+  typeId = t.id;
+  const [ben] = await db.insert(benefits).values({ bankCardTypeId: typeId }).returning();
+  benefitId = ben.id;
+  const [ver] = await db
+    .insert(benefitCatalogVersions)
+    .values({
+      benefitId,
+      benefitType: 'Shopping',
+      benefitProvider: 'BigBasket',
+      exactBenefit: 'BigBasket Rs 250 Voucher',
+      frequency: 'Quarterly',
+      effectiveFrom: '2026-01-01',
+    })
+    .returning();
+  versionId = ver.id;
+
+  const [hA] = await db
+    .insert(cardHolders)
+    .values({ workspaceId: wa.id, name: 'Papa', email: 'papa@example.com' })
+    .returning();
+  const [hB] = await db
+    .insert(cardHolders)
+    .values({ workspaceId: wb.id, name: 'Bob', email: 'bob@example.com' })
+    .returning();
+  holderA = hA.id;
+  holderB = hB.id;
+
+  const [cA] = await db
+    .insert(cards)
+    .values({ workspaceId: wa.id, holderId: holderA, bankCardTypeId: typeId, displayName: 'HDFC Select', lastDigits: '1111' })
+    .returning();
+  const [cB] = await db
+    .insert(cards)
+    .values({ workspaceId: wb.id, holderId: holderB, bankCardTypeId: typeId, displayName: 'HDFC Select', lastDigits: '2222' })
+    .returning();
+  cardA = cA.id;
+  cardB = cB.id;
+});
+
+afterAll(() => close());
+
+describe('proactive reminders domain (A-01)', () => {
+  it('detects order_lapse, expiry (soldFor NULL only), and stale_order while excluding skipped, sold, refused, in-flight, and past-expired', async () => {
+    const orderDueId = randomUUID();
+    const expiringId = randomUUID();
+    const soldExpiringId = randomUUID();
+    const staleId = randomUUID();
+    const refusedId = randomUUID();
+    const skippedId = randomUUID();
+    const inFlightId = randomUUID();
+    const pastExpiredId = randomUUID();
+    const otherTenantId = randomUUID();
+
+    const secretCode = 'SECRET-VOUCHER-9999';
+    const bookingId = 'RUPS-SECRET-BOOKING-888';
+
+    await db.insert(benefitInstances).values([
+      // 1. Order lapse: due in 7 days -> HIT!
+      {
+        id: orderDueId,
+        workspaceId: A.workspaceId,
+        cardId: cardA,
+        bankCardTypeId: typeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        instanceNumber: 1,
+        periodStart: '2026-04-01',
+        periodEnd: '2026-06-30',
+        periodLabel: '2026-Q2',
+        orderStatus: 'Not Ordered',
+        orderDeadline: '2026-07-01', // 7 days from today 2026-06-24
+      },
+      // 2. Expiring coupon with soldFor = null, expires in 3 days -> HIT!
+      {
+        id: expiringId,
+        workspaceId: A.workspaceId,
+        cardId: cardA,
+        bankCardTypeId: typeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        instanceNumber: 2,
+        periodStart: '2026-04-01',
+        periodEnd: '2026-06-30',
+        periodLabel: '2026-Q2',
+        orderStatus: 'Coupon Received',
+        orderDeadline: '2026-07-01',
+        expiryDate: '2026-06-27', // 3 days
+        soldFor: null,
+        codeEncrypted: encryptCode(secretCode, expiringId),
+        rupayBookingId: bookingId,
+      },
+      // 3. Sold coupon (soldFor set!) -> MUST EXCLUDE!
+      {
+        id: soldExpiringId,
+        workspaceId: A.workspaceId,
+        cardId: cardA,
+        bankCardTypeId: typeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        instanceNumber: 3,
+        periodStart: '2026-04-01',
+        periodEnd: '2026-06-30',
+        periodLabel: '2026-Q2',
+        orderStatus: 'Coupon Received',
+        orderDeadline: '2026-07-01',
+        expiryDate: '2026-06-27',
+        soldFor: '200.00',
+      },
+      // 4. Stale order (>7 days open) -> HIT!
+      {
+        id: staleId,
+        workspaceId: A.workspaceId,
+        cardId: cardA,
+        bankCardTypeId: typeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        instanceNumber: 4,
+        periodStart: '2026-04-01',
+        periodEnd: '2026-06-30',
+        periodLabel: '2026-Q2',
+        orderStatus: 'Ordered but Coupon not received',
+        orderDate: '2026-06-10', // 14 days ago >= 7
+        orderDeadline: '2026-07-01',
+      },
+      // 5. Refused on portal -> EXCLUDE order_lapse
+      {
+        id: refusedId,
+        workspaceId: A.workspaceId,
+        cardId: cardA,
+        bankCardTypeId: typeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        instanceNumber: 5,
+        periodStart: '2026-04-01',
+        periodEnd: '2026-06-30',
+        periodLabel: '2026-Q2',
+        orderStatus: 'Not Ordered',
+        orderDeadline: '2026-07-01',
+        portalRefusal: 'benefit_unavailable',
+      },
+      // 6. Skipped -> EXCLUDE
+      {
+        id: skippedId,
+        workspaceId: A.workspaceId,
+        cardId: cardA,
+        bankCardTypeId: typeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        instanceNumber: 6,
+        periodStart: '2026-04-01',
+        periodEnd: '2026-06-30',
+        periodLabel: '2026-Q2',
+        orderStatus: 'Skipped',
+        orderDeadline: '2026-07-01',
+      },
+      // 7. In-flight automation attempt -> EXCLUDE
+      {
+        id: inFlightId,
+        workspaceId: A.workspaceId,
+        cardId: cardA,
+        bankCardTypeId: typeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        instanceNumber: 7,
+        periodStart: '2026-04-01',
+        periodEnd: '2026-06-30',
+        periodLabel: '2026-Q2',
+        orderStatus: 'Not Ordered',
+        orderDeadline: '2026-07-01',
+      },
+      // 8. Past-expired -> EXCLUDE
+      {
+        id: pastExpiredId,
+        workspaceId: A.workspaceId,
+        cardId: cardA,
+        bankCardTypeId: typeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        instanceNumber: 8,
+        periodStart: '2026-04-01',
+        periodEnd: '2026-06-30',
+        periodLabel: '2026-Q2',
+        orderStatus: 'Coupon Received',
+        orderDeadline: '2026-07-01',
+        expiryDate: '2026-06-20',
+      },
+      // 9. Tenant B row -> must not appear in A's computeDueReminders
+      {
+        id: otherTenantId,
+        workspaceId: B.workspaceId,
+        cardId: cardB,
+        bankCardTypeId: typeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        instanceNumber: 1,
+        periodStart: '2026-04-01',
+        periodEnd: '2026-06-30',
+        periodLabel: '2026-Q2',
+        orderStatus: 'Not Ordered',
+        orderDeadline: '2026-07-01',
+      },
+    ]);
+
+    const [acct] = await db
+      .insert(portalAccounts)
+      .values({ workspaceId: A.workspaceId, label: 'Portal A', credentialsEncrypted: 'enc_stub' })
+      .returning();
+
+    await db.insert(portalOrderAttempts).values({
+      workspaceId: A.workspaceId,
+      instanceId: inFlightId,
+      portalAccountId: acct.id,
+      state: 'submitting',
+    });
+
+    const dueA = await computeDueReminders(A);
+    const idsA = dueA.map((d) => d.instanceId).sort();
+    expect(idsA).toEqual([expiringId, orderDueId, staleId].sort());
+
+    const digest = buildDigestCopy('Family Alpha', dueA, 'https://app.test/unsub', 'https://app.test/benefits');
+    expect(digest.text).not.toContain(secretCode);
+    expect(digest.text).not.toContain(bookingId);
+    expect(digest.html).not.toContain(secretCode);
+    expect(digest.html).not.toContain(bookingId);
+
+    // Double dispatch is idempotent via reminder_log unique constraint
+    await db.insert(automationSettings).values({
+      workspaceId: A.workspaceId,
+      enabled: true,
+      telegramChatId: '123456',
+    });
+
+    let sentTelegramCount = 0;
+    let sentEmailCount = 0;
+    const senders = {
+      telegram: {
+        sendMessage: async () => ({ success: true }),
+        sendMessageWithInlineKeyboard: async () => ({ success: true }),
+        editMessageText: async () => ({ success: true }),
+        answerCallbackQuery: async () => ({ success: true }),
+        sendOtpPrompt: async () => ({ success: true }),
+        sendBookingConfirmation: async () => ({ success: true }),
+        sendOrderAttempt: async () => ({ success: true }),
+        sendOrderFailure: async () => ({ success: true }),
+        sendOrderFailureWithScreenshot: async () => ({ success: true }),
+        sendReminderDigest: async () => {
+          sentTelegramCount += 1;
+          return { success: true };
+        },
+      },
+      email: {
+        provider: 'mock' as const,
+        sendDigest: async () => {
+          sentEmailCount += 1;
+          return { success: true, provider: 'mock' as const };
+        },
+      },
+    };
+
+    const firstRun = await dispatchDueRemindersForWorkspace(A, senders, { force: true });
+    expect(firstRun.sentCount).toBe(3);
+    expect(sentTelegramCount).toBe(1);
+    expect(sentEmailCount).toBe(1);
+
+    const secondRun = await dispatchDueRemindersForWorkspace(A, senders, { force: true });
+    expect(secondRun.sentCount).toBe(0);
+    expect(sentTelegramCount).toBe(1);
+    expect(sentEmailCount).toBe(1);
+  });
+
+  it('enforces tenant isolation, admin role on workspace settings, and one-click unsubscribe tokens', async () => {
+    await expect(
+      updateWorkspaceNotificationSettings({ ...A, role: 'member' }, { muted: true }),
+    ).rejects.toBeInstanceOf(AuthzError);
+
+    await expect(
+      updateHolderNotificationPreference(B, { holderId: holderA, emailEnabled: false }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    const raw = await createUnsubscribeToken(A);
+    const redeemed = await redeemUnsubscribeToken(db, raw);
+    expect(redeemed?.workspaceId).toBe(A.workspaceId);
+
+    // One-time use only
+    const reused = await redeemUnsubscribeToken(db, raw);
+    expect(reused).toBeNull();
+  });
+});

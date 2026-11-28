@@ -36,6 +36,10 @@ import * as schema from '../../web/src/db/schema';
 import type { Database } from '../../web/src/lib/context';
 import { today as todayInIST } from '../../web/src/lib/periods';
 import { recoverExpiredAttempts } from '../../web/src/domain/automation-worker';
+import { dispatchDueRemindersForAllWorkspaces } from '../../web/src/domain/reminders';
+import { getEmailClient } from '../../web/src/lib/email-client';
+import { getTelegramClient } from '../../web/src/lib/telegram-client';
+import { getWhatsAppClient } from '../../web/src/lib/whatsapp-client';
 import { installLogRedaction } from './lib/redact';
 import { runBrowserTest } from './browser-runner';
 import { isSolverServiceConfigured } from './captcha-service-client';
@@ -223,6 +227,29 @@ async function main() {
       ordersConfirmed,
       ordersFailed,
     });
+
+    // 6. Sweep proactive reminder digests across workspaces (skipped in --plan-only).
+    if (!PLAN_ONLY) {
+      try {
+        const reminderSummary = await dispatchDueRemindersForAllWorkspaces(
+          db,
+          {
+            telegram: getTelegramClient(),
+            email: getEmailClient(),
+            whatsapp: getWhatsAppClient(),
+          },
+          todayInIST(),
+          new Date(),
+          process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL,
+        );
+        console.log('[worker] Reminder sweep complete:', reminderSummary);
+      } catch (remErr) {
+        console.error(
+          '[worker] Reminder sweep failed:',
+          remErr instanceof Error ? remErr.message : String(remErr),
+        );
+      }
+    }
   } catch (err) {
     status = 'failed';
     console.error(
