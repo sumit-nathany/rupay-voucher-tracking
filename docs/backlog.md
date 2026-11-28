@@ -46,12 +46,12 @@
 | **B-01** | ~~Active-filter chips on `/benefits`~~ | Work queue / triage | P1 | S | Done |
 | **B-02** | ~~Search scope no longer silently ignores filters~~ | Work queue / triage | P0 | S | Done |
 | **B-03** | Bulk status actions on the work queue | Work queue / triage | P1 | L | B-05 |
-| **B-04** | Server-side pagination + filtering for `listInstances` | Work queue / triage | P1 | M | — |
+| **B-04** | ~~Server-side pagination + filtering for `listInstances`~~ | Work queue / triage | P1 | M | Done |
 | **B-05** | "Needs attention" saved views (default landing) | Work queue / triage | P1 | M | B-01, B-04 |
-| **B-06** | Push `offerKind` / `lapsed` filtering into SQL | Work queue / triage | P2 | S | B-04 |
+| **B-06** | ~~Push `offerKind` / `lapsed` filtering into SQL~~ | Work queue / triage | P2 | S | Done |
 | **C-01** | ~~Route error boundaries + retryable `ErrorPanel`~~ | Resilience | P0 | S | Done |
 | **C-02** | ~~Guarded data loading on all authenticated pages~~ | Resilience | P0 | M | Done |
-| **C-03** | Surface silent client-side action failures | Resilience | P1 | M | C-01 |
+| **C-03** | ~~Surface silent client-side action failures~~ | Resilience | P1 | M | Done |
 | **C-04** | Curation-status clarity: `uncurated` vs `no_benefits` | Onboarding | P1 | M | — |
 | **C-05** | "Card type not in catalog" request path | Onboarding | P1 | M | C-04 |
 | **C-06** | Redundant `add`-override detection (catalog catches up) | Onboarding | P2 | M | — |
@@ -61,8 +61,8 @@
 | **C-10** | ~~A pre-push guard for schema changes~~ | Safety | P0 | S | Done |
 | **D-01** | Real table semantics for the benefits list (a11y) | Accessibility | P1 | M | — |
 | **D-02** | Accessible names for benefit rows (a11y) | Accessibility | P2 | S | D-01 |
-| **D-03** | Visible labels + live result counts for filters (a11y) | Accessibility | P2 | S | — |
-| **D-04** | `EmptyState` announced to screen readers (a11y) | Accessibility | P3 | S | — |
+| **D-03** | ~~Visible labels + live result counts for filters (a11y)~~ | Accessibility | P2 | S | Done |
+| **D-04** | ~~`EmptyState` announced to screen readers (a11y)~~ | Accessibility | P3 | S | Done |
 | **D-05** | Search & filter for cards / holders / accounts / overrides | Discoverability | P1 | M | — |
 | **D-06** | Search & filter for the admin catalog | Discoverability | P2 | M | — |
 | **D-07** | Mobile: benefits grid horizontal scroll & search field width | Mobile | P2 | S | — |
@@ -824,3 +824,8 @@ if (!isAll) {
 - **B-01** — Added `buildActiveFilterChips` (`web/src/components/benefits/filter-chips.ts`) + removable, keyboard-accessible active filter chips on `/benefits`.
 - **C-08** — Moved `worker/src/browser-runner.ts` and `worker/src/batch.ts` to the shared `recoverExpiredAttempts`, `reserveCandidate`, `startSubmission`, and `finalizeFailedOrder` flow, with concurrency test in `web/src/domain/automation-worker.test.ts`.
 - **C-10** — Added fail-closed production migration ledger guard in `.githooks/pre-push` and `.github/workflows/migration-guard.yml`, documented in `docs/environments-and-deployment.md`.
+- **B-06** — Pushed `offerKind` (`sqlOfferIsDiscountExpr()`) filtering into SQL alongside `lapsed`, with PGlite parity tests in `web/src/domain/instance-queries.test.ts`.
+- **B-04** — Added `limit`/`offset` + `listInstancesPage` (default 50, max 200, parallel `count(*)`) and URL-driven `?page=` pagination via `BenefitsPager`.
+- **C-03** — Surfaced client-side action errors with `role="alert"` banners and accurate optimistic rollback in `web/src/components/automation/order-queue-section.tsx`.
+- **D-03** — Added visible accessible labels for all `/benefits` filter controls, full-width mobile search input, and `aria-live="polite"` result count announcements.
+- **D-04** — Added `role="status"` to `EmptyState` (`web/src/components/layout/empty-state.tsx`).

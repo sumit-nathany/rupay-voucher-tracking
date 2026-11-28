@@ -31,6 +31,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { messageFor } from '@/components/holders/form-kit';
 import type { QueueItemView } from '@/domain/ordering-queue';
 import type { PortalAccountView } from '@/domain/automation';
 import type { CardOption } from './mapping-dialogs';
@@ -55,6 +56,7 @@ export function OrderQueueSection({
   cards = [],
 }: OrderQueueSectionProps) {
   const [items, setItems] = useState<QueueItemView[]>(initialQueue);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Compile unique cards from queue items and available cards
   const cardSummaries = useMemo(() => {
@@ -244,6 +246,7 @@ export function OrderQueueSection({
   }, [displayedItems, visibleCount]);
 
   const handleAutoSort = (strategy: 'nearest_expiring' | 'highest_value') => {
+    setActionError(null);
     startTransition(async () => {
       try {
         // Auto-sort operates on the global queue and returns the sorted list directly
@@ -251,6 +254,7 @@ export function OrderQueueSection({
         setItems(fresh);
       } catch (err) {
         console.error('Failed to sort queue:', err);
+        setActionError(messageFor(err, 'Failed to sort the ordering queue. Please try again.'));
       }
     });
   };
@@ -258,6 +262,9 @@ export function OrderQueueSection({
   const handleMoveToTop = (instanceId: string) => {
     const target = items.find((i) => i.instanceId === instanceId);
     if (!target || target.position === 1) return;
+
+    const previousItems = items;
+    setActionError(null);
 
     // Optimistically promote target to index 0 of global list
     const others = items.filter((i) => i.instanceId !== instanceId);
@@ -273,7 +280,8 @@ export function OrderQueueSection({
         await moveQueueItemToTopAction({ instanceId });
       } catch (err) {
         console.error('Failed to move item to top:', err);
-        setItems(initialQueue);
+        setItems(previousItems);
+        setActionError(messageFor(err, 'Could not move item to top — queue order reverted.'));
       }
     });
   };
@@ -298,6 +306,9 @@ export function OrderQueueSection({
     const targetGlobalIdx = globalWithoutCurrent.findIndex((i) => i.instanceId === targetItem.instanceId);
     if (targetGlobalIdx === -1) return;
 
+    const previousItems = items;
+    setActionError(null);
+
     const insertIdx = direction === 'up' ? targetGlobalIdx : targetGlobalIdx + 1;
     const nextAllRaw = [...globalWithoutCurrent];
     nextAllRaw.splice(insertIdx, 0, currentItem);
@@ -316,12 +327,15 @@ export function OrderQueueSection({
         });
       } catch (err) {
         console.error('Failed to reorder queue:', err);
-        setItems(initialQueue);
+        setItems(previousItems);
+        setActionError(messageFor(err, 'Could not save new queue order — changes reverted.'));
       }
     });
   };
 
   const handleToggleEnabled = (instanceId: string, enabled: boolean) => {
+    const previousItems = items;
+    setActionError(null);
     setItems((prev) =>
       prev.map((i) => (i.instanceId === instanceId ? { ...i, enabled } : i)),
     );
@@ -329,13 +343,17 @@ export function OrderQueueSection({
     startTransition(async () => {
       try {
         await updateQueueItemAction({ instanceId, enabled });
-      } catch {
-        setItems(initialQueue);
+      } catch (err) {
+        console.error('Failed to toggle queue item:', err);
+        setItems(previousItems);
+        setActionError(messageFor(err, 'Could not update queue item status — change reverted.'));
       }
     });
   };
 
   const handleSelectOption = (instanceId: string, chosenOptionId: string) => {
+    const previousItems = items;
+    setActionError(null);
     setItems((prev) =>
       prev.map((i) => {
         if (i.instanceId !== instanceId) return i;
@@ -351,13 +369,17 @@ export function OrderQueueSection({
     startTransition(async () => {
       try {
         await updateQueueItemAction({ instanceId, chosenOptionId });
-      } catch {
-        setItems(initialQueue);
+      } catch (err) {
+        console.error('Failed to update chosen option:', err);
+        setItems(previousItems);
+        setActionError(messageFor(err, 'Could not save selected benefit option — change reverted.'));
       }
     });
   };
 
   const handleSelectAccount = (instanceId: string, portalAccountId: string | null) => {
+    const previousItems = items;
+    setActionError(null);
     setItems((prev) =>
       prev.map((i) => {
         if (i.instanceId !== instanceId) return i;
@@ -382,7 +404,8 @@ export function OrderQueueSection({
         await updateQueueItemAction({ instanceId, portalAccountId });
       } catch (err) {
         console.error('Failed to update queue item account:', err);
-        setItems(initialQueue);
+        setItems(previousItems);
+        setActionError(messageFor(err, 'Could not save RuPay account assignment — change reverted.'));
       }
     });
   };
@@ -412,6 +435,26 @@ export function OrderQueueSection({
           The worker orders these vouchers top-to-bottom, one per account every 24h. Reorder, skip, or pick a benefit option.
         </p>
       </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive"
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
+            {actionError}
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss error"
+            onClick={() => setActionError(null)}
+            className="rounded p-0.5 hover:bg-destructive/15"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        </div>
+      )}
 
       {/* 2. Dedicated Filter & Sort Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 sm:p-2.5 rounded-xl border border-border/70 bg-muted/30">
