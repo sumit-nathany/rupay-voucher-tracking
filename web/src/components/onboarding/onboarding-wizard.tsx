@@ -20,7 +20,7 @@ import { loadBenefitsAction } from '@/actions/instance-queries';
 import type { InstanceListItem } from '@/domain/instance-queries';
 import { defaultView } from '@/components/dashboard/view-params';
 import { CardTypeCombobox, type CardTypeOption } from '@/components/cards/card-type-combobox';
-import { CurationBadge } from '@/components/cards/curation-badge';
+import { CurationBadge, CurationNotice } from '@/components/cards/curation-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -48,8 +48,11 @@ export interface OnboardingWizardProps {
 
 import {
   ONBOARDING_DISMISSED_KEY,
+  clearOnboardingProgress,
   isOnboardingDismissed,
+  loadOnboardingProgress,
   markOnboardingDismissed,
+  saveOnboardingProgress,
 } from './onboarding-state';
 
 export {
@@ -97,12 +100,32 @@ export function OnboardingWizard({
     id: string;
     displayName: string;
     lastDigits: string;
+    curationStatus?: string;
   } | null>(null);
   const [unlockedBenefits, setUnlockedBenefits] = React.useState<InstanceListItem[]>([]);
 
   // Action status
   const [isPending, setIsPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  // Hydrate persisted wizard progress when opened (`C-07`)
+  React.useEffect(() => {
+    if (!open) return;
+    const saved = loadOnboardingProgress();
+    if (!saved) return;
+    setStep(saved.step);
+    setHolderMode(saved.holderMode);
+    if (saved.selectedHolderId) setSelectedHolderId(saved.selectedHolderId);
+    if (saved.selectedHolderName) setSelectedHolderName(saved.selectedHolderName);
+    if (saved.unlockedCard) {
+      setUnlockedCard(saved.unlockedCard);
+      if (saved.step === 3) {
+        loadBenefitsAction({ view: defaultView(), cardId: saved.unlockedCard.id })
+          .then((res) => setUnlockedBenefits(res))
+          .catch(() => {});
+      }
+    }
+  }, [open]);
 
   // Load types & variants if not provided
   React.useEffect(() => {
@@ -181,6 +204,12 @@ export function OnboardingWizard({
         return;
       }
       setSelectedHolderName(found.name);
+      saveOnboardingProgress({
+        step: 2,
+        holderMode: 'existing',
+        selectedHolderId: found.id,
+        selectedHolderName: found.name,
+      });
       setStep(2);
       return;
     }
@@ -201,6 +230,12 @@ export function OnboardingWizard({
       setHolders((prev) => [...prev, newHolder]);
       setSelectedHolderId(created.id);
       setSelectedHolderName(created.name);
+      saveOnboardingProgress({
+        step: 2,
+        holderMode: 'existing',
+        selectedHolderId: created.id,
+        selectedHolderName: created.name,
+      });
       setStep(2);
     } catch (err) {
       console.error('[OnboardingWizard] Failed to create holder:', err);
@@ -242,13 +277,22 @@ export function OnboardingWizard({
         cardId: card.id,
       });
 
-      setUnlockedCard({
+      const summaryCard = {
         id: card.id,
         displayName: card.displayName,
         lastDigits: cleanDigits,
-      });
+        curationStatus: cardType.curationStatus,
+      };
+      setUnlockedCard(summaryCard);
       setUnlockedBenefits(benefitsRes);
       setStep(3);
+      saveOnboardingProgress({
+        step: 3,
+        holderMode: 'existing',
+        selectedHolderId,
+        selectedHolderName,
+        unlockedCard: summaryCard,
+      });
       markOnboardingDismissed();
       if (onComplete) onComplete();
     } catch (err) {
@@ -265,6 +309,12 @@ export function OnboardingWizard({
     setLastDigits('');
     setCardNickname('');
     setError(null);
+    saveOnboardingProgress({
+      step: 2,
+      holderMode: 'existing',
+      selectedHolderId,
+      selectedHolderName,
+    });
     setStep(2);
   }
 
@@ -504,10 +554,13 @@ export function OnboardingWizard({
                       onChange={(t) => setCardType(t)}
                     />
                     {cardType && (
-                      <p className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1">
-                        Selected: <span className="font-medium text-foreground">{cardType.displayName}</span>
-                        <CurationBadge status={cardType.curationStatus} />
-                      </p>
+                      <div className="space-y-1.5 pt-1">
+                        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          Selected: <span className="font-medium text-foreground">{cardType.displayName}</span>
+                          <CurationBadge status={cardType.curationStatus} />
+                        </p>
+                        <CurationNotice status={cardType.curationStatus} />
+                      </div>
                     )}
                   </div>
 
@@ -601,14 +654,43 @@ export function OnboardingWizard({
                     </div>
                   </div>
 
+                  {/* 3-Step Benefit Lifecycle Overview */}
+                  <div className="rounded-lg border border-border/70 bg-muted/20 p-3 text-left">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                      How each benefit is tracked
+                    </p>
+                    <ol className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                      <li className="rounded-md bg-background/80 border border-border/50 px-2.5 py-2">
+                        <span className="font-semibold text-foreground">1. Order on RuPay</span>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">Claim before period end</p>
+                      </li>
+                      <li className="rounded-md bg-background/80 border border-border/50 px-2.5 py-2">
+                        <span className="font-semibold text-foreground">2. Coupon Received</span>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">Encrypted code saved</p>
+                      </li>
+                      <li className="rounded-md bg-background/80 border border-border/50 px-2.5 py-2">
+                        <span className="font-semibold text-foreground">3. Use / Sell</span>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">Log redemption or sale</p>
+                      </li>
+                    </ol>
+                  </div>
+
                   {/* List of Unlocked Perks */}
                   <div className="space-y-1.5">
                     <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                       Active Benefits for this Period
                     </span>
                     {unlockedBenefits.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-border/80 p-4 text-center text-xs text-muted-foreground">
-                        Card added successfully! No specific catalog perks found for this variant in the current quarter, but all card benefits will track automatically.
+                      <div className="space-y-2 text-left">
+                        <CurationNotice
+                          status={unlockedCard?.curationStatus ?? 'uncurated'}
+                          cardId={unlockedCard?.id}
+                        />
+                        {unlockedCard?.curationStatus === 'curated' && (
+                          <div className="rounded-lg border border-dashed border-border/80 p-4 text-center text-xs text-muted-foreground">
+                            Card added successfully! No benefits fall in the current period yet, and upcoming periods will generate automatically.
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="max-h-56 overflow-y-auto space-y-2 pr-1 rounded-lg border border-border/50 bg-muted/10 p-2">
@@ -667,6 +749,7 @@ export function OnboardingWizard({
                         variant="secondary"
                         size="sm"
                         onClick={() => {
+                          clearOnboardingProgress();
                           handleClose(false);
                           router.push('/');
                           router.refresh();
@@ -679,6 +762,7 @@ export function OnboardingWizard({
                         type="button"
                         size="sm"
                         onClick={() => {
+                          clearOnboardingProgress();
                           handleClose(false);
                           router.push(unlockedCard ? `/benefits?card=${unlockedCard.id}` : '/benefits');
                           router.refresh();
