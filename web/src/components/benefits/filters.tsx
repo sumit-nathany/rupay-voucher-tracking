@@ -1,10 +1,11 @@
 'use client';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { Filter, Search, X } from 'lucide-react';
+import { AlertTriangle, Filter, Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { isLifetimeScope } from '@/components/dashboard/view-params';
+import { buildActiveFilterChips } from './filter-chips';
 import {
   defaultBenefitGroupMode,
   parseBenefitGroupMode,
@@ -25,11 +26,13 @@ export function Filters({
   cards,
   categories,
   portalAccounts,
+  loadError = false,
 }: {
   holders: FilterOption[];
   cards: FilterOption[];
   categories: FilterOption[];
   portalAccounts?: FilterOption[];
+  loadError?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -50,6 +53,7 @@ export function Filters({
   const groupDefault = defaultBenefitGroupMode(lifetime);
   const urlSearch = sp.get('q') ?? '';
   const [text, setText] = useState(urlSearch);
+  const [warningDismissed, setWarningDismissed] = useState(false);
   const spRef = useRef(sp);
   spRef.current = sp;
 
@@ -95,18 +99,27 @@ export function Filters({
   const lapsed = sp.get('lapsed') ?? '';
   const searchScopeRaw = sp.get('search_scope') ?? '';
   const searchScope = Boolean(urlSearch) && searchScopeRaw === 'all' ? 'all' : 'current';
-  const active =
-    holder ||
-    card ||
-    accountId ||
-    category ||
-    status ||
-    (sort && sort !== 'value-desc') ||
-    discounts ||
-    urlSearch ||
-    lapsed ||
-    groupRaw ||
-    (searchScope === 'all' && Boolean(urlSearch));
+  const isSearchAll = searchScope === 'all' && Boolean(urlSearch);
+  const chips = buildActiveFilterChips({
+    holder,
+    card,
+    accountId,
+    category,
+    status,
+    discounts,
+    lapsed,
+    urlSearch,
+    searchScope,
+    sort,
+    groupRaw,
+    groupMode,
+    groupDefault,
+    holders,
+    cards,
+    categories,
+    portalAccounts,
+  });
+  const active = chips.length > 0;
 
   /** Applied to a SelectTrigger when it has a non-default value selected. */
   const activeFilter = 'border-primary/50 bg-primary/5 text-primary font-medium';
@@ -114,11 +127,31 @@ export function Filters({
 
   return (
     <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-3">
+      {loadError && !warningDismissed && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300"
+        >
+          <span className="flex items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            Some filters couldn&apos;t be loaded.
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss filter warning"
+            onClick={() => setWarningDismissed(true)}
+            className="rounded p-0.5 hover:bg-amber-500/20"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           <Filter className="h-3.5 w-3.5" aria-hidden /> Refine list
         </div>
-        {searchScope === 'all' && Boolean(urlSearch) && (
+        {isSearchAll && (
           <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
             Across everything
           </span>
@@ -151,19 +184,51 @@ export function Filters({
           </button>
         )}
       </div>
+
+      {active && (
+        <ul className="flex flex-wrap items-center gap-1.5" aria-label="Active filters">
+          {chips.map((chip) => (
+            <li key={chip.key}>
+              <button
+                type="button"
+                aria-label={`Remove ${chip.label} filter`}
+                onClick={() => {
+                  if (chip.key === 'q') setText('');
+                  if (chip.clientOnly) {
+                    setClientOnly(chip.clientOnly);
+                  } else {
+                    set(chip.clearChanges);
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-0.5 text-xs text-foreground shadow-2xs transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="text-muted-foreground">{chip.label}:</span>
+                <span className="font-medium max-w-[14rem] truncate">{chip.value}</span>
+                <X className="h-3 w-3 text-muted-foreground" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
         <div
           className={`grid grid-cols-2 gap-2 sm:flex sm:min-w-0 sm:flex-1 sm:flex-wrap sm:items-center transition-opacity ${
-            searchScope === 'all' && Boolean(urlSearch) ? 'opacity-60' : ''
+            isSearchAll ? 'opacity-60' : ''
           }`}
-          title={searchScope === 'all' && Boolean(urlSearch) ? 'Filters are ignored while searching across everything' : undefined}
         >
           {/* Holder */}
           <Select
+            disabled={isSearchAll}
             value={holder || '__all__'}
             onValueChange={(v) => set({ holder: v === '__all__' ? '' : v, card: '' })}
           >
-            <SelectTrigger aria-label="Holder" className={`${base} ${holder ? activeFilter : ''}`}>
+            <SelectTrigger
+              aria-label="Holder"
+              disabled={isSearchAll}
+              aria-disabled={isSearchAll || undefined}
+              className={`${base} ${holder ? activeFilter : ''}`}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -176,10 +241,16 @@ export function Filters({
 
           {/* Card */}
           <Select
+            disabled={isSearchAll}
             value={card || '__all__'}
             onValueChange={(v) => set({ card: v === '__all__' ? '' : v })}
           >
-            <SelectTrigger aria-label="Card" className={`${base} ${card ? activeFilter : ''}`}>
+            <SelectTrigger
+              aria-label="Card"
+              disabled={isSearchAll}
+              aria-disabled={isSearchAll || undefined}
+              className={`${base} ${card ? activeFilter : ''}`}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -193,10 +264,16 @@ export function Filters({
           {/* RuPay Account */}
           {portalAccounts && portalAccounts.length > 0 && (
             <Select
+              disabled={isSearchAll}
               value={accountId || '__all__'}
               onValueChange={(v) => set({ account: v === '__all__' ? '' : v, portal_account: '' })}
             >
-              <SelectTrigger aria-label="RuPay Account" className={`${base} ${accountId ? activeFilter : ''}`}>
+              <SelectTrigger
+                aria-label="RuPay Account"
+                disabled={isSearchAll}
+                aria-disabled={isSearchAll || undefined}
+                className={`${base} ${accountId ? activeFilter : ''}`}
+              >
                 <SelectValue placeholder="All RuPay accounts" />
               </SelectTrigger>
               <SelectContent>
@@ -210,10 +287,16 @@ export function Filters({
 
           {/* Status */}
           <Select
+            disabled={isSearchAll}
             value={status || '__all__'}
             onValueChange={(v) => set({ status: v === '__all__' ? '' : v })}
           >
-            <SelectTrigger aria-label="Status" className={`${base} ${status ? activeFilter : ''}`}>
+            <SelectTrigger
+              aria-label="Status"
+              disabled={isSearchAll}
+              aria-disabled={isSearchAll || undefined}
+              className={`${base} ${status ? activeFilter : ''}`}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -226,10 +309,16 @@ export function Filters({
 
           {/* Category */}
           <Select
+            disabled={isSearchAll}
             value={category || '__all__'}
             onValueChange={(v) => set({ category: v === '__all__' ? '' : v, benefit: '' })}
           >
-            <SelectTrigger aria-label="Category" className={`${base} ${category ? activeFilter : ''}`}>
+            <SelectTrigger
+              aria-label="Category"
+              disabled={isSearchAll}
+              aria-disabled={isSearchAll || undefined}
+              className={`${base} ${category ? activeFilter : ''}`}
+            >
               <SelectValue placeholder="All categories" />
             </SelectTrigger>
             <SelectContent>
@@ -258,12 +347,18 @@ export function Filters({
 
           {/* Offer type */}
           <Select
+            disabled={isSearchAll}
             value={discounts === '1' ? 'all' : discounts === 'only' ? 'discount-only' : 'vouchers'}
             onValueChange={(v) =>
               set({ discounts: v === 'all' ? '1' : v === 'discount-only' ? 'only' : '' })
             }
           >
-            <SelectTrigger aria-label="Offer type" className={`${base} ${discounts ? activeFilter : ''}`}>
+            <SelectTrigger
+              aria-label="Offer type"
+              disabled={isSearchAll}
+              aria-disabled={isSearchAll || undefined}
+              className={`${base} ${discounts ? activeFilter : ''}`}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -349,6 +444,11 @@ export function Filters({
           </div>
         </div>
       </div>
+      {isSearchAll && (
+        <p className="text-xs text-muted-foreground" role="status">
+          Searching every period, holder, and card. Holder, card, account, status, category, and offer type filters are off.
+        </p>
+      )}
     </div>
   );
 }

@@ -25,6 +25,7 @@ async function loadOptions(holderId?: string, cardId?: string): Promise<{
   cards: FilterOption[];
   categories: FilterOption[];
   portalAccounts: FilterOption[];
+  loadFailed: boolean;
 }> {
   try {
     const [h, c, categories, accounts] = await Promise.all([
@@ -47,10 +48,12 @@ async function loadOptions(holderId?: string, cardId?: string): Promise<{
       })),
       categories,
       portalAccounts: accounts.filter((a) => a.active).map((a) => ({ id: a.id, label: a.label })),
+      loadFailed: false,
     };
   } catch (e) {
     unstable_rethrow(e);
-    return { holders: [], cards: [], categories: [], portalAccounts: [] }; // filters degrade; the list itself reports its own errors
+    console.error('[benefits] filter options load failed:', e);
+    return { holders: [], cards: [], categories: [], portalAccounts: [], loadFailed: true };
   }
 }
 
@@ -66,6 +69,7 @@ async function FiltersSection({
       cards={options.cards}
       categories={options.categories}
       portalAccounts={options.portalAccounts}
+      loadError={options.loadFailed}
     />
   );
 }
