@@ -62,6 +62,65 @@ export interface TelegramOrderFailureWithScreenshotOptions extends TelegramOrder
   screenshotBuffer: Buffer;
 }
 
+export interface TelegramDigestItem {
+  reminderType: 'expiry' | 'order_lapse' | 'stale_order';
+  benefitLabel: string;
+  cardLabel: string;
+  daysRemaining: number;
+  targetDate: string | null;
+}
+
+export interface TelegramDigestOptions {
+  chatId: string;
+  workspaceName: string;
+  items: TelegramDigestItem[];
+  dashboardUrl?: string;
+}
+
+/**
+ * Formats a concise, secret-free Markdown reminder digest for Telegram.
+ * Never includes voucher codes, booking references, or phone numbers.
+ */
+export function formatReminderDigestMarkdown(options: TelegramDigestOptions): string {
+  const orderDue = options.items.filter((i) => i.reminderType === 'order_lapse');
+  const expiring = options.items.filter((i) => i.reminderType === 'expiry');
+  const stale = options.items.filter((i) => i.reminderType === 'stale_order');
+
+  const lines: string[] = [
+    `🔔 *RuPay Tracker Reminders — ${options.workspaceName}*`,
+    '',
+  ];
+
+  const appendGroup = (title: string, rows: TelegramDigestItem[], suffix: (r: TelegramDigestItem) => string) => {
+    if (rows.length === 0) return;
+    lines.push(title);
+    for (const r of rows.slice(0, 8)) {
+      lines.push(`• *${r.benefitLabel}* (${r.cardLabel}) — ${suffix(r)}`);
+    }
+    if (rows.length > 8) {
+      lines.push(`• _…and ${rows.length - 8} more_`);
+    }
+    lines.push('');
+  };
+
+  appendGroup('⏳ *Order Deadline Approaching*', orderDue, (r) =>
+    r.daysRemaining === 0 ? 'due today' : `in ${r.daysRemaining}d (${r.targetDate ?? ''})`,
+  );
+  appendGroup('🎟 *Voucher Expiring Soon*', expiring, (r) =>
+    r.daysRemaining === 0 ? 'expires today' : `expires in ${r.daysRemaining}d (${r.targetDate ?? ''})`,
+  );
+  appendGroup('⌛ *Ordered but Coupon Not Received*', stale, (r) =>
+    `ordered ${Math.abs(r.daysRemaining)}d+ ago`,
+  );
+
+  if (options.dashboardUrl) {
+    lines.push(`👉 Review attention queue: ${options.dashboardUrl}`);
+  } else {
+    lines.push(`👉 Open */benefits?view=attention* in RuPay Tracker to take action.`);
+  }
+  return lines.join('\n');
+}
+
 export interface TelegramClient {
   sendMessage(chatId: string, text: string): Promise<{ success: boolean; messageId?: string; error?: string }>;
   sendMessageWithInlineKeyboard(
@@ -84,6 +143,7 @@ export interface TelegramClient {
   sendOrderAttempt(options: TelegramOrderAttemptOptions): Promise<{ success: boolean; error?: string }>;
   sendOrderFailure(options: TelegramOrderFailureOptions): Promise<{ success: boolean; error?: string }>;
   sendOrderFailureWithScreenshot(options: TelegramOrderFailureWithScreenshotOptions): Promise<{ success: boolean; messageId?: string; error?: string }>;
+  sendReminderDigest(options: TelegramDigestOptions): Promise<{ success: boolean; messageId?: string; error?: string }>;
 }
 
 export class RealTelegramClient implements TelegramClient {
@@ -306,6 +366,14 @@ export class RealTelegramClient implements TelegramClient {
   }
 
   async sendOrderFailureWithScreenshot(options: TelegramOrderFailureWithScreenshotOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    return this.sendOrderFailureWithScreenshotImpl(options);
+  }
+
+  async sendReminderDigest(options: TelegramDigestOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    return this.sendMessage(options.chatId, formatReminderDigestMarkdown(options));
+  }
+
+  private async sendOrderFailureWithScreenshotImpl(options: TelegramOrderFailureWithScreenshotOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const messageText = this.buildOrderFailureMessage(options);
     try {
       const formData = new FormData();
@@ -400,6 +468,14 @@ export class MockTelegramClient implements TelegramClient {
   }
 
   async sendOrderFailureWithScreenshot(options: TelegramOrderFailureWithScreenshotOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    return this.sendOrderFailureWithScreenshotImpl(options);
+  }
+
+  async sendReminderDigest(options: TelegramDigestOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    return this.sendMessage(options.chatId, formatReminderDigestMarkdown(options));
+  }
+
+  private async sendOrderFailureWithScreenshotImpl(options: TelegramOrderFailureWithScreenshotOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
     console.log(`\n💬 [Mock Telegram] Outbound to chat ${options.chatId} (with screenshot):`);
     console.log(`   "⚠️ Order failed: ${options.reason}"`);
     return { success: true, messageId: `mock_tg_screenshot_${Date.now()}` };

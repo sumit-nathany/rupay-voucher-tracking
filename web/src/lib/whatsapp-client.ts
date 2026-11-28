@@ -18,9 +18,18 @@ export interface WhatsAppConfirmationOptions {
   bookingRef: string;
 }
 
+export interface WhatsAppTemplateDigestOptions {
+  to: string;
+  workspaceName: string;
+  summaryText: string;
+  templateName?: string;
+  languageCode?: string;
+}
+
 export interface WhatsAppClient {
   sendOtpPrompt(options: WhatsAppSendOtpOptions): Promise<{ success: boolean; messageId?: string; error?: string }>;
   sendBookingConfirmation(options: WhatsAppConfirmationOptions): Promise<{ success: boolean; error?: string }>;
+  sendTemplateDigest(options: WhatsAppTemplateDigestOptions): Promise<{ success: boolean; messageId?: string; error?: string }>;
 }
 
 export class MetaWhatsAppClient implements WhatsAppClient {
@@ -101,6 +110,58 @@ export class MetaWhatsAppClient implements WhatsAppClient {
       });
 
       return { success: res.ok };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  /**
+   * Sends a business-initiated notification using an approved Meta utility template.
+   * Requires `WHATSAPP_REMINDER_TEMPLATE_NAME` (approved in Meta Business Manager).
+   */
+  async sendTemplateDigest(
+    options: WhatsAppTemplateDigestOptions,
+  ): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    const templateName = options.templateName || process.env.WHATSAPP_REMINDER_TEMPLATE_NAME;
+    if (!templateName) {
+      return {
+        success: false,
+        error: 'WHATSAPP_REMINDER_TEMPLATE_NAME is not configured / Meta template pending approval.',
+      };
+    }
+
+    const cleanPhone = options.to.replace(/[^\d+]/g, '').replace(/^\+/, '');
+    try {
+      const res = await fetch(`https://graph.facebook.com/v21.0/${this.phoneNumberId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.apiToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: cleanPhone,
+          type: 'template',
+          template: {
+            name: templateName,
+            language: { code: options.languageCode ?? 'en' },
+            components: [
+              {
+                type: 'body',
+                parameters: [
+                  { type: 'text', text: options.workspaceName },
+                  { type: 'text', text: options.summaryText },
+                ],
+              },
+            ],
+          },
+        }),
+      });
+      if (!res.ok) {
+        return { success: false, error: `Meta template API returned HTTP ${res.status}` };
+      }
+      const json = (await res.json()) as { messages?: Array<{ id?: string }> };
+      return { success: true, messageId: json.messages?.[0]?.id };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : String(err) };
     }
@@ -196,6 +257,42 @@ export class TwilioWhatsAppClient implements WhatsAppClient {
       return { success: false, error: err instanceof Error ? err.message : String(err) };
     }
   }
+
+  async sendTemplateDigest(
+    options: WhatsAppTemplateDigestOptions,
+  ): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    const cleanPhone = options.to.startsWith('+') ? options.to : `+${options.to.replace(/[^\d]/g, '')}`;
+    const to = `whatsapp:${cleanPhone}`;
+    const contentSid = process.env.TWILIO_REMINDER_CONTENT_SID;
+    if (!contentSid) {
+      return {
+        success: false,
+        error: 'TWILIO_REMINDER_CONTENT_SID is not configured / WhatsApp template pending approval.',
+      };
+    }
+    try {
+      const auth = Buffer.from(`${this.accountSid}:${this.authToken}`).toString('base64');
+      const params = new URLSearchParams({
+        From: this.fromNumber,
+        To: to,
+        ContentSid: contentSid,
+        ContentVariables: JSON.stringify({ '1': options.workspaceName, '2': options.summaryText }),
+      });
+      const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${this.accountSid}/Messages.json`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: params.toString(),
+      });
+      if (!res.ok) return { success: false, error: `Twilio template HTTP ${res.status}` };
+      const json = (await res.json()) as { sid?: string };
+      return { success: true, messageId: json.sid };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
 }
 
 export class MockWhatsAppClient implements WhatsAppClient {
@@ -209,6 +306,13 @@ export class MockWhatsAppClient implements WhatsAppClient {
     console.log(`\n💬 [Mock WhatsApp] Outbound to ${options.to}:`);
     console.log(`   "🎉 Confirmed: ${options.benefitName} booked! Reference: ${options.bookingRef}"`);
     return { success: true };
+  }
+
+  async sendTemplateDigest(
+    options: WhatsAppTemplateDigestOptions,
+  ): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    console.log(`[Mock WhatsApp] Template digest for "${options.workspaceName}": ${options.summaryText}`);
+    return { success: true, messageId: `mock_wa_digest_${Date.now()}` };
   }
 }
 

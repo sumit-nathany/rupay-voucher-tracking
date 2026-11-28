@@ -11,6 +11,8 @@ import {
 } from '@/db/schema';
 import { getTelegramClient } from '@/lib/telegram-client';
 import { maskIdentifier } from '@/lib/log-redact';
+import { computeDueReminders } from '@/domain/reminders';
+import { today as istToday } from '@/lib/periods';
 
 function getBenefitEmoji(type: string): string {
   const t = (type || '').toLowerCase();
@@ -49,6 +51,49 @@ export async function POST(req: NextRequest) {
       console.log(
         `[telegram-webhook] Callback query from chat ${maskIdentifier(chatId)}: action="${data.split(':').slice(0, 2).join(':')}"`,
       );
+
+      if (data === 'cancel_relink') {
+        await telegram.answerCallbackQuery(callbackQueryId, 'Cancelled');
+        if (chatId && messageId) {
+          await telegram.editMessageText(chatId, messageId, 'Cancelled — existing chat binding was kept unchanged.');
+        }
+        return NextResponse.json({ status: 'relink_cancelled' });
+      }
+
+      if (data.startsWith('relink:')) {
+        const wsId = data.slice('relink:'.length).trim();
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (!chatId || !UUID_RE.test(wsId)) {
+          await telegram.answerCallbackQuery(callbackQueryId, 'Invalid workspace reference');
+          return NextResponse.json({ status: 'invalid_relink' });
+        }
+        const [ws] = await db.select().from(workspaces).where(eq(workspaces.id, wsId)).limit(1);
+        if (!ws) {
+          await telegram.answerCallbackQuery(callbackQueryId, 'Workspace not found');
+          return NextResponse.json({ status: 'workspace_not_found' });
+        }
+        await db
+          .insert(automationSettings)
+          .values({
+            workspaceId: ws.id,
+            enabled: false,
+            telegramChatId: chatId,
+            updatedAt: new Date(),
+          })
+          .onConflictDoUpdate({
+            target: automationSettings.workspaceId,
+            set: { telegramChatId: chatId, updatedAt: new Date() },
+          });
+        await telegram.answerCallbackQuery(callbackQueryId, 'Chat re-linked!');
+        if (messageId) {
+          await telegram.editMessageText(
+            chatId,
+            messageId,
+            `✅ *Re-linked to RuPay Tracker!*\n\nWorkspace *${ws.name}* will now send OTP prompts and benefit reminders to this chat.`,
+          );
+        }
+        return NextResponse.json({ status: 'relinked', workspaceId: ws.id });
+      }
 
       if (data.startsWith('preorder:proceed:')) {
         await telegram.answerCallbackQuery(callbackQueryId, 'Proceeding with order!');
@@ -530,19 +575,93 @@ export async function POST(req: NextRequest) {
 
     console.log(`[telegram-webhook] Incoming message from chat ${maskedChatId} (kind=${kind}, len=${text.length})`);
 
+    // Handle /remind command — instant summary of due benefits for linked workspace(s)
+    if (text === '/remind' || text.startsWith('/remind ')) {
+      const linkedWorkspaces = await db
+        .select({
+          workspaceId: automationSettings.workspaceId,
+          workspaceName: workspaces.name,
+        })
+        .from(automationSettings)
+        .innerJoin(workspaces, eq(workspaces.id, automationSettings.workspaceId))
+        .where(eq(automationSettings.telegramChatId, chatId));
+
+      if (linkedWorkspaces.length === 0) {
+        await telegram.sendMessage(
+          chatId,
+          'ℹ️ This chat is not linked to any RuPay Tracker workspace yet. Open /automation or /profile in RuPay Tracker to connect.',
+        );
+        return NextResponse.json({ status: 'not_linked' });
+      }
+
+      const todayStr = istToday();
+      let sentDigests = 0;
+      for (const ws of linkedWorkspaces) {
+        const due = await computeDueReminders(
+          {
+            userId: '00000000-0000-0000-0000-000000000000',
+            workspaceId: ws.workspaceId,
+            role: 'admin',
+            db,
+            today: todayStr,
+          },
+          { ignoreMuted: true, ignoreAlreadySent: true },
+        );
+        if (due.length === 0) {
+          await telegram.sendMessage(
+            chatId,
+            `✅ *${ws.workspaceName}:* No urgent deadlines, expiring coupons, or stale orders right now.`,
+          );
+        } else {
+          await telegram.sendReminderDigest({
+            chatId,
+            workspaceName: ws.workspaceName,
+            items: due.map((d) => ({
+              reminderType: d.reminderType,
+              benefitLabel: d.benefitLabel,
+              cardLabel: d.cardLabel,
+              daysRemaining: d.daysRemaining,
+              targetDate: d.targetDate,
+            })),
+          });
+          sentDigests += 1;
+        }
+      }
+      return NextResponse.json({ status: 'remind_sent', digests: sentDigests });
+    }
+
     // Handle /start command
     if (text.startsWith('/start')) {
       const parts = text.split(/\s+/);
       const possibleWorkspaceId = parts[1]?.trim();
 
-      if (possibleWorkspaceId) {
-        // Attempt to auto-link workspace
+      if (possibleWorkspaceId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(possibleWorkspaceId)) {
         const [ws] = await db
           .select()
           .from(workspaces)
           .where(eq(workspaces.id, possibleWorkspaceId));
 
         if (ws) {
+          const [existing] = await db
+            .select({ telegramChatId: automationSettings.telegramChatId })
+            .from(automationSettings)
+            .where(eq(automationSettings.workspaceId, ws.id))
+            .limit(1);
+
+          if (existing?.telegramChatId && existing.telegramChatId !== chatId) {
+            await telegram.sendMessageWithInlineKeyboard(
+              chatId,
+              `⚠️ Workspace *${ws.name}* is already linked to another Telegram chat.\n\nDo you want to switch notifications & OTP prompts to this chat instead?`,
+              [
+                [
+                  { text: '✅ Yes, link this chat', callbackData: `relink:${ws.id}` },
+                  { text: 'Cancel', callbackData: 'cancel_relink' },
+                ],
+              ],
+            );
+            return NextResponse.json({ status: 'confirm_relink', workspaceId: ws.id });
+          }
+
           await db
             .insert(automationSettings)
             .values({
@@ -560,7 +679,7 @@ export async function POST(req: NextRequest) {
             chatId,
             `✅ *Connected to RuPay Tracker!*\n\n` +
             `Your Telegram Chat is linked to your workspace (*${ws.name}*).\n\n` +
-            `When an automated RuPay voucher checkout requires a bank OTP, you will receive the prompt right here! Reply with the 6-digit OTP to complete your orders seamlessly.`
+            `You will receive bank OTP prompts and benefit reminders here. Send /remind anytime for a live summary.`
           );
 
           return NextResponse.json({ status: 'linked', workspaceId: ws.id });

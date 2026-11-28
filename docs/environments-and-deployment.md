@@ -257,3 +257,17 @@ Ordered from narrowest to broadest:
 3. Pause the Cloud Scheduler job — the infrastructure-level fallback.
 
 None of these delete attempts or alter existing tracker status or history.
+
+---
+
+## 9. Proactive Reminder Channels & Email Rate Limits
+
+Reminders run at most once per `(instance_id, reminder_type, days_before)` in `app.reminder_log` during the worker batch sweep (after `USE_BROWSER_RUNNER != false`) or when triggered manually via `/profile#reminders` ("Send test reminder") and Telegram `/remind`.
+
+| Channel | Required Env Vars | Notes & Limits |
+|---|---|---|
+| **In-app** | None | Always active; powers `/benefits?view=attention` and header bell popover. |
+| **Telegram** | `TELEGRAM_BOT_TOKEN` | Shares existing bot; supports `/remind` command and digest messages. |
+| **Email (`Resend`)** | `RESEND_API_KEY`, `EMAIL_FROM`, `NEXT_PUBLIC_SITE_URL` | Do **not** rely on Supabase built-in Auth SMTP for reminder digests (rate-limited for auth flows). Includes one-click `/api/notifications/unsubscribe?token=...` header & link (`app.notification_unsubscribe_tokens`). |
+| **Email (`Webhook`)** | `EMAIL_WEBHOOK_URL`, optional `EMAIL_WEBHOOK_SECRET` | Optional JSON POST transport if using a custom mailer relay. |
+| **WhatsApp Template** | `WHATSAPP_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_REMINDER_TEMPLATE_NAME` | Must use an approved Meta utility template (`docs/whatsapp-templates.md`). Fails safely if unconfigured. |
