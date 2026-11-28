@@ -40,6 +40,10 @@ export interface BrowserRunnerOptions {
   ignoreCooldown?: boolean;
   /** Links the attempts this run creates to the ordering job run record. */
   jobRunId?: string;
+  /** Optional shared DB handle from batch/daemon to avoid opening a second pool. */
+  db?: Database;
+  /** Preselected candidate from batch.ts to avoid re-syncing the global queue. */
+  preselectedCandidate?: Awaited<ReturnType<typeof findCandidatesForAccount>>;
 }
 
 /**
@@ -73,14 +77,23 @@ export interface BrowserRunResult {
 let activeBrowserContext: BrowserContext | null = null;
 
 export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<BrowserRunResult> {
-  const dbUrl = process.env.WORKER_DATABASE_URL || process.env.DATABASE_URL;
-  if (!dbUrl) {
-    throw new Error('DATABASE_URL or WORKER_DATABASE_URL is required');
+  let ownedClient: ReturnType<typeof postgres> | null = null;
+  let db: Database;
+  if (options?.db) {
+    db = options.db;
+  } else {
+    const dbUrl = process.env.WORKER_DATABASE_URL || process.env.DATABASE_URL;
+    if (!dbUrl) {
+      throw new Error('DATABASE_URL or WORKER_DATABASE_URL is required');
+    }
+    ownedClient = postgres(dbUrl, { max: 1 });
+    db = drizzle(ownedClient, { schema }) as unknown as Database;
   }
 
-  const client = postgres(dbUrl, { max: 1 });
-  const db = drizzle(client, { schema }) as unknown as Database;
+  let context: BrowserContext | null = null;
+  let cleanedUp = false;
 
+  try {
   // Resolve account from options or CLI argument (--account=<id or label>)
   const accountArg = options?.portalAccountId ?? process.argv.find((a) => a.startsWith('--account='))?.split('=')[1]?.trim();
 
@@ -102,20 +115,22 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     console.log('[runner] --force / ignoreCooldown active: bypassing 24h limit checks for testing.');
   }
 
-  // Auto-recover stale in-flight attempts (> 10 mins old or expired lease)
-  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
-  await db
-    .update(schema.portalOrderAttempts)
-    .set({ state: 'failed_pre_submit', failureCode: 'abandoned_or_timeout', finishedAt: new Date() })
-    .where(
-      and(
-        inArray(schema.portalOrderAttempts.state, ['reserved', 'submitting']),
-        or(
-          lte(schema.portalOrderAttempts.leaseExpiresAt, new Date()),
-          lte(schema.portalOrderAttempts.reservedAt, tenMinutesAgo),
+  if (!options?.preselectedCandidate) {
+    // Auto-recover stale in-flight attempts (> 10 mins old or expired lease)
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+    await db
+      .update(schema.portalOrderAttempts)
+      .set({ state: 'failed_pre_submit', failureCode: 'abandoned_or_timeout', finishedAt: new Date() })
+      .where(
+        and(
+          inArray(schema.portalOrderAttempts.state, ['reserved', 'submitting']),
+          or(
+            lte(schema.portalOrderAttempts.leaseExpiresAt, new Date()),
+            lte(schema.portalOrderAttempts.reservedAt, tenMinutesAgo),
+          ),
         ),
-      ),
-    );
+      );
+  }
 
   let account = accounts[0];
   let candidate: Awaited<ReturnType<typeof findCandidatesForAccount>> = null;
@@ -126,10 +141,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
       throw new Error(`Account "${accountArg}" not found among connected accounts: ${accounts.map((a) => a.label).join(', ')}`);
     }
     account = match;
-    // Prefer the global ordering queue for this account, exactly as the
-    // unscoped path does, so a pinned account still honours rule priority and
-    // the user's manual queue ordering.
-    candidate = await selectCandidateForAccount(db, account, today, { ignoreCooldown });
+    candidate = options?.preselectedCandidate ?? (await selectCandidateForAccount(db, account, today, { ignoreCooldown }));
   } else {
     // 1. Evaluate via Global Order Queue first across connected workspaces
     const workspaceIds = Array.from(new Set(accounts.map((a) => a.workspaceId)));
@@ -166,7 +178,6 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
         console.log(`Account ${acc.label} is in active 24h cooldown until: ${new Date(acc.cooldownUntil).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)`);
       }
     }
-    await client.end();
     return { attempted: false, accountLabel: account?.label, reason: 'no_candidate' };
   }
 
@@ -320,7 +331,6 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
       }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
     }
 
-    await client.end();
     return {
       attempted: true,
       accountLabel: account.label,
@@ -500,7 +510,6 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
             `🛑 *Order Skipped:* Card \`••${cardRecord?.lastDigits ?? '????'}\` was skipped by user request.`
           ).catch(() => {});
         }
-        await client.end();
         return {
           attempted: false,
           accountLabel: account.label,
@@ -518,7 +527,6 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
             `⏰ *Selection Window Expired:* No benefit was selected before the timer expired. Order was safely skipped.`
           ).catch(() => {});
         }
-        await client.end();
         return {
           attempted: false,
           accountLabel: account.label,
@@ -617,11 +625,11 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     launchArgs.push('--no-sandbox');
   }
 
-  let context: BrowserContext;
+  const headless = options?.headless ?? (process.argv.includes('--headless') ? true : false);
   try {
     context = await chromium.launchPersistentContext(userDataDir, {
       channel: 'chrome',
-      headless: options?.headless ?? (process.argv.includes('--headless') ? true : false),
+      headless,
       slowMo: 15,
       viewport: { width: 1366, height: 860 },
       ignoreDefaultArgs: ['--enable-automation'],
@@ -630,7 +638,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   } catch (err) {
     console.warn('[runner] Launching with system Google Chrome failed, falling back to bundled Chromium:', err);
     context = await chromium.launchPersistentContext(userDataDir, {
-      headless: options?.headless ?? (process.argv.includes('--headless') ? true : false),
+      headless,
       slowMo: 15,
       viewport: { width: 1366, height: 860 },
       ignoreDefaultArgs: ['--enable-automation'],
@@ -668,6 +676,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   let cooldownDetectedUntil: Date | null = null;
   let initiatedOrderId: string | null = null;
   page.on('response', async (res) => {
+    if (cleanedUp) return;
     const url = res.url();
     if (url.includes('addUserTransaction') || url.includes('createOrder') || url.includes('payment') || url.includes('juspay')) {
       try {
@@ -789,6 +798,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
 
     let autoSolveInitiated = false;
     let clickedSignIn = false;
+    let solverErrorMsg: string | null = null;
 
     for (let sec = 0; sec < 300; sec++) {
       await page.waitForTimeout(1000);
@@ -813,7 +823,8 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
             }
           })
           .catch((err) => {
-            console.warn('[captcha] Auto-solver error:', err);
+            solverErrorMsg = err instanceof Error ? err.message : String(err);
+            console.warn('[captcha] Auto-solver error:', solverErrorMsg);
           });
       }
 
@@ -821,6 +832,10 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
         const textarea = document.querySelector('textarea#g-recaptcha-response') as HTMLTextAreaElement | null;
         return Boolean(textarea && textarea.value.length > 0);
       });
+
+      if (solverErrorMsg && !captchaSolved && headless) {
+        throw new Error(`Auto-solver failed in headless mode: ${solverErrorMsg}`);
+      }
 
       if (captchaSolved && !clickedSignIn) {
         try {
@@ -1517,9 +1532,6 @@ async function addCardToPortalAccount(
           }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
         }
       }
-      await context.close().catch(() => {});
-      await client.end().catch(() => {});
-
       return { attempted: true, accountLabel: account.label, instanceId: candidate.instanceId, reason: 'cooldown_active' };
     }
     if (step7Analysis.classification === 'BLOCKED_ERROR') {
@@ -1618,8 +1630,6 @@ async function addCardToPortalAccount(
     console.log(`NOTICE: Account cooldown active until ${cd.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)`);
     console.log(`The database has been updated. Next automation run will wait until then.`);
     console.log(`======================================================\n`);
-    await context.close();
-    await client.end();
     return {
       attempted: true,
       accountLabel: account.label,
@@ -1631,9 +1641,7 @@ async function addCardToPortalAccount(
   const activePaymentPage: Page = popupTracker.page ?? page;
   if (!isEmbeddedGateway && activePaymentPage.url().includes('rupayselect.truztee.com')) {
     console.error('[gateway] Fatal: Gateway did not redirect/open within 30s. Saving screenshot...');
-    await activePaymentPage.screenshot({ path: 'gateway-redirect-failed.png' });
-    await context.close();
-    await client.end();
+    await activePaymentPage.screenshot({ path: 'gateway-redirect-failed.png' }).catch(() => {});
 
     // Notify failure via Telegram (with screenshot)
     if (telegramChatId) {
@@ -1845,9 +1853,6 @@ async function addCardToPortalAccount(
         }).catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
       }
     }
-    await context.close().catch(() => {});
-    await client.end().catch(() => {});
-
     return {
       attempted: true,
       accountLabel: account.label,
@@ -1901,6 +1906,14 @@ async function addCardToPortalAccount(
         failureCode: 'otp_screen_not_reached',
       })
       .where(eq(schema.portalOrderAttempts.id, attempt.id));
+    if (!cooldownDetectedUntil) {
+      await recordPortalAccountCooldown(
+        db,
+        account.id,
+        new Date(Date.now() + 20 * 60 * 1000),
+        'truztee_20m_lock',
+      ).catch(() => {});
+    }
   }
 
   if (otpCompleted) {
@@ -2094,7 +2107,6 @@ async function addCardToPortalAccount(
 
     if (bookingRef) {
       console.log(`\n🎉 Booking Reference Confirmed: ${bookingRef}`);
-      const today = new Date().toLocaleDateString('en-CA'); // 'YYYY-MM-DD'
 
       try {
         await finalizeConfirmedOrder(db as any, attempt.id, bookingRef, today);
@@ -2157,8 +2169,6 @@ async function addCardToPortalAccount(
 
       console.log('\n🎉 Order completed and confirmed. Closing browser cleanly...');
       await page.waitForTimeout(1500).catch(() => {});
-      await context.close().catch(() => {});
-      await client.end().catch(() => {});
       console.log('✓ Automation finished cleanly.');
       return {
         attempted: true,
@@ -2189,7 +2199,8 @@ async function addCardToPortalAccount(
       finalUrl.includes('failure') ||
       finalUrl.includes('cancel');
 
-    const failureState = isDefinitiveFailure ? 'uncertain' : 'failed_pre_submit';
+    // Definitive gateway decline/cancel means the order failed; otherwise post-OTP timeout is ambiguous ('uncertain').
+    const failureState = isDefinitiveFailure ? 'failed_pre_submit' : 'uncertain';
     const failureCode = isDefinitiveFailure ? 'gateway_declined' : 'unconfirmed_timeout';
     const failureReason = isDefinitiveFailure
       ? 'Payment gateway declined or cancelled the transaction'
@@ -2204,6 +2215,26 @@ async function addCardToPortalAccount(
         finishedAt: new Date(),
       })
       .where(eq(schema.portalOrderAttempts.id, attempt.id));
+
+    if (!isDefinitiveFailure) {
+      await db
+        .update(schema.portalAccounts)
+        .set({
+          status: 'needs_attention',
+          statusDetailCode: failureCode,
+          lastCheckedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.portalAccounts.id, account.id));
+    } else if (!cooldownDetectedUntil) {
+      // addUserTransaction locks the portal account/benefit for 20 minutes on Truztee even on gateway failure.
+      await recordPortalAccountCooldown(
+        db,
+        account.id,
+        new Date(Date.now() + 20 * 60 * 1000),
+        'truztee_20m_lock',
+      ).catch(() => {});
+    }
 
     await db
       .update(schema.portalOrderOtpChallenges)
@@ -2250,8 +2281,6 @@ async function addCardToPortalAccount(
     }
 
     await activePaymentPage.waitForTimeout(2000).catch(() => {});
-    await context.close().catch(() => {});
-    await client.end().catch(() => {});
 
     return {
       attempted: true,
@@ -2265,6 +2294,15 @@ async function addCardToPortalAccount(
       .update(schema.portalOrderAttempts)
       .set({ state: 'failed_pre_submit', failureCode: 'otp_timeout', finishedAt: new Date() })
       .where(eq(schema.portalOrderAttempts.id, attempt.id));
+
+    if (!cooldownDetectedUntil) {
+      await recordPortalAccountCooldown(
+        db,
+        account.id,
+        new Date(Date.now() + 20 * 60 * 1000),
+        'truztee_20m_lock',
+      ).catch(() => {});
+    }
 
     await db
       .update(schema.portalOrderOtpChallenges)
@@ -2308,8 +2346,6 @@ async function addCardToPortalAccount(
   }
 
   await activePaymentPage.waitForTimeout(2000).catch(() => {});
-  await context.close().catch(() => {});
-  await client.end().catch(() => {});
   console.log('Done.');
   return {
     attempted: true,
@@ -2317,6 +2353,16 @@ async function addCardToPortalAccount(
     instanceId: candidate.instanceId,
     reason: 'otp_timeout',
   };
+  } finally {
+    cleanedUp = true;
+    if (context) {
+      await context.close().catch(() => {});
+      if (activeBrowserContext === context) activeBrowserContext = null;
+    }
+    if (ownedClient) {
+      await ownedClient.end().catch(() => {});
+    }
+  }
 }
 
 // The CLI block runs only when this module is the entry point AND the caller

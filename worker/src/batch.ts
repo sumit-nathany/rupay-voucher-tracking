@@ -129,6 +129,7 @@ async function main() {
         id: schema.portalAccounts.id,
         workspaceId: schema.portalAccounts.workspaceId,
         label: schema.portalAccounts.label,
+        cooldownUntil: schema.portalAccounts.cooldownUntil,
       })
       .from(schema.portalAccounts)
       .where(eq(schema.portalAccounts.status, 'connected'));
@@ -171,14 +172,10 @@ async function main() {
         const candidate = await selectCandidateForAccount(db, account, today);
 
         if (!candidate) {
-          const [acc] = await db
-            .select({ cooldownUntil: schema.portalAccounts.cooldownUntil })
-            .from(schema.portalAccounts)
-            .where(eq(schema.portalAccounts.id, account.id));
           const inCooldown =
-            acc?.cooldownUntil && new Date(acc.cooldownUntil) > new Date();
+            account.cooldownUntil && new Date(account.cooldownUntil) > new Date();
           const reason = inCooldown
-            ? `in its 24h cooldown until ${new Date(acc.cooldownUntil!).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`
+            ? `in its 24h cooldown until ${new Date(account.cooldownUntil!).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`
             : 'no eligible candidate (no matching rule, card not mapped, or no valid payment details)';
           console.log(`[worker] Account "${account.label}": ${reason}.`);
           continue;
@@ -200,6 +197,8 @@ async function main() {
           portalAccountId: account.id,
           headless: HEADLESS,
           jobRunId: jobRun.id,
+          db,
+          preselectedCandidate: candidate,
         });
 
         if (result.attempted) {

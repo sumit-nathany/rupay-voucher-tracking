@@ -399,7 +399,10 @@ export async function clickPayButton(target: Page | Frame): Promise<boolean> {
 /**
  * Searches for an active OTP input element across the page and all child iframes.
  */
-export async function findOtpInput(page: Page): Promise<{ target: Page | Frame; locator: Locator } | null> {
+export async function findOtpInput(
+  page: Page,
+  opts?: { allowAdaptiveFallback?: boolean },
+): Promise<{ target: Page | Frame; locator: Locator } | null> {
   const otpSelectors = [
     'input[placeholder*="Enter OTP" i]',
     'input[placeholder*="OTP" i]',
@@ -444,6 +447,10 @@ export async function findOtpInput(page: Page): Promise<{ target: Page | Frame; 
         return { target: page, locator: loc };
       }
     } catch {}
+  }
+
+  if (opts?.allowAdaptiveFallback === false) {
+    return null;
   }
 
   // Fallback to Adaptive Gateway Agent
@@ -660,9 +667,19 @@ export async function promptForOtpAndSubmit(
 
   return new Promise<boolean>((resolve) => {
     let resolved = false;
+    let pollInterval: ReturnType<typeof setInterval> | null = null;
+    let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
 
     const cleanup = () => {
       resolved = true;
+      if (pollInterval) {
+        clearInterval(pollInterval);
+        pollInterval = null;
+      }
+      if (timeoutTimer) {
+        clearTimeout(timeoutTimer);
+        timeoutTimer = null;
+      }
       rl.close();
     };
 
@@ -937,7 +954,7 @@ export async function promptForOtpAndSubmit(
             currUrl.includes('truztee.com/#/myaccount') ||
             currUrl.includes('truztee.com/#/view-redeemed-offers');
 
-          const otpInputStillPresent = await findOtpInput(page);
+          const otpInputStillPresent = await findOtpInput(page, { allowAdaptiveFallback: false });
           if (isPostPaymentSuccess || (!otpInputStillPresent && waitSec >= 3)) {
             console.log(`[gateway] ✓ Bank OTP accepted or transitioned from ACS screen after ${waitSec}s (URL: ${resolvePage(page).url()})`);
             cleanup();
@@ -951,7 +968,7 @@ export async function promptForOtpAndSubmit(
         }
 
         // If after 25s loop finished, check if OTP input is still there
-        const remainingOtpInput = await findOtpInput(page);
+        const remainingOtpInput = await findOtpInput(page, { allowAdaptiveFallback: false });
         if (!remainingOtpInput) {
           console.log('[gateway] ✓ OTP input is no longer present; transition assumed complete.');
           cleanup();
@@ -980,9 +997,12 @@ export async function promptForOtpAndSubmit(
     promptTerminal();
 
     // Background watcher: checks Telegram/WhatsApp DB challenge AND browser navigation
-    const pollInterval = setInterval(async () => {
+    pollInterval = setInterval(async () => {
       if (resolved || isSubmitting) {
-        if (resolved) clearInterval(pollInterval);
+        if (resolved && pollInterval) {
+          clearInterval(pollInterval);
+          pollInterval = null;
+        }
         return;
       }
 
@@ -1022,8 +1042,8 @@ export async function promptForOtpAndSubmit(
     }, 1000);
 
     // Timeout
-    setTimeout(() => {
-      if (!resolved) {
+    timeoutTimer = setTimeout(() => {
+      if (!resolved && !isSubmitting) {
         console.log('\n⚠️ OTP entry timed out.');
         cleanup();
         resolve(false);

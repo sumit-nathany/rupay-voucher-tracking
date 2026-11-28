@@ -92,6 +92,7 @@ function getBezierPoints(
  * sees the realistic cursor pointer gliding across elements, hovering, and clicking.
  */
 export async function installVisualMouseCursor(page: Page): Promise<void> {
+  if (process.env.HEADLESS !== 'false') return;
   try {
     await page.evaluate(() => {
       const existing = document.getElementById('human-visual-cursor');

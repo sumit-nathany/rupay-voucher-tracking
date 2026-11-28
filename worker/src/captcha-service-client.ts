@@ -37,18 +37,34 @@ export interface SolveRequest {
   siteKey?: string;
 }
 
-/** Fetch a Google Cloud ID token, when running on Cloud Run. */
+const TOKEN_TTL_MS = 45 * 60 * 1000;
+let cachedIdentityToken: { audience: string; token: string; expiresAt: number } | null = null;
+
+/** Fetch a Google Cloud ID token, when running on Cloud Run (cached for 45 min). */
 async function getIdentityToken(): Promise<string | null> {
+  const audience = process.env.CAPTCHA_SERVICE_URL || '';
+  if (
+    cachedIdentityToken &&
+    cachedIdentityToken.audience === audience &&
+    Date.now() < cachedIdentityToken.expiresAt
+  ) {
+    return cachedIdentityToken.token;
+  }
+
   const metadata = process.env.GCE_METADATA_HOST || 'metadata.google.internal';
   try {
     const res = await fetch(
       `http://${metadata}/computeMetadata/v1/instance/service-accounts/default/identity?audience=${encodeURIComponent(
-        process.env.CAPTCHA_SERVICE_URL || '',
+        audience,
       )}&format=full`,
       { headers: { 'Metadata-Flavor': 'Google' }, signal: AbortSignal.timeout(5000) },
     );
     if (!res.ok) return null;
-    return (await res.text()).trim() || null;
+    const token = (await res.text()).trim() || null;
+    if (token) {
+      cachedIdentityToken = { audience, token, expiresAt: Date.now() + TOKEN_TTL_MS };
+    }
+    return token;
   } catch {
     return null;
   }
