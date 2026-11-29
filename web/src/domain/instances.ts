@@ -1,17 +1,18 @@
 import { and, asc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  benefitCatalogVersions,
   benefitInstances,
-  benefitOptions,
-  benefitValueOverrides,
-  cardBenefitOverrides,
+  cardTables,
+  catalogTables,
   portalAccounts,
   systemAdmins,
-} from '@/db/schema';
+} from '@/db/tables';
 import { NotFoundError, type Ctx } from '@/lib/context';
 import { decryptCode, encryptCode } from '@/lib/crypto';
 import { BULK_STATUS_TARGETS, type BulkStatusTarget } from './bulk-status';
+
+const { benefitCatalogVersions, benefitOptions } = catalogTables;
+const { benefitValueOverrides, cardBenefitOverrides } = cardTables;
 
 // Instance workflow actions (PLAN.md "Status workflow", "Voucher code display",
 // Security model #2/#3). Every query is filtered by ctx.workspaceId; no function

@@ -1,14 +1,11 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
-import {
-  benefitCatalogVersions,
-  benefits,
-  cardBenefitOverrides,
-  cardHolders,
-  cards,
-} from '@/db/schema';
+import { cardTables, catalogTables } from '@/db/tables';
 import type { Ctx } from '@/lib/context';
 import { benefitOptionLabel } from './benefit-label';
 import { formatCardLabel } from './card-label';
+
+const { benefitCatalogVersions, benefits } = catalogTables;
+const { cardBenefitOverrides, cardHolders, cards } = cardTables;
 
 export interface RedundantOverrideMatch {
   overrideId: string;

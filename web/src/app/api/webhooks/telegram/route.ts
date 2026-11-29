@@ -2,17 +2,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import { eq, and, gt, or } from 'drizzle-orm';
 import { db } from '@/db';
 import {
-  portalOrderOtpChallenges,
-  automationSettings,
-  workspaces,
-  portalOrderPreorderSessions,
+  automationTables,
   benefitInstances,
   benefitOptions,
-} from '@/db/schema';
+  workspaces,
+} from '@/db/tables';
 import { getTelegramClient } from '@/lib/telegram-client';
 import { maskIdentifier } from '@/lib/log-redact';
 import { computeDueReminders } from '@/domain/reminders';
 import { today as istToday } from '@/lib/periods';
+
+const {
+  automationSettings,
+  portalOrderOtpChallenges,
+  portalOrderPreorderSessions,
+} = automationTables;
 
 function getBenefitEmoji(type: string): string {
   const t = (type || '').toLowerCase();

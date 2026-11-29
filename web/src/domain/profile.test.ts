@@ -1,11 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb } from '@/test/db';
-import {
-  cardHolders,
-  systemAdmins,
-  workspaceMembers,
-  workspaces,
-} from '@/db/schema';
+import { cardHolders, systemAdmins, workspaceMembers, workspaces } from '@/db/tables';
 import type { Ctx, Database } from '@/lib/context';
 import { getProfileView } from './profile';
 

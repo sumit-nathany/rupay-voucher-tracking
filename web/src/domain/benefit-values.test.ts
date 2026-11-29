@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  bankCardTypes,
-  benefitCatalogVersions,
-  benefitInstances,
-  benefitOptions,
-  benefits,
-  cardHolders,
-  cards,
-  systemAdmins,
-  workspaces,
-} from '@/db/schema';
+import { benefitInstances, cardTables, catalogTables, tenantTables } from '@/db/tables';
 import { createTestDb } from '@/test/db';
 import {
   changeBenefitValue,
@@ -21,6 +11,10 @@ import {
 } from './benefit-values';
 import { AuthzError, NotFoundError, type Ctx } from '@/lib/context';
 import { eq } from 'drizzle-orm';
+
+const { systemAdmins, workspaces } = tenantTables;
+const { cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefitOptions, benefits } = catalogTables;
 
 describe('benefit-values domain', () => {
   async function seed() {

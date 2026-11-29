@@ -1,14 +1,15 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  benefitCatalogVersions,
   benefitInstances,
-  benefitOptions,
-  benefitValueOverrides,
-  cardBenefitOverrides,
+  cardTables,
+  catalogTables,
   systemAdmins,
-} from '@/db/schema';
+} from '@/db/tables';
 import { AuthzError, NotFoundError, type Ctx } from '@/lib/context';
+
+const { benefitCatalogVersions, benefitOptions } = catalogTables;
+const { benefitValueOverrides, cardBenefitOverrides } = cardTables;
 
 export class ValidationError extends Error {}
 

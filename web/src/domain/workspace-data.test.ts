@@ -1,10 +1,13 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
-import { bankCardTypes, benefits, benefitInstances, cardBenefitOverrides, cards, cardHolders, cardVariants, workspaces } from '@/db/schema';
+import { benefitInstances, cardTables, catalogTables, workspaces } from '@/db/tables';
 import { NotFoundError, type Ctx, type Database } from '@/lib/context';
 import { invalidateCatalogCache } from '@/lib/catalog-cache';
 import * as d from './workspace-data';
+
+const { cardBenefitOverrides, cards } = cardTables;
+const { bankCardTypes, benefits, cardVariants } = catalogTables;
 
 let db: Database;
 let close: () => Promise<void>;
@@ -397,5 +400,3 @@ describe('catalog caching', () => {
     expect(freshTypes.map((t) => t.id)).toContain(insertedType.id);
   });
 });
-
-void cardHolders;

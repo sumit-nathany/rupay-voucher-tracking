@@ -2,19 +2,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  automationSettings,
+  automationTables,
   benefitCatalogVersions,
   benefitInstances,
-  cardBenefitOverrides,
-  cardHolders,
-  cards,
-  notificationPreferences,
-  notificationUnsubscribeTokens,
-  portalOrderAttempts,
-  reminderLog,
-  workspaceNotificationSettings,
+  cardTables,
+  reminderTables,
   workspaces,
-} from '@/db/schema';
+} from '@/db/tables';
 import { AuthzError, NotFoundError, type Ctx, type Database } from '@/lib/context';
 import type { EmailClient } from '@/lib/email-client';
 import type { TelegramClient } from '@/lib/telegram-client';
@@ -22,6 +16,15 @@ import type { WhatsAppClient } from '@/lib/whatsapp-client';
 import { benefitOptionLabel } from './benefit-label';
 import { formatCardLabel } from './card-label';
 import { ValidationError } from './workspace-data';
+
+const { cardHolders, cards, cardBenefitOverrides } = cardTables;
+const {
+  notificationPreferences,
+  workspaceNotificationSettings,
+  notificationUnsubscribeTokens,
+  reminderLog,
+} = reminderTables;
+const { automationSettings, portalOrderAttempts } = automationTables;
 
 export type ReminderType = 'expiry' | 'order_lapse' | 'stale_order';
 export type ReminderChannel = 'in_app' | 'telegram' | 'email' | 'whatsapp';

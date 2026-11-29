@@ -1,12 +1,9 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import {
-  bankCardTypes,
-  benefitCatalogVersions,
   benefitInstances,
-  benefits,
-  cardBenefitOverrides,
-  cards,
-} from '@/db/schema';
+  cardTables,
+  catalogTables,
+} from '@/db/tables';
 import type { Ctx } from '@/lib/context';
 import {
   boundPeriods,
@@ -15,6 +12,9 @@ import {
   type FrequencyPeriod,
   type ViewedPeriod,
 } from '@/lib/periods';
+
+const { bankCardTypes, benefitCatalogVersions, benefits } = catalogTables;
+const { cardBenefitOverrides, cards } = cardTables;
 
 export interface EnsureResult {
   inserted: number;

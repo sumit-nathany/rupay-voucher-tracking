@@ -1,11 +1,5 @@
 import { and, eq, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
-import {
-  automationSettings,
-  portalAccounts,
-  portalOrderAttempts,
-  orderingJobRuns,
-  benefitInstances,
-} from '@/db/schema';
+import { automationTables, benefitInstances } from '@/db/tables';
 import type { Database, Ctx } from '@/lib/context';
 import { NotFoundError } from '@/lib/context';
 import { ConflictError, ValidationError } from './workspace-data';
@@ -21,6 +15,13 @@ import {
   findCandidateFromGlobalQueue,
   type CandidateNomination,
 } from './automation';
+
+const {
+  automationSettings,
+  orderingJobRuns,
+  portalAccounts,
+  portalOrderAttempts,
+} = automationTables;
 
 export interface AutomationJobStats {
   jobRunId: string;

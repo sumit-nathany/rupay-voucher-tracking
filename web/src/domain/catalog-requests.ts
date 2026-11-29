@@ -1,16 +1,16 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  bankCardTypes,
   cardHolders,
-  cardVariants,
-  catalogCardTypeRequests,
+  catalogTables,
   workspaces,
-} from '@/db/schema';
+} from '@/db/tables';
 import { NotFoundError, type Ctx } from '@/lib/context';
 import { assertSystemAdmin, CatalogRuleError } from './catalog-admin';
 import { ValidationError } from './workspace-data';
 import { invalidateCatalogCache } from '@/lib/catalog-cache';
+
+const { bankCardTypes, cardVariants, catalogCardTypeRequests } = catalogTables;
 
 const uuid = z.string().uuid();
 

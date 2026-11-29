@@ -2,17 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createTestDb } from '@/test/db';
 import {
-  automationSettings,
-  bankCardTypes,
-  benefitCatalogVersions,
+  automationTables,
   benefitInstances,
-  benefits,
-  cardHolders,
-  cards,
-  portalAccounts,
-  portalOrderAttempts,
+  cardTables,
+  catalogTables,
   workspaces,
-} from '@/db/schema';
+} from '@/db/tables';
 import { encryptCode } from '@/lib/crypto';
 import { AuthzError, NotFoundError, type Ctx } from '@/lib/context';
 import {
@@ -24,6 +19,10 @@ import {
   updateHolderNotificationPreference,
   updateWorkspaceNotificationSettings,
 } from './reminders';
+
+const { cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefits } = catalogTables;
+const { automationSettings, portalAccounts, portalOrderAttempts } = automationTables;
 
 let db: Ctx['db'];
 let close: () => Promise<void>;

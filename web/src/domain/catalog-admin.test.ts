@@ -2,12 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
-import {
-  bankCardTypes, benefitCatalogVersions, benefitInstances, benefits,
-  cardHolders, cards, systemAdmins, workspaces,
-} from '@/db/schema';
+import { benefitInstances, cardTables, catalogTables, tenantTables } from '@/db/tables';
 import { AuthzError, NotFoundError, type Ctx } from '@/lib/context';
 import * as cat from './catalog-admin';
+
+const { systemAdmins, workspaces } = tenantTables;
+const { cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefits } = catalogTables;
 
 let db: Ctx['db'];
 let close: () => Promise<void>;

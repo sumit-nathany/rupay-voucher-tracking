@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { createTestDb } from "../../src/test/db";
-import {
-  bankCardTypes, benefitCatalogVersions, benefitInstances, benefitOptions, benefits, cardHolders, cards, cardVariants, workspaces,
-} from "../../src/db/schema";
+import { benefitInstances, cardTables, catalogTables, workspaces } from "@/db/tables";
 import type { Database } from "../../src/lib/context";
 import { linkPortalIds, replaceCardBenefits } from "./load";
 import type { BenefitOut } from "./transform";
+
+const { cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefitOptions, benefits, cardVariants } = catalogTables;
 
 let db: Database;
 let close: () => Promise<void>;

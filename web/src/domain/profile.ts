@@ -1,13 +1,14 @@
 import { and, eq, sql } from 'drizzle-orm';
 import {
   benefitInstances,
-  cardHolders,
-  cards,
+  cardTables,
   portalAccounts,
-  systemAdmins,
-  workspaces,
-} from '@/db/schema';
+  tenantTables,
+} from '@/db/tables';
 import type { Ctx } from '@/lib/context';
+
+const { systemAdmins, workspaces } = tenantTables;
+const { cardHolders, cards } = cardTables;
 
 export interface UserProfileView {
   userId: string;

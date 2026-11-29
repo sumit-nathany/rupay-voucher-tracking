@@ -3,16 +3,12 @@ import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
 import {
-  workspaces,
-  cardHolders,
-  cards,
-  bankCardTypes,
-  benefits,
-  benefitCatalogVersions,
+  automationTables,
   benefitInstances,
-  portalAccounts,
-  portalOrderAttempts,
-} from '@/db/schema';
+  cardTables,
+  catalogTables,
+  workspaces,
+} from '@/db/tables';
 import type { Database, Ctx } from '@/lib/context';
 import { FakePortalOrderClient, PortalOrderError } from '@/lib/portal-client';
 import {
@@ -28,6 +24,10 @@ import {
   reserveCandidate,
   resolveUncertainAttempt,
 } from './automation-worker';
+
+const { cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefits } = catalogTables;
+const { portalAccounts, portalOrderAttempts } = automationTables;
 
 describe('automation worker', () => {
   let db: Database;

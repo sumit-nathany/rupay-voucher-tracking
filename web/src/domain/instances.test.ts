@@ -2,12 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
-import {
-  bankCardTypes, benefitCatalogVersions, benefitInstances, benefitValueOverrides, benefits,
-  cardHolders, cards, portalAccounts, workspaces,
-} from '@/db/schema';
+import { benefitInstances, cardTables, catalogTables, portalAccounts, workspaces } from '@/db/tables';
 import { NotFoundError, type Ctx } from '@/lib/context';
 import * as inst from './instances';
+
+const { benefitValueOverrides, cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefits } = catalogTables;
 
 process.env.VOUCHER_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 const SECRET = 'SECRET-CODE-9f3a';

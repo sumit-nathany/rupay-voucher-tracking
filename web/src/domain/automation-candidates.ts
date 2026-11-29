@@ -1,9 +1,18 @@
 import { and, asc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
-  automationSettings,
+  automationTables,
   benefitInstances,
   benefitOptions,
   cards,
+} from '@/db/tables';
+import type { Ctx, Database } from '@/lib/context';
+import { today as todayInIST } from '@/lib/periods';
+import { tryDecryptValidPaymentDetails } from '@/lib/card-payment-details';
+import { syncGlobalOrderingQueue } from './ordering-queue';
+import type { CandidateNomination } from './automation';
+
+const {
+  automationSettings,
   orderingQueueItems,
   orderingRuleBenefits,
   orderingRuleCards,
@@ -12,12 +21,7 @@ import {
   portalAccounts,
   portalCardMappings,
   portalOrderAttempts,
-} from '@/db/schema';
-import type { Ctx, Database } from '@/lib/context';
-import { today as todayInIST } from '@/lib/periods';
-import { tryDecryptValidPaymentDetails } from '@/lib/card-payment-details';
-import { syncGlobalOrderingQueue } from './ordering-queue';
-import type { CandidateNomination } from './automation';
+} = automationTables;
 
 export interface GlobalCandidateNomination {
   candidate: CandidateNomination['candidate'];

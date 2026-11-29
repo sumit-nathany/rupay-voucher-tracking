@@ -11,17 +11,12 @@ import { and, asc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from 'driz
 import { z } from 'zod';
 import { getOrSetCatalogCache } from '@/lib/catalog-cache';
 import {
-  bankCardTypes,
+  automationTables,
   benefitInstances,
-  cardBenefitOverrides,
-  cardVariants,
-  cards,
-  orderingQueueItems,
-  orderingRuleCards,
-  portalCardMappings,
-  portalOrderAttempts,
+  cardTables,
+  catalogTables,
   reminderLog,
-} from '@/db/schema';
+} from '@/db/tables';
 import { NotFoundError, type Ctx } from '@/lib/context';
 import {
   decryptPaymentDetails,
@@ -38,6 +33,15 @@ import {
   uuid,
 } from './workspace-errors';
 import { getHolder } from './holders';
+
+const { cards, cardBenefitOverrides } = cardTables;
+const { bankCardTypes, cardVariants } = catalogTables;
+const {
+  orderingQueueItems,
+  orderingRuleCards,
+  portalCardMappings,
+  portalOrderAttempts,
+} = automationTables;
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD').refine((s) => {
   const d = new Date(`${s}T00:00:00Z`);

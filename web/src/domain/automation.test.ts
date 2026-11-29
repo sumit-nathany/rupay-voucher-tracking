@@ -3,21 +3,12 @@ import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
 import {
-  workspaces,
-  cardHolders,
-  cards,
-  bankCardTypes,
-  benefits,
-  benefitCatalogVersions,
+  automationTables,
   benefitInstances,
-  portalOrderAttempts,
-  orderingRules,
-  orderingQueueItems,
-  portalCardMappings,
-  portalAccounts,
-  automationSettings,
-  cardVariants,
-} from '@/db/schema';
+  cardTables,
+  catalogTables,
+  workspaces,
+} from '@/db/tables';
 import type { Database, Ctx } from '@/lib/context';
 import {
   getAutomationSettings,
@@ -41,6 +32,17 @@ import {
   getPortalStatusResolution,
 } from './automation';
 import { encryptPaymentDetails } from '@/lib/card-payment-details';
+
+const { cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefits, cardVariants } = catalogTables;
+const {
+  automationSettings,
+  orderingQueueItems,
+  orderingRules,
+  portalAccounts,
+  portalCardMappings,
+  portalOrderAttempts,
+} = automationTables;
 
 describe('automation domain', () => {
   let db: Database;

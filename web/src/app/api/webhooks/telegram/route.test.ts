@@ -3,19 +3,22 @@ import { NextRequest } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
 import {
-  workspaces,
-  automationSettings,
-  portalOrderOtpChallenges,
-  cardHolders,
-  bankCardTypes,
-  cards,
-  portalAccounts,
-  benefits,
-  benefitCatalogVersions,
+  automationTables,
   benefitInstances,
-  portalOrderAttempts,
-} from '@/db/schema';
+  cardTables,
+  catalogTables,
+  workspaces,
+} from '@/db/tables';
 import type { Database } from '@/lib/context';
+
+const { cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefits } = catalogTables;
+const {
+  automationSettings,
+  portalAccounts,
+  portalOrderAttempts,
+  portalOrderOtpChallenges,
+} = automationTables;
 
 let testDb: Database;
 let closeDb: () => Promise<void>;

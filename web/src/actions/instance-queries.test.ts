@@ -1,11 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestDb } from '@/test/db';
-import {
-  workspaces,
-  cardHolders,
-  bankCardTypes,
-  cards,
-} from '@/db/schema';
+import { bankCardTypes, cardHolders, cards, workspaces } from '@/db/tables';
 import type { Ctx, Database } from '@/lib/context';
 import { invalidateWorkspaceCache } from '@/lib/workspace-cache';
 

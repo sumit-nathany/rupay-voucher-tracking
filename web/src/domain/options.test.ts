@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createTestDb } from '@/test/db';
-import {
-  bankCardTypes, benefitCatalogVersions, benefitInstances, benefitOptions, benefits, cardHolders, cards, workspaces,
-} from '@/db/schema';
+import { benefitInstances, cardTables, catalogTables, workspaces } from '@/db/tables';
 import type { Ctx } from '@/lib/context';
 import { NotFoundError } from '@/lib/context';
 import { chooseOption, getInstanceOptions, InstanceStateError } from './instances';
 import { listInstances } from './instance-queries';
+
+const { cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefitOptions, benefits } = catalogTables;
 
 let db: Ctx['db'];
 let close: () => Promise<void>;

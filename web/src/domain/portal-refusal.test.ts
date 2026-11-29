@@ -3,15 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
 import type { Database, Ctx } from '@/lib/context';
-import {
-  workspaces,
-  cardHolders,
-  cards,
-  bankCardTypes,
-  benefits,
-  benefitCatalogVersions,
-  benefitInstances,
-} from '@/db/schema';
+import { benefitInstances, cardTables, catalogTables, workspaces } from '@/db/tables';
 import { encryptPaymentDetails } from '@/lib/card-payment-details';
 import {
   createOrderingRule,
@@ -23,6 +15,9 @@ import {
 import { dismissPortalRefusal } from './instances';
 import { recordPortalRefusal } from './portal-refusal-store';
 import { classifyPortalRefusal, portalRefusalSentence, PORTAL_REFUSAL_CODES } from './portal-refusal';
+
+const { cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefits } = catalogTables;
 
 describe('classifyPortalRefusal', () => {
   it('recognises a card whose limit is already used up', () => {

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
-import { bankCardTypes, cardHolders, cardVariants, systemAdmins, workspaces } from '@/db/schema';
+import { bankCardTypes, cardHolders, cardVariants, systemAdmins, workspaces } from '@/db/tables';
 import { AuthzError, NotFoundError, type Ctx } from '@/lib/context';
 import * as cr from './catalog-requests';
 

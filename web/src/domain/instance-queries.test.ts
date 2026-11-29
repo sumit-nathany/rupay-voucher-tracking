@@ -3,9 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
 import {
-  bankCardTypes, benefitCatalogVersions, benefitInstances, benefitValueOverrides, benefits,
-  cardBenefitOverrides, cardHolders, cards, portalAccounts, workspaces,
-} from '@/db/schema';
+  benefitInstances,
+  cardTables,
+  catalogTables,
+  portalAccounts,
+  workspaces,
+} from '@/db/tables';
 import type { Ctx } from '@/lib/context';
 import { ValidationError } from './workspace-data';
 import {
@@ -19,6 +22,9 @@ import {
   listInstances,
   listInstancesPage,
 } from './instance-queries';
+
+const { benefitValueOverrides, cardBenefitOverrides, cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefits } = catalogTables;
 
 let db: Ctx['db'];
 let close: () => Promise<void>;

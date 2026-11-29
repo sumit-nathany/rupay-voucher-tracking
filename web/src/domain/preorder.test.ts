@@ -3,18 +3,17 @@ import { eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
 import type { Database } from '@/lib/context';
 import {
-  workspaces,
-  cardHolders,
-  cards,
-  bankCardTypes,
-  benefits,
-  benefitCatalogVersions,
+  automationTables,
   benefitInstances,
-  benefitOptions,
-  portalAccounts,
-  portalOrderPreorderSessions,
-} from '@/db/schema';
+  cardTables,
+  catalogTables,
+  workspaces,
+} from '@/db/tables';
 import { getAvailableBenefitsForPreorder } from './preorder';
+
+const { cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefitOptions, benefits } = catalogTables;
+const { portalAccounts, portalOrderPreorderSessions } = automationTables;
 
 describe('getAvailableBenefitsForPreorder', () => {
   let db: Database;

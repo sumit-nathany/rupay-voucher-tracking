@@ -1,17 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createTestDb } from '@/test/db';
-import {
-  bankCardTypes,
-  benefitCatalogVersions,
-  benefits,
-  cardBenefitOverrides,
-  cardHolders,
-  cards,
-  workspaces,
-} from '@/db/schema';
+import { cardTables, catalogTables, workspaces } from '@/db/tables';
 import type { Ctx } from '@/lib/context';
 import { findRedundantAddOverrides, isFuzzyBenefitMatch } from './redundant-overrides';
+
+const { cardBenefitOverrides, cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefits } = catalogTables;
 
 let db: Ctx['db'];
 let close: () => Promise<void>;
