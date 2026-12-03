@@ -20,6 +20,8 @@ import {
 } from '@/domain/reminders';
 import { revalidateRoutes } from './revalidation';
 
+const CHANNELS_ENABLED: ReadonlySet<ReminderChannel> = new Set(['telegram']);
+
 export async function getReminderSettingsOverviewAction() {
   const { ctx } = await getCtxAndUser();
   const [settings, holders, duePreview, recentLogs, autoRow] = await Promise.all([
@@ -48,12 +50,16 @@ export async function getReminderSettingsOverviewAction() {
     })),
     channels: {
       telegramConnected: Boolean(autoRow?.telegramChatId),
-      // Future: WhatsApp and Email channels (not yet integrated)
-      whatsappPhoneSet: Boolean(autoRow?.whatsappPhoneNumber),
-      whatsappTemplateConfigured: Boolean(
-        process.env.WHATSAPP_REMINDER_TEMPLATE_NAME || process.env.TWILIO_REMINDER_CONTENT_SID,
-      ),
-      emailStatus: getEmailProviderStatus(),
+      // Future: WhatsApp and Email channels (gated by CHANNELS_ENABLED until integrated)
+      whatsappPhoneSet: CHANNELS_ENABLED.has('whatsapp') && Boolean(autoRow?.whatsappPhoneNumber),
+      whatsappTemplateConfigured:
+        CHANNELS_ENABLED.has('whatsapp') &&
+        Boolean(
+          process.env.WHATSAPP_REMINDER_TEMPLATE_NAME || process.env.TWILIO_REMINDER_CONTENT_SID,
+        ),
+      emailStatus: CHANNELS_ENABLED.has('email')
+        ? getEmailProviderStatus()
+        : { configured: false, provider: 'none', note: 'Email channel not yet integrated.' },
     },
   };
 }
