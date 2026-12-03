@@ -1,0 +1,286 @@
+'use client';
+
+import { ArrowUpDown, CreditCard, KeyRound, Layers, X } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { cn } from '@/lib/utils';
+import type { QueueItemView } from '@/domain/ordering-queue';
+import type { PortalAccountView } from '@/domain/automation';
+
+export interface QueueCardSummary {
+  id: string;
+  name: string;
+  last4: string;
+  holderName: string;
+  count: number;
+  totalCashValue: number;
+}
+
+export interface QueueCategorySummary {
+  name: string;
+  count: number;
+  cardCount: number;
+}
+
+export interface OrderQueueFiltersProps {
+  items: QueueItemView[];
+  categories: QueueCategorySummary[];
+  cardSummaries: QueueCardSummary[];
+  cardsForCategory: QueueCardSummary[];
+  activeAccounts: PortalAccountView[];
+  selectedCategory: string;
+  selectedCardId: string;
+  selectedAccountId: string;
+  activeCardSummary: QueueCardSummary | null;
+  isPending: boolean;
+  onCategoryChange: (value: string) => void;
+  onCardChange: (value: string) => void;
+  onAccountChange: (value: string) => void;
+  onClearFilters: () => void;
+  onAutoSort: (strategy: 'nearest_expiring' | 'highest_value') => void;
+}
+
+export function OrderQueueFilters({
+  items,
+  categories,
+  cardSummaries,
+  cardsForCategory,
+  activeAccounts,
+  selectedCategory,
+  selectedCardId,
+  selectedAccountId,
+  activeCardSummary,
+  isPending,
+  onCategoryChange,
+  onCardChange,
+  onAccountChange,
+  onClearFilters,
+  onAutoSort,
+}: OrderQueueFiltersProps) {
+  return (
+    <>
+      {/* 2. Dedicated Filter & Sort Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 sm:p-2.5 rounded-xl border border-border/70 bg-muted/30">
+        {/* Left: Filters */}
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
+          {/* Category Filter */}
+          <Select
+            value={selectedCategory}
+            onValueChange={onCategoryChange}
+            disabled={isPending}
+          >
+            <SelectTrigger
+              className={cn(
+                'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-background shadow-2xs hover:bg-accent/50 cursor-pointer',
+                selectedCategory !== 'all'
+                  ? 'border-primary/50 bg-primary/5 text-primary font-semibold'
+                  : 'text-foreground',
+              )}
+            >
+              <Layers className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <SelectValue placeholder="All Categories" />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl">
+              <SelectItem value="all" className="text-xs">
+                All Categories ({items.length})
+              </SelectItem>
+              {categories.map((cat) => (
+                <SelectItem key={cat.name} value={cat.name} className="text-xs">
+                  {cat.name} ({cat.count} {cat.count === 1 ? 'voucher' : 'vouchers'} · {cat.cardCount}{' '}
+                  {cat.cardCount === 1 ? 'card' : 'cards'})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Card Filter */}
+          <Select
+            value={selectedCardId}
+            onValueChange={onCardChange}
+            disabled={isPending}
+          >
+            <SelectTrigger
+              className={cn(
+                'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-background shadow-2xs hover:bg-accent/50 cursor-pointer',
+                selectedCardId !== 'all'
+                  ? 'border-primary/50 bg-primary/5 text-primary font-semibold'
+                  : 'text-foreground',
+              )}
+            >
+              <CreditCard className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <SelectValue placeholder="All Cards" />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl">
+              <SelectItem value="all" className="text-xs">
+                {selectedCategory !== 'all'
+                  ? `All ${selectedCategory} Cards (${cardsForCategory.length})`
+                  : `All Cards (${items.length})`}
+              </SelectItem>
+              {(selectedCategory !== 'all' ? cardsForCategory : cardSummaries).map((c) => (
+                <SelectItem key={c.id} value={c.id} className="text-xs">
+                  {c.name} ••{c.last4} · {c.holderName} ({c.count})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Account Filter */}
+          <Select
+            value={selectedAccountId}
+            onValueChange={onAccountChange}
+            disabled={isPending}
+          >
+            <SelectTrigger
+              className={cn(
+                'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-background shadow-2xs hover:bg-accent/50 cursor-pointer',
+                selectedAccountId !== 'all'
+                  ? 'border-primary/50 bg-primary/5 text-primary font-semibold'
+                  : 'text-foreground',
+              )}
+            >
+              <KeyRound className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <SelectValue placeholder="All Accounts" />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl">
+              <SelectItem value="all" className="text-xs">
+                All Accounts
+              </SelectItem>
+              {activeAccounts.map((acc) => {
+                const count = (selectedCategory !== 'all'
+                  ? items.filter((i) => (i.benefitType || 'Other').toLowerCase() === selectedCategory.toLowerCase())
+                  : items
+                ).filter(
+                  (i) =>
+                    i.portalAccountId === acc.id ||
+                    i.portalAccounts.some((a) => a.id === acc.id),
+                ).length;
+                return (
+                  <SelectItem key={acc.id} value={acc.id} className="text-xs">
+                    {acc.label} ({count})
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+
+          {/* Reset Filters (when any filter is active) */}
+          {(selectedCategory !== 'all' || selectedCardId !== 'all' || selectedAccountId !== 'all') && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onClearFilters}
+              className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground gap-1 rounded-lg cursor-pointer"
+              title="Clear all active filters"
+            >
+              <X className="h-3 w-3" />
+              <span>Clear filters</span>
+            </Button>
+          )}
+        </div>
+
+        {/* Right: Sort */}
+        <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+          <Select
+            defaultValue="nearest_expiring"
+            onValueChange={(v) => onAutoSort(v as 'nearest_expiring' | 'highest_value')}
+            disabled={isPending}
+          >
+            <SelectTrigger className="h-8 min-w-[175px] text-xs font-medium rounded-lg gap-2 border-border/80 bg-background shadow-2xs hover:bg-accent/50 cursor-pointer">
+              <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <SelectValue placeholder="Sort..." />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl">
+              <SelectItem value="nearest_expiring" className="text-xs">
+                Nearest Expiry First
+              </SelectItem>
+              <SelectItem value="highest_value" className="text-xs">
+                Highest Value First
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* 2b. Cards with pending benefits in this category */}
+      {selectedCategory !== 'all' && (
+        <div className="p-3.5 sm:p-4 rounded-xl border border-primary/20 bg-primary/[0.03] space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-primary shrink-0" />
+              <h3 className="text-xs sm:text-sm font-semibold text-foreground">
+                Cards with pending {selectedCategory} vouchers ({cardsForCategory.length}{' '}
+                {cardsForCategory.length === 1 ? 'card' : 'cards'}):
+              </h3>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {selectedCardId === 'all'
+                ? `Showing vouchers across all ${cardsForCategory.length} cards. Click a card to filter.`
+                : `Filtered to ${activeCardSummary?.name ?? 'single card'}. Click 'All Cards' to see all.`}
+            </p>
+          </div>
+
+          {cardsForCategory.length === 0 ? (
+            <p className="text-xs text-muted-foreground italic">
+              No cards currently have pending vouchers in the {selectedCategory} category.
+            </p>
+          ) : (
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                variant={selectedCardId === 'all' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => onCardChange('all')}
+                className={cn(
+                  'h-7 sm:h-8 text-xs font-medium rounded-lg px-2.5 sm:px-3 cursor-pointer',
+                  selectedCardId === 'all' ? 'shadow-2xs' : 'bg-background hover:bg-accent',
+                )}
+              >
+                <span>All {selectedCategory} Cards</span>
+                <Badge
+                  variant={selectedCardId === 'all' ? 'secondary' : 'outline'}
+                  className="ml-1.5 px-1.5 py-0 text-[10px] font-semibold h-4"
+                >
+                  {cardsForCategory.reduce((acc, c) => acc + c.count, 0)}
+                </Badge>
+              </Button>
+
+              {cardsForCategory.map((c) => {
+                const isSelected = selectedCardId === c.id;
+                return (
+                  <Button
+                    key={c.id}
+                    variant={isSelected ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => onCardChange(isSelected ? 'all' : c.id)}
+                    className={cn(
+                      'h-7 sm:h-8 text-xs font-medium rounded-lg px-2.5 sm:px-3 gap-1.5 cursor-pointer',
+                      isSelected ? 'shadow-2xs' : 'bg-background hover:bg-accent',
+                    )}
+                    title={`Filter queue to ${c.name} (••${c.last4})`}
+                  >
+                    <CreditCard className="h-3 w-3 shrink-0 opacity-70" />
+                    <span className="font-semibold">{c.name} ••{c.last4}</span>
+                    <span className="opacity-75 text-[11px]">· {c.holderName}</span>
+                    <Badge
+                      variant={isSelected ? 'secondary' : 'outline'}
+                      className="ml-0.5 px-1.5 py-0 text-[10px] font-bold h-4"
+                    >
+                      {c.count} {c.count === 1 ? 'voucher' : 'vouchers'}
+                      {c.totalCashValue > 0 ? ` · ₹${Math.round(c.totalCashValue)}` : ''}
+                    </Badge>
+                  </Button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
