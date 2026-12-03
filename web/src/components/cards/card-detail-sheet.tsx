@@ -5,6 +5,7 @@ import { deleteCard, updateCard, toggleCardAutomationAction } from '@/actions/ca
 import { setCardPortalAccountsAction } from '@/actions/automation';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetFooter, SheetTrigger } from '@/components/ui/sheet';
+import { usePreserveScroll } from '@/components/ui/sheet-helpers';
 import { useRunAction } from '@/components/holders/form-kit';
 import { formatCardLabel } from '@/domain/card-label';
 import { today as istToday } from '@/lib/periods';
@@ -84,23 +85,7 @@ export function CardDetailSheet({
   const [editPortalAccountId, setEditPortalAccountId] = React.useState<string>('');
   const [feedback, setFeedback] = React.useState<string | null>(null);
 
-  const runWithScrollPreserved = React.useCallback((fn: () => void) => {
-    const scrollEl =
-      (sheetContentRef.current?.closest('.overflow-y-auto') as HTMLElement | null) ??
-      sheetContentRef.current;
-    const scrollPos = scrollEl ? scrollEl.scrollTop : null;
-    fn();
-    if (scrollEl && scrollPos != null) {
-      requestAnimationFrame(() => {
-        scrollEl.scrollTop = scrollPos;
-      });
-      setTimeout(() => {
-        if (scrollEl.scrollTop !== scrollPos) {
-          scrollEl.scrollTop = scrollPos;
-        }
-      }, 0);
-    }
-  }, []);
+  const runWithScrollPreserved = usePreserveScroll(sheetContentRef);
 
   const syncEditFieldsFromProps = React.useCallback(() => {
     setHolderId(card.holderId);

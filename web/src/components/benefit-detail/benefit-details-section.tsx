@@ -6,6 +6,7 @@ import { updateDetailsAction } from '@/actions/instances';
 import type { InstanceView } from '@/domain/instances';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { captureScroll } from '@/components/ui/sheet-helpers';
 import {
   errorMessage,
   formatDate,
@@ -57,21 +58,9 @@ export function DetailsSection({ inst, editable, applied, reload }: DetailsSecti
   const startEditing = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    const scrollParent = sectionRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
-    const scrollPos = scrollParent ? scrollParent.scrollTop : null;
-
+    const restore = captureScroll(sectionRef.current);
     setEditing(true);
-
-    if (scrollParent && scrollPos != null) {
-      requestAnimationFrame(() => {
-        scrollParent.scrollTop = scrollPos;
-      });
-      setTimeout(() => {
-        if (scrollParent.scrollTop !== scrollPos) {
-          scrollParent.scrollTop = scrollPos;
-        }
-      }, 0);
-    }
+    restore();
   };
 
   const cancel = (e?: React.MouseEvent) => {
@@ -79,19 +68,12 @@ export function DetailsSection({ inst, editable, applied, reload }: DetailsSecti
       e.preventDefault();
       e.stopPropagation();
     }
-    const scrollParent = sectionRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
-    const scrollPos = scrollParent ? scrollParent.scrollTop : null;
-
+    const restore = captureScroll(sectionRef.current);
     setForm(toForm(inst));
     setEditing(false);
     setErrors({});
     setServerError(null);
-
-    if (scrollParent && scrollPos != null) {
-      requestAnimationFrame(() => {
-        scrollParent.scrollTop = scrollPos;
-      });
-    }
+    restore();
   };
 
   async function submit(e: React.FormEvent) {
@@ -106,8 +88,7 @@ export function DetailsSection({ inst, editable, applied, reload }: DetailsSecti
     setServerError(null);
     setBusy(true);
 
-    const scrollParent = sectionRef.current?.closest('.overflow-y-auto') as HTMLElement | null;
-    const scrollPos = scrollParent ? scrollParent.scrollTop : null;
+    const restore = captureScroll(sectionRef.current);
 
     try {
       const v = await updateDetailsAction({ instanceId: inst.id, ...r.value });
@@ -115,11 +96,7 @@ export function DetailsSection({ inst, editable, applied, reload }: DetailsSecti
       setEditing(false);
       applied(v);
       void reload();
-      if (scrollParent && scrollPos != null) {
-        requestAnimationFrame(() => {
-          scrollParent.scrollTop = scrollPos;
-        });
-      }
+      restore();
     } catch (err) {
       setServerError(errorMessage(err));
       void reload();

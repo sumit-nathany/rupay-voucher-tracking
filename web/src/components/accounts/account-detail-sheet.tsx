@@ -12,6 +12,7 @@ import {
 } from '@/actions/automation';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetFooter, SheetTrigger } from '@/components/ui/sheet';
+import { usePreserveScroll } from '@/components/ui/sheet-helpers';
 import { MappingDialog, type CardOption } from '@/components/automation/mapping-dialogs';
 import type { PortalAccountView, PortalCardMappingView } from '@/domain/automation';
 import { useRunAction } from '../holders/form-kit';
@@ -55,23 +56,7 @@ export function AccountDetailSheet({
   const [pin, setPin] = React.useState('');
   const [feedback, setFeedback] = React.useState<string | null>(null);
 
-  const runWithScrollPreserved = React.useCallback((fn: () => void) => {
-    const scrollEl =
-      (sheetContentRef.current?.closest('.overflow-y-auto') as HTMLElement | null) ??
-      sheetContentRef.current;
-    const scrollPos = scrollEl ? scrollEl.scrollTop : null;
-    fn();
-    if (scrollEl && scrollPos != null) {
-      requestAnimationFrame(() => {
-        scrollEl.scrollTop = scrollPos;
-      });
-      setTimeout(() => {
-        if (scrollEl.scrollTop !== scrollPos) {
-          scrollEl.scrollTop = scrollPos;
-        }
-      }, 0);
-    }
-  }, []);
+  const runWithScrollPreserved = usePreserveScroll(sheetContentRef);
 
   const syncEditFieldsFromProps = React.useCallback(() => {
     setLabel(account.label);
