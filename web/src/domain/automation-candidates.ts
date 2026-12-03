@@ -9,7 +9,7 @@ import type { Ctx, Database } from '@/lib/context';
 import { today as todayInIST } from '@/lib/periods';
 import { tryDecryptValidPaymentDetails } from '@/lib/card-payment-details';
 import { syncGlobalOrderingQueue } from './ordering-queue';
-import type { CandidateNomination } from './automation';
+import type { CandidateNomination } from './automation-types';
 
 const {
   automationSettings,
