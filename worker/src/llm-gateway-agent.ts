@@ -8,6 +8,19 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const CACHE_FILE = path.resolve(__dirname, '../.learned-selectors.json');
 
+const GEMINI_VISION_MODELS = [
+  'gemini-flash-lite-latest',
+  'gemini-flash-latest',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.7-flash',
+  'gemini-3.8-flash',
+] as const;
+
+/** Module-level negative cache for Gemini models that returned HTTP 404. */
+const unavailableGeminiModels = new Set<string>();
+
 export interface CandidateElement {
   frameIndex: number;
   frameUrl: string;
@@ -422,9 +435,8 @@ export async function consultGeminiVision(
   taskDescription: string,
   apiKey: string,
 ): Promise<{ candidateIndex: number; action: string; reasoning: string } | null> {
-  const models = ['gemini-3.5-flash', 'gemini-flash-lite-latest', 'gemini-3.7-flash'];
-
-  for (const model of models) {
+  for (const model of GEMINI_VISION_MODELS) {
+    if (unavailableGeminiModels.has(model)) continue;
     try {
       console.log(`[llm-agent] Consulting Gemini Vision (${model}) for task: "${taskDescription}"...`);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -480,6 +492,7 @@ Respond ONLY with a valid JSON object matching this schema:
       });
 
       if (!res.ok) {
+        if (res.status === 404) unavailableGeminiModels.add(model);
         console.warn(`[llm-agent] Gemini model ${model} responded with ${res.status}: ${res.statusText}`);
         continue;
       }
@@ -722,9 +735,8 @@ export async function analyzeGatewayScreenWithLLM(
   screenshotBase64: string,
   apiKey: string,
 ): Promise<GatewayScreenAnalysis | null> {
-  const models = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.5-flash'];
-
-  for (const model of models) {
+  for (const model of GEMINI_VISION_MODELS) {
+    if (unavailableGeminiModels.has(model)) continue;
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
       const prompt = `You are an expert payment gateway analyzer helping an automated checkout agent in India.
@@ -773,6 +785,7 @@ Respond in valid JSON only with this schema:
       });
 
       if (!res.ok) {
+        if (res.status === 404) unavailableGeminiModels.add(model);
         continue;
       }
 
@@ -869,8 +882,8 @@ Respond ONLY in valid JSON matching this schema:
   "reasoning": "why clicking this element moves the payment forward"
 }`;
 
-  const models = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.5-flash'];
-  for (const model of models) {
+  for (const model of GEMINI_VISION_MODELS) {
+    if (unavailableGeminiModels.has(model)) continue;
     try {
       console.log(`[llm-agent] 🧠 Consulting Gemini Vision (${model}) to advance payment...`);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -898,7 +911,10 @@ Respond ONLY in valid JSON matching this schema:
         }),
       });
 
-      if (!res.ok) continue;
+      if (!res.ok) {
+        if (res.status === 404) unavailableGeminiModels.add(model);
+        continue;
+      }
 
       const json = (await res.json()) as any;
       const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -1143,15 +1159,8 @@ Respond strictly in valid JSON matching this schema:
   } | null
 }`;
 
-  const availableModels = [
-    'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite',
-    'gemini-3.5-flash',
-    'gemini-flash-lite-latest',
-    'gemini-flash-latest',
-  ];
-
-  for (const model of availableModels) {
+  for (const model of GEMINI_VISION_MODELS) {
+    if (unavailableGeminiModels.has(model)) continue;
     try {
       console.log(`[autonomous-agent] 🧠 Consulting Gemini Vision (${model}) for page state analysis at ${context.stepName}...`);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -1175,7 +1184,10 @@ Respond strictly in valid JSON matching this schema:
         }),
       });
 
-      if (!res.ok) continue;
+      if (!res.ok) {
+        if (res.status === 404) unavailableGeminiModels.add(model);
+        continue;
+      }
 
       const json = (await res.json()) as any;
       const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -1281,8 +1293,6 @@ export async function handlePostPaymentTransition(
   const maxSteps = Math.min(20, Math.ceil(maxWaitSec / 3));
 
   for (let step = 1; step <= maxSteps; step++) {
-    await activePage.waitForTimeout(1500);
-
     // 1. Popup / Multi-tab detection
     const popup = options?.popupTracker?.page || options?.context?.pages().find((p) => p !== initialPage && !p.isClosed());
     if (popup) {
@@ -1541,6 +1551,9 @@ export async function handlePostPaymentTransition(
     stepRecord.outcome = 'Waiting for transition';
     trajectory.push(stepRecord);
     logTrajectoryStep(stepRecord);
+    if (step < maxSteps) {
+      await activePage.waitForTimeout(1500);
+    }
   }
 
   saveTrajectoryToDisk(trajectory, instanceId);

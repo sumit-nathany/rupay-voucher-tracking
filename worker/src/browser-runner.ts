@@ -672,7 +672,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     context = await chromium.launchPersistentContext(userDataDir, {
       channel: 'chrome',
       headless,
-      slowMo: 15,
+      slowMo: headless ? 0 : 15,
       viewport: { width: 1366, height: 860 },
       ignoreDefaultArgs: ['--enable-automation'],
       args: launchArgs,
@@ -681,7 +681,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     console.warn('[runner] Launching with system Google Chrome failed, falling back to bundled Chromium:', err);
     context = await chromium.launchPersistentContext(userDataDir, {
       headless,
-      slowMo: 15,
+      slowMo: headless ? 0 : 15,
       viewport: { width: 1366, height: 860 },
       ignoreDefaultArgs: ['--enable-automation'],
       args: launchArgs,
@@ -765,7 +765,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   });
 
   console.log('Navigating to https://rupayselect.truztee.com ...');
-  await page.goto('https://rupayselect.truztee.com/#/offers', { waitUntil: 'networkidle' });
+  await page.goto('https://rupayselect.truztee.com/#/offers', { waitUntil: 'domcontentloaded' });
 
   // Check if session is already active and verify it belongs to the intended account
   const cookies = await context.cookies();
@@ -811,7 +811,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
         } catch {}
       }).catch(() => {});
 
-      await page.goto('https://rupayselect.truztee.com/#/login', { waitUntil: 'networkidle' });
+      await page.goto('https://rupayselect.truztee.com/#/login', { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(2000);
       jwtCookie = undefined;
     }
@@ -852,7 +852,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
       //
       // All CAPTCHA solving is delegated to the external ReCaptcha Solver
       // service. The worker never solves challenges itself.
-      if (!autoSolveInitiated && sec >= 1) {
+      if (!autoSolveInitiated && sec === 0) {
         autoSolveInitiated = true;
         console.log('[captcha] Using the shared solving service.');
         // The service opens the portal in its own browser, so it has to be
@@ -2122,7 +2122,6 @@ async function addCardToPortalAccount(
       }
 
       console.log('\n🎉 Order completed and confirmed. Closing browser cleanly...');
-      await page.waitForTimeout(1500).catch(() => {});
       console.log('✓ Automation finished cleanly.');
       return {
         attempted: true,
@@ -2193,8 +2192,6 @@ async function addCardToPortalAccount(
       : `Transaction initiated on portal (${initiatedOrderId || 'N/A'}) but confirmation was not received. Current URL: ${finalUrl.slice(0, 100)}`;
     await notifyTelegramFailure(failureReason, errorDetail, activePaymentPage);
 
-    await activePaymentPage.waitForTimeout(2000).catch(() => {});
-
     return {
       attempted: true,
       accountLabel: account.label,
@@ -2231,7 +2228,6 @@ async function addCardToPortalAccount(
     );
   }
 
-  await activePaymentPage.waitForTimeout(2000).catch(() => {});
   console.log('Done.');
   return {
     attempted: true,

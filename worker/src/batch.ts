@@ -78,7 +78,7 @@ async function main() {
   }
   console.log('[worker] captcha: external solving service configured and reachable');
 
-  const client = postgres(dbUrl, { max: 2 });
+  const client = postgres(dbUrl, { max: 5 });
   const db = drizzle(client, { schema }) as unknown as Database;
 
   console.log(`[worker] Batch run starting at ${new Date().toISOString()}`);

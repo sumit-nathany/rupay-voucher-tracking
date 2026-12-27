@@ -58,7 +58,7 @@ async function startDaemon() {
     process.exit(1);
   }
 
-  const client = postgres(dbUrl, { max: 2 });
+  const client = postgres(dbUrl, { max: 5 });
   const db = drizzle(client, { schema }) as unknown as Database;
 
   console.log('🤖 RuPay Automation Daemon started.');
