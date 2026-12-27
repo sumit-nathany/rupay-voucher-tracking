@@ -16,6 +16,16 @@ import { SaleSection } from './benefit-sale-section';
 
 const instanceCache = new Map<string, InstanceView>();
 
+const IST_DATETIME_FORMAT = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
 // Props contract is relied on by the Benefits page. Do not change.
 export interface BenefitDrawerProps {
   instanceId: string | null;
@@ -277,7 +287,7 @@ function PortalRefusalNotice({
         ) : null}
         {inst.portalRefusalAt ? (
           <span className="block text-muted-foreground/80">
-            Recorded {new Date(inst.portalRefusalAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST
+            Recorded {IST_DATETIME_FORMAT.format(new Date(inst.portalRefusalAt))} IST
           </span>
         ) : null}
       </p>

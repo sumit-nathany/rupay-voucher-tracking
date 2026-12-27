@@ -51,11 +51,23 @@ export function CatalogAdminShell({
     return data.variants.filter((v) => activeVariantIds.has(v.id));
   }, [data.variants, filteredTypes, isFiltered]);
 
+  const curationCounts = React.useMemo(() => {
+    let curated = 0;
+    let uncurated = 0;
+    let noBenefits = 0;
+    for (const t of data.types) {
+      if (t.curationStatus === 'curated') curated++;
+      else if (t.curationStatus === 'uncurated') uncurated++;
+      else if (t.curationStatus === 'no_benefits') noBenefits++;
+    }
+    return { all: data.types.length, curated, uncurated, noBenefits };
+  }, [data.types]);
+
   const filterChips: Array<{ value: CurationFilter; label: string }> = [
-    { value: 'all', label: `All (${data.types.length})` },
-    { value: 'curated', label: `Curated (${data.types.filter((t) => t.curationStatus === 'curated').length})` },
-    { value: 'uncurated', label: `Unverified (${data.types.filter((t) => t.curationStatus === 'uncurated').length})` },
-    { value: 'no_benefits', label: `No benefits (${data.types.filter((t) => t.curationStatus === 'no_benefits').length})` },
+    { value: 'all', label: `All (${curationCounts.all})` },
+    { value: 'curated', label: `Curated (${curationCounts.curated})` },
+    { value: 'uncurated', label: `Unverified (${curationCounts.uncurated})` },
+    { value: 'no_benefits', label: `No benefits (${curationCounts.noBenefits})` },
   ];
 
   return (

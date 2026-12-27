@@ -25,6 +25,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
+const PROFILE_DATETIME_FORMAT = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
 export function ProfileView({ initialData }: { initialData: UserProfileView }) {
   const [profile, setProfile] = useState<UserProfileView>(initialData);
 
@@ -110,10 +115,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return '—';
     try {
-      return new Date(dateStr).toLocaleString(undefined, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      });
+      return PROFILE_DATETIME_FORMAT.format(new Date(dateStr));
     } catch {
       return dateStr;
     }

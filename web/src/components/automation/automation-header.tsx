@@ -25,6 +25,19 @@ import {
   triggerManualOrderAction,
 } from '@/actions/automation';
 
+const IST_TIME_FORMAT = new Intl.DateTimeFormat('en-IN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: true,
+  timeZone: 'Asia/Kolkata',
+});
+
+const IST_DATE_FORMAT = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'Asia/Kolkata',
+});
+
 export interface NextRunView {
   eligibleNow: boolean;
   nextRunAt: string | null;
@@ -88,17 +101,8 @@ export function AutomationHeader({
     tomorrow.setDate(tomorrow.getDate() + 1);
     const isTomorrow = nextRunDate.toDateString() === tomorrow.toDateString();
 
-    const timeStr = nextRunDate.toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-      timeZone: 'Asia/Kolkata',
-    });
-    const dateStr = nextRunDate.toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      timeZone: 'Asia/Kolkata',
-    });
+    const timeStr = IST_TIME_FORMAT.format(nextRunDate);
+    const dateStr = IST_DATE_FORMAT.format(nextRunDate);
     const dayPrefix = isToday ? 'Today' : isTomorrow ? 'Tomorrow' : dateStr;
     formattedUnlockLabel = `${dayPrefix} at ${timeStr} IST`;
   }

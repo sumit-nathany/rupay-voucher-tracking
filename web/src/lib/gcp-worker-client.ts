@@ -28,10 +28,17 @@ export interface CloudWorkerStatus {
   errorMessage?: string;
 }
 
+let cachedKeyB64: string | null = null;
+let cachedAuthClientPromise: ReturnType<GoogleAuth['getClient']> | null = null;
+
 function getGoogleClient() {
   const keyB64 = process.env.GCP_SERVICE_ACCOUNT_KEY;
   if (!keyB64) {
     return null;
+  }
+
+  if (cachedKeyB64 === keyB64 && cachedAuthClientPromise) {
+    return cachedAuthClientPromise;
   }
 
   try {
@@ -40,7 +47,9 @@ function getGoogleClient() {
       credentials,
       scopes: ['https://www.googleapis.com/auth/cloud-platform'],
     });
-    return auth.getClient();
+    cachedKeyB64 = keyB64;
+    cachedAuthClientPromise = auth.getClient();
+    return cachedAuthClientPromise;
   } catch (err) {
     console.error('[gcp-client] Error parsing GCP_SERVICE_ACCOUNT_KEY:', err);
     return null;
