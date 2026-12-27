@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
   Gift,
+  Wallet,
   Users,
   CreditCard,
   SlidersHorizontal,
@@ -32,6 +33,7 @@ export interface NavItem {
 export const primaryLinks: NavItem[] = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard, hint: 'Overview' },
   { href: '/benefits', label: 'Benefits', icon: Gift, hint: 'Every voucher' },
+  { href: '/wallet', label: 'Wallet', icon: Wallet, hint: 'Ready coupons' },
   { href: '/cards', label: 'Cards', icon: CreditCard, hint: 'Plastic' },
   { href: '/accounts', label: 'Accounts', icon: KeyRound, hint: 'Portal logins' },
   { href: '/automation', label: 'Automation', icon: Bot, hint: 'Auto ordering' },

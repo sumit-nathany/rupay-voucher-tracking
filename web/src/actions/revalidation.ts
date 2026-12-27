@@ -10,7 +10,7 @@ import { revalidatePath } from 'next/cache';
 
 const ROUTE_SCOPES = {
   /** Card CRUD — touches nearly every route. */
-  cards: ['/', '/benefits', '/cards', '/holders', '/overrides', '/automation'],
+  cards: ['/', '/benefits', '/wallet', '/cards', '/holders', '/overrides', '/automation'],
   /** Override CRUD. */
   overrides: ['/overrides', '/cards'],
   /** Portal account mutations that cascade to multiple views. */
@@ -20,9 +20,9 @@ const ROUTE_SCOPES = {
   /** Portal account + automation (non-cascading). */
   accountsLight: ['/automation', '/accounts'],
   /** Benefit instance status changes. */
-  instances: ['/', '/benefits'],
+  instances: ['/', '/benefits', '/wallet'],
   /** Benefit valuation changes. */
-  valuation: ['/', '/benefits', '/overrides', '/automation'],
+  valuation: ['/', '/benefits', '/wallet', '/overrides', '/automation'],
   /** Reminder / notification settings. */
   reminders: ['/profile', '/', '/benefits'],
   /** Catalog admin approvals. */
