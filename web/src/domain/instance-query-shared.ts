@@ -312,6 +312,12 @@ export interface MerchantFilterOption {
   label: string;
 }
 
+export interface InstanceFilterOptions {
+  categories: CategoryFilterOption[];
+  merchants: MerchantFilterOption[];
+  benefits: BenefitFilterOption[];
+}
+
 // ── shared internals ────────────────────────────────────────────────────────
 
 export const num = (s: string | null): number | null => (s == null ? null : Number(s));
@@ -486,7 +492,7 @@ export const effectiveValueSql = sql<string>`COALESCE(
   0
 )`;
 
-export function withValuationJoins<T extends PgSelect>(qb: T, workspaceId: string) {
+function withBaseValuationJoins<T extends PgSelect>(qb: T, workspaceId: string) {
   return qb
     .leftJoin(
       benefitCatalogVersions,
@@ -499,18 +505,21 @@ export function withValuationJoins<T extends PgSelect>(qb: T, workspaceId: strin
         eq(cardBenefitOverrides.id, benefitInstances.overrideId),
         eq(cardBenefitOverrides.workspaceId, workspaceId),
       ),
-    )
-    .leftJoin(
-      benefitValueOverrides,
-      and(
-        eq(benefitValueOverrides.workspaceId, workspaceId),
-        sql`lower(trim(${benefitValueOverrides.benefitName})) = lower(trim(coalesce(${benefitOptions.offerName}, ${cardBenefitOverrides.exactBenefit}, ${benefitCatalogVersions.exactBenefit})))`,
-      ),
     );
 }
 
-export function buildFilteredQueryJoins<T extends PgSelect>(qb: T, workspaceId: string) {
-  return withValuationJoins(
+export function withValuationJoins<T extends PgSelect>(qb: T, workspaceId: string) {
+  return withBaseValuationJoins(qb, workspaceId).leftJoin(
+    benefitValueOverrides,
+    and(
+      eq(benefitValueOverrides.workspaceId, workspaceId),
+      sql`lower(trim(${benefitValueOverrides.benefitName})) = lower(trim(coalesce(${benefitOptions.offerName}, ${cardBenefitOverrides.exactBenefit}, ${benefitCatalogVersions.exactBenefit})))`,
+    ),
+  );
+}
+
+function buildBaseQueryJoins<T extends PgSelect>(qb: T, workspaceId: string) {
+  return withBaseValuationJoins(
     qb
       .innerJoin(cards, and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, workspaceId)))
       .innerJoin(cardHolders, and(eq(cardHolders.id, cards.holderId), eq(cardHolders.workspaceId, workspaceId)))
@@ -520,6 +529,16 @@ export function buildFilteredQueryJoins<T extends PgSelect>(qb: T, workspaceId: 
         and(eq(portalAccounts.id, benefitInstances.portalAccountId), eq(portalAccounts.workspaceId, workspaceId)),
       ),
     workspaceId,
+  );
+}
+
+export function buildFilteredQueryJoins<T extends PgSelect>(qb: T, workspaceId: string) {
+  return buildBaseQueryJoins(qb, workspaceId).leftJoin(
+    benefitValueOverrides,
+    and(
+      eq(benefitValueOverrides.workspaceId, workspaceId),
+      sql`lower(trim(${benefitValueOverrides.benefitName})) = lower(trim(coalesce(${benefitOptions.offerName}, ${cardBenefitOverrides.exactBenefit}, ${benefitCatalogVersions.exactBenefit})))`,
+    ),
   );
 }
 
@@ -545,31 +564,148 @@ export async function queryWithTotal(
   where: SQL | undefined,
   opts: { limit: number; offset: number },
 ): Promise<{ items: InstanceListItem[]; total: number }> {
-  const rows = await buildFilteredQueryJoins(
-    ctx.db
-      .select({
-        ...selection,
-        totalCount: sql<number>`count(*) over()::int`,
-      })
-      .from(benefitInstances)
-      .$dynamic(),
-    ctx.workspaceId,
-  )
-    .where(and(eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false), where))
-    .orderBy(
-      asc(benefitInstances.periodEnd),
-      sql`lower(coalesce(${benefitCatalogVersions.benefitType}, ${cardBenefitOverrides.benefitType}, ''))`,
-      sql`lower(coalesce(${benefitCatalogVersions.exactBenefit}, ${cardBenefitOverrides.exactBenefit}))`,
-      asc(cardHolders.name),
-      asc(cards.displayName),
-      asc(benefitInstances.instanceNumber),
-      asc(benefitInstances.id),
+  // Defer the benefit_value_overrides join (lower(trim(coalesce(...)))) until
+  // after LIMIT/OFFSET because bvo is never referenced in WHERE or ORDER BY.
+  const paged = ctx.db.$with('paged').as(
+    buildBaseQueryJoins(
+      ctx.db
+        .select({
+          id: sql<string>`${benefitInstances.id}`.as('instance_id'),
+          benefitId: sql<string | null>`${benefitInstances.benefitId}`.as('inst_benefit_id'),
+          overrideId: sql<string | null>`${benefitInstances.overrideId}`.as('override_id'),
+          generatedFromVersion: sql<string | null>`${benefitInstances.generatedFromVersion}`.as('generated_from_version'),
+          chosenOptionId: sql<string | null>`${benefitInstances.chosenOptionId}`.as('chosen_option_id'),
+          status: sql<string>`${benefitInstances.orderStatus}`.as('order_status'),
+          periodStart: sql<string>`${benefitInstances.periodStart}`.as('period_start'),
+          periodEnd: sql<string>`${benefitInstances.periodEnd}`.as('period_end'),
+          periodLabel: sql<string>`${benefitInstances.periodLabel}`.as('period_label'),
+          instanceNumber: sql<number>`${benefitInstances.instanceNumber}`.as('instance_number'),
+          orderDeadline: sql<string>`${benefitInstances.orderDeadline}`.as('order_deadline'),
+          orderDate: sql<string | null>`${benefitInstances.orderDate}`.as('order_date'),
+          expiryDate: sql<string | null>`${benefitInstances.expiryDate}`.as('expiry_date'),
+          cashValue: sql<string | null>`${benefitInstances.cashValue}`.as('cash_value'),
+          soldFor: sql<string | null>`${benefitInstances.soldFor}`.as('sold_for'),
+          rupayBookingId: sql<string | null>`${benefitInstances.rupayBookingId}`.as('rupay_booking_id'),
+          comments: sql<string | null>`${benefitInstances.comments}`.as('comments'),
+          pRefusal: sql<string | null>`${benefitInstances.portalRefusal}`.as('p_refusal'),
+          pRefusalSource: sql<string | null>`${benefitInstances.portalRefusalSource}`.as('p_refusal_source'),
+          pRefusalDetail: sql<string | null>`${benefitInstances.portalRefusalDetail}`.as('p_refusal_detail'),
+          pRefusalAt: sql<Date | null>`${benefitInstances.portalRefusalAt}`.as('p_refusal_at'),
+          hasCode: sql<boolean>`${benefitInstances.codeEncrypted} IS NOT NULL`.as('has_code'),
+          vType: sql<string | null>`${benefitCatalogVersions.benefitType}`.as('v_type'),
+          vProvider: sql<string | null>`${benefitCatalogVersions.benefitProvider}`.as('v_provider'),
+          vName: sql<string | null>`${benefitCatalogVersions.exactBenefit}`.as('v_name'),
+          vFreq: sql<string | null>`${benefitCatalogVersions.frequency}`.as('v_freq'),
+          vValue: sql<string | null>`${benefitCatalogVersions.defaultCashValue}`.as('v_value'),
+          vOfferKind: sql<string | null>`${benefitCatalogVersions.offerKind}`.as('v_offer_kind'),
+          oType: sql<string | null>`${cardBenefitOverrides.benefitType}`.as('o_type'),
+          oProvider: sql<string | null>`${cardBenefitOverrides.benefitProvider}`.as('o_provider'),
+          oName: sql<string | null>`${cardBenefitOverrides.exactBenefit}`.as('o_name'),
+          oFreq: sql<string | null>`${cardBenefitOverrides.frequency}`.as('o_freq'),
+          oValue: sql<string | null>`${cardBenefitOverrides.defaultCashValue}`.as('o_value'),
+          oOfferKind: sql<string | null>`${cardBenefitOverrides.offerKind}`.as('o_offer_kind'),
+          cProvider: sql<string | null>`${benefitOptions.provider}`.as('c_provider'),
+          cName: sql<string | null>`${benefitOptions.offerName}`.as('c_name'),
+          cValue: sql<string | null>`${benefitOptions.cashValue}`.as('c_value'),
+          cardId: sql<string>`${cards.id}`.as('card_id'),
+          cardName: sql<string>`${cards.displayName}`.as('card_name'),
+          cardLastDigits: sql<string | null>`${cards.lastDigits}`.as('card_last_digits'),
+          cardTypeName: sql<string>`${bankCardTypes.displayName}`.as('card_type_name'),
+          portalAccountId: sql<string | null>`${benefitInstances.portalAccountId}`.as('portal_account_id'),
+          portalAccountLabel: sql<string | null>`${portalAccounts.label}`.as('portal_account_label'),
+          holderId: sql<string>`${cardHolders.id}`.as('holder_id'),
+          holderName: sql<string>`${cardHolders.name}`.as('holder_name'),
+          totalCount: sql<number>`count(*) over()::int`.as('total_count'),
+        })
+        .from(benefitInstances)
+        .$dynamic(),
+      ctx.workspaceId,
     )
-    .limit(opts.limit)
-    .offset(opts.offset);
+      .where(and(eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false), where))
+      .orderBy(
+        asc(benefitInstances.periodEnd),
+        sql`lower(coalesce(${benefitCatalogVersions.benefitType}, ${cardBenefitOverrides.benefitType}, ''))`,
+        sql`lower(coalesce(${benefitCatalogVersions.exactBenefit}, ${cardBenefitOverrides.exactBenefit}))`,
+        asc(cardHolders.name),
+        asc(cards.displayName),
+        asc(benefitInstances.instanceNumber),
+        asc(benefitInstances.id),
+      )
+      .limit(opts.limit)
+      .offset(opts.offset),
+  );
+
+  const rows = await ctx.db
+    .with(paged)
+    .select({
+      id: paged.id,
+      benefitId: paged.benefitId,
+      overrideId: paged.overrideId,
+      generatedFromVersion: paged.generatedFromVersion,
+      chosenOptionId: paged.chosenOptionId,
+      status: paged.status,
+      periodStart: paged.periodStart,
+      periodEnd: paged.periodEnd,
+      periodLabel: paged.periodLabel,
+      instanceNumber: paged.instanceNumber,
+      orderDeadline: paged.orderDeadline,
+      orderDate: paged.orderDate,
+      expiryDate: paged.expiryDate,
+      cashValue: paged.cashValue,
+      soldFor: paged.soldFor,
+      rupayBookingId: paged.rupayBookingId,
+      comments: paged.comments,
+      pRefusal: paged.pRefusal,
+      pRefusalSource: paged.pRefusalSource,
+      pRefusalDetail: paged.pRefusalDetail,
+      pRefusalAt: paged.pRefusalAt,
+      hasCode: paged.hasCode,
+      vType: paged.vType,
+      vProvider: paged.vProvider,
+      vName: paged.vName,
+      vFreq: paged.vFreq,
+      vValue: paged.vValue,
+      vOfferKind: paged.vOfferKind,
+      oType: paged.oType,
+      oProvider: paged.oProvider,
+      oName: paged.oName,
+      oFreq: paged.oFreq,
+      oValue: paged.oValue,
+      oOfferKind: paged.oOfferKind,
+      cProvider: paged.cProvider,
+      cName: paged.cName,
+      cValue: paged.cValue,
+      bvoValue: benefitValueOverrides.customValue,
+      cardId: paged.cardId,
+      cardName: paged.cardName,
+      cardLastDigits: paged.cardLastDigits,
+      cardTypeName: paged.cardTypeName,
+      portalAccountId: paged.portalAccountId,
+      portalAccountLabel: paged.portalAccountLabel,
+      holderId: paged.holderId,
+      holderName: paged.holderName,
+      totalCount: paged.totalCount,
+    })
+    .from(paged)
+    .leftJoin(
+      benefitValueOverrides,
+      and(
+        eq(benefitValueOverrides.workspaceId, ctx.workspaceId),
+        sql`lower(trim(${benefitValueOverrides.benefitName})) = lower(trim(coalesce(${paged.cName}, ${paged.oName}, ${paged.vName})))`,
+      ),
+    )
+    .orderBy(
+      asc(paged.periodEnd),
+      sql`lower(coalesce(${paged.vType}, ${paged.oType}, ''))`,
+      sql`lower(coalesce(${paged.vName}, ${paged.oName}))`,
+      asc(paged.holderName),
+      asc(paged.cardName),
+      asc(paged.instanceNumber),
+      asc(paged.id),
+    );
 
   return {
-    items: rows.map((r) => toItem(r, ctx.today)),
+    items: rows.map((r) => toItem(r as SelRow, ctx.today)),
     total: rows.length > 0 ? Number(rows[0].totalCount) : 0,
   };
 }

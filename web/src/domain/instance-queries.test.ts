@@ -18,7 +18,9 @@ import {
   getDashboardPeriodSummary,
   getDashboardRedeemedValues,
   getDashboardSummary,
+  listBenefitFilterOptions,
   listCategoryFilterOptions,
+  listInstanceFilterOptions,
   listInstances,
   listInstancesPage,
   listMerchantFilterOptions,
@@ -1061,6 +1063,67 @@ describe('discount coupons', () => {
       const noMatch = await listInstancesPage(ctx, { view: Q3, search: '100%_literal\\match', limit: 10, offset: 0 });
       expect(noMatch.items).toEqual([]);
       expect(noMatch.total).toBe(0);
+    });
+
+    it('listInstanceFilterOptions matches individual filter option queries and isolates tenants', async () => {
+      const [combined, cats, merchs, bens] = await Promise.all([
+        listInstanceFilterOptions(A),
+        listCategoryFilterOptions(A),
+        listMerchantFilterOptions(A),
+        listBenefitFilterOptions(A),
+      ]);
+      expect(combined.categories).toEqual(cats);
+      expect(combined.merchants).toEqual(merchs);
+      expect(combined.benefits).toEqual(bens);
+
+      // Narrowed by card
+      const [cardCombined, cardCats, cardMerchs, cardBens] = await Promise.all([
+        listInstanceFilterOptions(A, { cardId: cardA2 }),
+        listCategoryFilterOptions(A, { cardId: cardA2 }),
+        listMerchantFilterOptions(A, { cardId: cardA2 }),
+        listBenefitFilterOptions(A, { cardId: cardA2 }),
+      ]);
+      expect(cardCombined.categories).toEqual(cardCats);
+      expect(cardCombined.merchants).toEqual(cardMerchs);
+      expect(cardCombined.benefits).toEqual(cardBens);
+
+      // Narrowed by holder
+      const [holderCombined, holderCats, holderMerchs, holderBens] = await Promise.all([
+        listInstanceFilterOptions(A, { holderId: holderA2 }),
+        listCategoryFilterOptions(A, { holderId: holderA2 }),
+        listMerchantFilterOptions(A, { holderId: holderA2 }),
+        listBenefitFilterOptions(A, { holderId: holderA2 }),
+      ]);
+      expect(holderCombined.categories).toEqual(holderCats);
+      expect(holderCombined.merchants).toEqual(holderMerchs);
+      expect(holderCombined.benefits).toEqual(holderBens);
+
+      // Cross-tenant forged card/holder returns empty options
+      const cross = await listInstanceFilterOptions(A, { cardId: cardB });
+      expect(cross).toEqual({ categories: [], merchants: [], benefits: [] });
+    });
+
+    it('listInstancesPage applies benefitValueOverrides identically after LIMIT/OFFSET', async () => {
+      const [ov] = await db.insert(benefitValueOverrides).values({
+        workspaceId: A.workspaceId,
+        benefitName: 'Alpha Spa',
+        customValue: '375.00',
+      }).returning();
+      try {
+        const full = await listInstances(A, { view: Q3, scope: 'lifetime', offerFilter: 'all' });
+        const page = await listInstancesPage(A, {
+          view: Q3,
+          scope: 'lifetime',
+          offerFilter: 'all',
+          limit: full.length,
+          offset: 0,
+        });
+        expect(page.total).toBe(full.length);
+        expect(page.items).toEqual(full);
+        expect(page.items.some((x) => x.benefitName === 'Alpha Spa' && x.customDefaultValue === 375)).toBe(true);
+      } finally {
+        await db.delete(benefitValueOverrides).where(eq(benefitValueOverrides.id, ov.id));
+      }
     });
   });
 });

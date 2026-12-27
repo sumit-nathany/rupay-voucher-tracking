@@ -8,6 +8,7 @@ import {
   getOrRunEnsureWithCooldown,
   getOrSetDeskEmptyCache,
   getOrSetAttentionCountsCache,
+  getOrSetWorkspaceCache,
 } from '@/lib/workspace-cache';
 import { withAction } from './action-utils';
 import type { Ctx } from '@/lib/context';
@@ -138,4 +139,18 @@ export async function listCategoryFilterOptionsAction(input?: Parameters<typeof 
 
 export async function listMerchantFilterOptionsAction(input?: Parameters<typeof q.listMerchantFilterOptions>[1]) {
   return q.listMerchantFilterOptions(await getCtx(), input);
+}
+
+function filterOptionsCacheKey(input?: Parameters<typeof q.listInstanceFilterOptions>[1]): string {
+  const holders = [...(input?.holderId ? [input.holderId] : []), ...(input?.holderIds ?? [])].sort().join(',');
+  const cards = [...(input?.cardId ? [input.cardId] : []), ...(input?.cardIds ?? [])].sort().join(',');
+  return `filterOptions:${holders}:${cards}`;
+}
+
+export async function listInstanceFilterOptionsAction(input?: Parameters<typeof q.listInstanceFilterOptions>[1]) {
+  const ctx = await getCtx();
+  const key = filterOptionsCacheKey(input);
+  return getOrSetWorkspaceCache(ctx.db, ctx.workspaceId, key, () =>
+    q.listInstanceFilterOptions(ctx, input),
+  );
 }

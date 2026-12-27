@@ -4,9 +4,11 @@ import {
   getOrRunEnsureWithCooldown,
   getOrSetDeskEmptyCache,
   getOrSetAttentionCountsCache,
+  getOrSetWorkspaceCache,
   invalidateEnsureCooldown,
   invalidateDeskEmptyCache,
   invalidateAttentionCountsCache,
+  invalidateFilterOptionsCache,
   invalidateWorkspaceCache,
 } from './workspace-cache';
 
@@ -156,5 +158,24 @@ describe('workspace-cache', () => {
     const callsBefore = compute.mock.calls.length;
     await getOrSetDeskEmptyCache(fakeDb, 'ws-live', compute, 60_000);
     expect(compute).toHaveBeenCalledTimes(callsBefore);
+  });
+
+  it('caches generic workspace entries and invalidates filterOptions per workspace', async () => {
+    const fakeDb = {} as unknown as Database;
+    const compute = vi.fn().mockResolvedValue({ categories: [], merchants: [], benefits: [] });
+
+    await getOrSetWorkspaceCache(fakeDb, 'ws-1', 'filterOptions::', compute, 5000);
+    await getOrSetWorkspaceCache(fakeDb, 'ws-1', 'filterOptions::', compute, 5000);
+    await getOrSetWorkspaceCache(fakeDb, 'ws-2', 'filterOptions::', compute, 5000);
+    expect(compute).toHaveBeenCalledTimes(2);
+
+    invalidateFilterOptionsCache(fakeDb, 'ws-1');
+    await getOrSetWorkspaceCache(fakeDb, 'ws-1', 'filterOptions::', compute, 5000);
+    await getOrSetWorkspaceCache(fakeDb, 'ws-2', 'filterOptions::', compute, 5000);
+    expect(compute).toHaveBeenCalledTimes(3);
+
+    invalidateWorkspaceCache(fakeDb, 'ws-2');
+    await getOrSetWorkspaceCache(fakeDb, 'ws-2', 'filterOptions::', compute, 5000);
+    expect(compute).toHaveBeenCalledTimes(4);
   });
 });
