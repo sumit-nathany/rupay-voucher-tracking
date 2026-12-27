@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -25,16 +26,35 @@ import type { RevealedCode } from '@/domain/instances';
 import type { UpdatedExpiryEntry } from '@/domain/voucher-expiry-sync';
 import type { UnusedCouponItem } from '@/domain/wallet';
 import { cn } from '@/lib/utils';
-import { WoohooSyncDialog } from './woohoo-sync-dialog';
+
+const WoohooSyncDialog = dynamic(
+  () => import('./woohoo-sync-dialog').then((m) => m.WoohooSyncDialog),
+  { ssr: false },
+);
 
 const UNDO_TIMEOUT_MS = 8_000;
 const COPIED_TIMEOUT_MS = 2_000;
 const CODE_MASK = '••••••••';
+const VISIBLE_STEP = 40;
+const IST_ISO_FORMATTER = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+
+export type WalletCouponItem = Pick<
+  UnusedCouponItem,
+  | 'id'
+  | 'merchant'
+  | 'benefitName'
+  | 'benefitType'
+  | 'value'
+  | 'expiryDate'
+  | 'daysUntilExpiry'
+  | 'couponExpired'
+  | 'hasCode'
+>;
 
 type CouponTab = 'active' | 'expired';
 
 interface UndoEntry {
-  item: UnusedCouponItem;
+  item: WalletCouponItem;
   index: number;
 }
 
@@ -43,7 +63,7 @@ function normalize(s: string): string {
 }
 
 function getTodayIstIso(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  return IST_ISO_FORMATTER.format(new Date());
 }
 
 function diffDaysIso(fromIso: string, toIso: string): number {
@@ -56,15 +76,16 @@ export function WalletClient({
   initialItems,
   initialTab = 'active',
 }: {
-  initialItems: UnusedCouponItem[];
+  initialItems: WalletCouponItem[];
   initialTab?: CouponTab;
 }) {
-  const [items, setItems] = React.useState<UnusedCouponItem[]>(initialItems);
+  const [items, setItems] = React.useState<WalletCouponItem[]>(initialItems);
   const [tab, setTab] = React.useState<CouponTab>(initialTab);
   const [query, setQuery] = React.useState('');
   const [selectedCategory, setSelectedCategory] = React.useState<string>('ALL');
   const [selectedMerchant, setSelectedMerchant] = React.useState<string>('ALL');
   const [onlyMissingExpiry, setOnlyMissingExpiry] = React.useState(false);
+  const [visibleCount, setVisibleCount] = React.useState(VISIBLE_STEP);
   const [syncDialogOpen, setSyncDialogOpen] = React.useState(false);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [undoBusy, setUndoBusy] = React.useState(false);
@@ -76,6 +97,25 @@ export function WalletClient({
 
   const undoTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const itemsRef = React.useRef<WalletCouponItem[]>(items);
+  const busyIdRef = React.useRef<string | null>(busyId);
+  const revealingIdRef = React.useRef<string | null>(revealingId);
+
+  React.useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  React.useEffect(() => {
+    busyIdRef.current = busyId;
+  }, [busyId]);
+
+  React.useEffect(() => {
+    revealingIdRef.current = revealingId;
+  }, [revealingId]);
+
+  React.useEffect(() => {
+    setVisibleCount(VISIBLE_STEP);
+  }, [tab, query, selectedCategory, selectedMerchant, onlyMissingExpiry]);
 
   React.useEffect(() => {
     setTab(initialTab);
@@ -185,16 +225,33 @@ export function WalletClient({
     }
   }, [merchants, selectedMerchant]);
 
+  const haystackById = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of items) {
+      map.set(item.id, `${item.merchant} ${item.benefitName} ${item.benefitType}`.toLowerCase());
+    }
+    return map;
+  }, [items]);
+
   const filteredItems = React.useMemo(() => {
     const q = normalize(query);
     return categoryItems.filter((item) => {
       if (onlyMissingExpiry && item.expiryDate != null) return false;
       if (selectedMerchant !== 'ALL' && item.merchant !== selectedMerchant) return false;
       if (!q) return true;
-      const hay = [item.merchant, item.benefitName, item.benefitType].join(' ').toLowerCase();
-      return hay.includes(q);
+      return (haystackById.get(item.id) ?? '').includes(q);
     });
-  }, [categoryItems, onlyMissingExpiry, selectedMerchant, query]);
+  }, [categoryItems, onlyMissingExpiry, selectedMerchant, query, haystackById]);
+
+  const visibleItems = React.useMemo(
+    () => filteredItems.slice(0, visibleCount),
+    [filteredItems, visibleCount],
+  );
+  const remainingCount = filteredItems.length - visibleItems.length;
+
+  const copiedSepIdx = copiedKey ? copiedKey.lastIndexOf(':') : -1;
+  const copiedItemId = copiedSepIdx >= 0 ? copiedKey!.slice(0, copiedSepIdx) : null;
+  const copiedField = copiedSepIdx >= 0 ? copiedKey!.slice(copiedSepIdx + 1) : null;
 
   const totalValue = React.useMemo(
     () => filteredItems.reduce((sum, item) => sum + item.value, 0),
@@ -214,7 +271,7 @@ export function WalletClient({
     setOnlyMissingExpiry(false);
   }
 
-  function applySyncedExpiries(entries: UpdatedExpiryEntry[]) {
+  const applySyncedExpiries = React.useCallback((entries: UpdatedExpiryEntry[]) => {
     const byId = new Map(entries.map((e) => [e.id, e]));
     setItems((prev) =>
       prev.map((x) => {
@@ -228,10 +285,11 @@ export function WalletClient({
         };
       }),
     );
-  }
+  }, []);
 
-  async function revealCode(itemId: string) {
-    if (revealingId) return;
+  const revealCode = React.useCallback(async (itemId: string) => {
+    if (revealingIdRef.current) return;
+    revealingIdRef.current = itemId;
     setActionError(null);
     setRevealingId(itemId);
     try {
@@ -244,11 +302,12 @@ export function WalletClient({
     } catch {
       setActionError('Could not reveal the code. Please try again.');
     } finally {
+      revealingIdRef.current = null;
       setRevealingId(null);
     }
-  }
+  }, []);
 
-  async function copyText(text: string, key: string) {
+  const copyText = React.useCallback(async (text: string, key: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(key);
@@ -257,48 +316,55 @@ export function WalletClient({
     } catch {
       setActionError('Copy failed. Tap and hold the code to copy manually.');
     }
-  }
+  }, []);
 
-  function scheduleUndoDismiss() {
+  const scheduleUndoDismiss = React.useCallback(() => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     undoTimerRef.current = setTimeout(() => setUndoEntry(null), UNDO_TIMEOUT_MS);
-  }
+  }, []);
 
-  async function markUsed(item: UnusedCouponItem) {
-    const index = items.findIndex((x) => x.id === item.id);
-    if (index < 0 || busyId) return;
+  const markUsed = React.useCallback(
+    async (itemId: string) => {
+      const currentItems = itemsRef.current;
+      const index = currentItems.findIndex((x) => x.id === itemId);
+      if (index < 0 || busyIdRef.current) return;
+      const item = currentItems[index];
 
-    setActionError(null);
-    setBusyId(item.id);
-    // Clear any revealed code in memory once marked used.
-    setRevealedById((prev) => {
-      if (!(item.id in prev)) return prev;
-      const next = { ...prev };
-      delete next[item.id];
-      return next;
-    });
-    // Optimistically hide the coupon immediately for fast counter UX.
-    setItems((prev) => prev.filter((x) => x.id !== item.id));
-
-    try {
-      await setStatusAction({ instanceId: item.id, status: 'Coupon Redeemed' });
-      setUndoEntry({ item, index });
-      scheduleUndoDismiss();
-    } catch (err) {
-      // Restore the coupon in place if the server update failed.
-      setItems((prev) => {
-        if (prev.some((x) => x.id === item.id)) return prev;
-        const next = [...prev];
-        next.splice(Math.min(index, next.length), 0, item);
+      busyIdRef.current = itemId;
+      setActionError(null);
+      setBusyId(itemId);
+      // Clear any revealed code in memory once marked used.
+      setRevealedById((prev) => {
+        if (!(itemId in prev)) return prev;
+        const next = { ...prev };
+        delete next[itemId];
         return next;
       });
-      setActionError(
-        err instanceof Error ? err.message : 'Could not mark coupon as used. Please try again.',
-      );
-    } finally {
-      setBusyId(null);
-    }
-  }
+      // Optimistically hide the coupon immediately for fast counter UX.
+      setItems((prev) => prev.filter((x) => x.id !== itemId));
+
+      try {
+        await setStatusAction({ instanceId: itemId, status: 'Coupon Redeemed' });
+        setUndoEntry({ item, index });
+        scheduleUndoDismiss();
+      } catch (err) {
+        // Restore the coupon in place if the server update failed.
+        setItems((prev) => {
+          if (prev.some((x) => x.id === itemId)) return prev;
+          const next = [...prev];
+          next.splice(Math.min(index, next.length), 0, item);
+          return next;
+        });
+        setActionError(
+          err instanceof Error ? err.message : 'Could not mark coupon as used. Please try again.',
+        );
+      } finally {
+        busyIdRef.current = null;
+        setBusyId(null);
+      }
+    },
+    [scheduleUndoDismiss],
+  );
 
   async function undoMarkUsed() {
     if (!undoEntry || undoBusy) return;
@@ -326,7 +392,7 @@ export function WalletClient({
     }
   }
 
-  async function saveExpiry(instanceId: string, nextExpiry: string | null) {
+  const saveExpiry = React.useCallback(async (instanceId: string, nextExpiry: string | null) => {
     const updated = await updateDetailsAction({
       instanceId,
       expiryDate: nextExpiry,
@@ -348,12 +414,12 @@ export function WalletClient({
           : x,
       ),
     );
-  }
+  }, []);
 
   return (
     <div className="space-y-4 pb-24">
       {/* Sticky tab toggle, quick-search & filter bar */}
-      <div className="sticky top-[57px] z-20 -mx-3 border-b border-border/70 bg-background/95 px-3 pb-3 pt-1 backdrop-blur-md sm:mx-0 sm:rounded-2xl sm:border sm:px-4 sm:py-3">
+      <div className="sticky top-[57px] z-20 -mx-3 border-b border-border/70 bg-background/95 px-3 pb-3 pt-1 sm:mx-0 sm:rounded-2xl sm:border sm:px-4 sm:py-3">
         {/* Active vs Expired segmented toggle */}
         <div
           role="tablist"
@@ -611,22 +677,36 @@ export function WalletClient({
             </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {filteredItems.map((item) => (
-              <CouponCard
-                key={item.id}
-                item={item}
-                busy={busyId === item.id}
-                revealed={revealedById[item.id] ?? null}
-                revealing={revealingId === item.id}
-                copiedKey={copiedKey}
-                onReveal={() => void revealCode(item.id)}
-                onCopy={copyText}
-                onMarkUsed={markUsed}
-                onSaveExpiry={saveExpiry}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {visibleItems.map((item) => (
+                <CouponCard
+                  key={item.id}
+                  item={item}
+                  busy={busyId === item.id}
+                  revealed={revealedById[item.id] ?? null}
+                  revealing={revealingId === item.id}
+                  copiedField={copiedItemId === item.id ? copiedField : null}
+                  onReveal={revealCode}
+                  onCopy={copyText}
+                  onMarkUsed={markUsed}
+                  onSaveExpiry={saveExpiry}
+                />
+              ))}
+            </div>
+            {remainingCount > 0 && (
+              <div className="mt-4 flex justify-center">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setVisibleCount((prev) => prev + VISIBLE_STEP)}
+                  className="h-10 rounded-xl px-5 text-sm font-medium"
+                >
+                  Show more ({remainingCount} remaining)
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -660,12 +740,14 @@ export function WalletClient({
           </Button>
         </div>
       )}
-      <WoohooSyncDialog
-        open={syncDialogOpen}
-        onOpenChange={setSyncDialogOpen}
-        missingExpiryCount={missingExpiryCount}
-        onUpdated={applySyncedExpiries}
-      />
+      {syncDialogOpen && (
+        <WoohooSyncDialog
+          open={syncDialogOpen}
+          onOpenChange={setSyncDialogOpen}
+          missingExpiryCount={missingExpiryCount}
+          onUpdated={applySyncedExpiries}
+        />
+      )}
     </div>
   );
 }
@@ -755,25 +837,25 @@ function ExpiryMeta({
   );
 }
 
-function CouponCard({
+const CouponCard = React.memo(function CouponCard({
   item,
   busy,
   revealed,
   revealing,
-  copiedKey,
+  copiedField,
   onReveal,
   onCopy,
   onMarkUsed,
   onSaveExpiry,
 }: {
-  item: UnusedCouponItem;
+  item: WalletCouponItem;
   busy: boolean;
   revealed: RevealedCode | null;
   revealing: boolean;
-  copiedKey: string | null;
-  onReveal: () => void;
+  copiedField: string | null;
+  onReveal: (itemId: string) => void;
   onCopy: (text: string, key: string) => void;
-  onMarkUsed: (item: UnusedCouponItem) => void;
+  onMarkUsed: (itemId: string) => void;
   onSaveExpiry: (instanceId: string, nextExpiry: string | null) => Promise<void>;
 }) {
   const [editingExpiry, setEditingExpiry] = React.useState(false);
@@ -938,13 +1020,13 @@ function CouponCard({
               <CodeBox
                 label="Card Number"
                 value={revealed.number}
-                copied={copiedKey === `${item.id}:num`}
+                copied={copiedField === 'num'}
                 onCopy={() => onCopy(revealed.number!, `${item.id}:num`)}
               />
               <CodeBox
                 label="PIN"
                 value={revealed.pin}
-                copied={copiedKey === `${item.id}:pin`}
+                copied={copiedField === 'pin'}
                 onCopy={() => onCopy(revealed.pin!, `${item.id}:pin`)}
               />
             </div>
@@ -952,7 +1034,7 @@ function CouponCard({
             <CodeBox
               label="Code"
               value={revealed.code}
-              copied={copiedKey === `${item.id}:code`}
+              copied={copiedField === 'code'}
               onCopy={() => onCopy(revealed.code, `${item.id}:code`)}
             />
           )
@@ -966,7 +1048,7 @@ function CouponCard({
               variant="outline"
               size="sm"
               disabled={revealing}
-              onClick={onReveal}
+              onClick={() => void onReveal(item.id)}
               className="h-10 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-semibold"
             >
               {revealing ? (
@@ -989,7 +1071,7 @@ function CouponCard({
         type="button"
         variant="default"
         disabled={busy || savingExpiry}
-        onClick={() => onMarkUsed(item)}
+        onClick={() => void onMarkUsed(item.id)}
         className="mt-auto h-11 w-full gap-2 rounded-xl text-sm font-semibold active:scale-[0.99]"
       >
         {busy ? (
@@ -1001,7 +1083,7 @@ function CouponCard({
       </Button>
     </article>
   );
-}
+});
 
 function CodeBox({
   label,

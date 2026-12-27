@@ -84,29 +84,28 @@ export function OrderQueueSection({
     return Array.from(cardMap.values());
   }, [items, cards]);
 
-  // Compile unique categories from queue items
+  // Compile unique categories from queue items in a single pass (case-insensitive key)
   const categories = useMemo(() => {
-    const catMap = new Map<string, QueueCategorySummary>();
+    const catMap = new Map<string, { name: string; count: number; cardIds: Set<string> }>();
     for (const item of items) {
       const cat = item.benefitType || 'Other';
-      const existing = catMap.get(cat);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        catMap.set(cat, { name: cat, count: 1, cardCount: 0 });
+      const key = cat.toLowerCase();
+      let existing = catMap.get(key);
+      if (!existing) {
+        existing = { name: cat, count: 0, cardIds: new Set<string>() };
+        catMap.set(key, existing);
       }
+      existing.count += 1;
+      existing.cardIds.add(item.cardId);
     }
 
-    for (const [cat, data] of catMap.entries()) {
-      const cardIds = new Set(
-        items
-          .filter((i) => (i.benefitType || 'Other').toLowerCase() === cat.toLowerCase())
-          .map((i) => i.cardId),
-      );
-      data.cardCount = cardIds.size;
-    }
-
-    return Array.from(catMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+    return Array.from(catMap.values())
+      .map(({ name, count, cardIds }): QueueCategorySummary => ({
+        name,
+        count,
+        cardCount: cardIds.size,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [items]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');

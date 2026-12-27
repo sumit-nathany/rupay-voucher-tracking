@@ -232,40 +232,54 @@ function offerKindRank(kind: InstanceListItem['offerKind']) {
   return kind === 'discount' ? 1 : 0;
 }
 
+function compareStr(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 export function sortBenefitItems(items: InstanceListItem[], sort: BenefitSort): InstanceListItem[] {
+  const decorated = items.map((item) => ({
+    item,
+    kind: offerKindRank(item.offerKind),
+    type: (item.benefitType || '').toLowerCase(),
+    name: (item.benefitName || '').toLowerCase(),
+    deadline: item.orderDeadline || '',
+  }));
+
   if (sort === 'time-asc') {
-    return [...items].sort(
+    decorated.sort(
       (a, b) =>
-        offerKindRank(a.offerKind) - offerKindRank(b.offerKind) ||
-        a.periodStart.localeCompare(b.periodStart) ||
-        a.periodEnd.localeCompare(b.periodEnd) ||
-        (a.orderDeadline || '').localeCompare(b.orderDeadline || '') ||
-        b.value - a.value ||
-        (a.benefitType || '').localeCompare(b.benefitType || '', undefined, { sensitivity: 'base' }) ||
-        (a.benefitName || '').localeCompare(b.benefitName || '', undefined, { sensitivity: 'base' }) ||
-        a.id.localeCompare(b.id),
+        a.kind - b.kind ||
+        compareStr(a.item.periodStart, b.item.periodStart) ||
+        compareStr(a.item.periodEnd, b.item.periodEnd) ||
+        compareStr(a.deadline, b.deadline) ||
+        b.item.value - a.item.value ||
+        compareStr(a.type, b.type) ||
+        compareStr(a.name, b.name) ||
+        compareStr(a.item.id, b.item.id),
+    );
+  } else if (sort === 'time-desc') {
+    decorated.sort(
+      (a, b) =>
+        a.kind - b.kind ||
+        compareStr(b.item.periodEnd, a.item.periodEnd) ||
+        compareStr(b.item.periodStart, a.item.periodStart) ||
+        compareStr(b.deadline, a.deadline) ||
+        b.item.value - a.item.value ||
+        compareStr(a.type, b.type) ||
+        compareStr(a.name, b.name) ||
+        compareStr(a.item.id, b.item.id),
+    );
+  } else {
+    const dir = sort === 'value-asc' ? 1 : -1;
+    decorated.sort(
+      (a, b) =>
+        a.kind - b.kind ||
+        dir * (a.item.value - b.item.value) ||
+        compareStr(a.type, b.type) ||
+        compareStr(a.name, b.name) ||
+        compareStr(a.item.id, b.item.id),
     );
   }
-  if (sort === 'time-desc') {
-    return [...items].sort(
-      (a, b) =>
-        offerKindRank(a.offerKind) - offerKindRank(b.offerKind) ||
-        b.periodEnd.localeCompare(a.periodEnd) ||
-        b.periodStart.localeCompare(a.periodStart) ||
-        (b.orderDeadline || '').localeCompare(a.orderDeadline || '') ||
-        b.value - a.value ||
-        (a.benefitType || '').localeCompare(b.benefitType || '', undefined, { sensitivity: 'base' }) ||
-        (a.benefitName || '').localeCompare(b.benefitName || '', undefined, { sensitivity: 'base' }) ||
-        a.id.localeCompare(b.id),
-    );
-  }
-  const dir = sort === 'value-asc' ? 1 : -1;
-  return [...items].sort(
-    (a, b) =>
-      offerKindRank(a.offerKind) - offerKindRank(b.offerKind) ||
-      dir * (a.value - b.value) ||
-      (a.benefitType || '').localeCompare(b.benefitType || '', undefined, { sensitivity: 'base' }) ||
-      (a.benefitName || '').localeCompare(b.benefitName || '', undefined, { sensitivity: 'base' }) ||
-      a.id.localeCompare(b.id),
-  );
+
+  return decorated.map((d) => d.item);
 }

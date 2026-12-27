@@ -132,13 +132,15 @@ export function diffDaysYmd(targetYmd: string, baseYmd: string): number {
   return Math.round((t - b) / MS_PER_DAY);
 }
 
+const IST_HOUR_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata',
+  hour: '2-digit',
+  hour12: false,
+});
+
 /** Current hour (0..23) in Asia/Kolkata. */
 export function currentIstHour(now: Date = new Date()): number {
-  const formatted = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
-    hour: '2-digit',
-    hour12: false,
-  }).format(now);
+  const formatted = IST_HOUR_FORMATTER.format(now);
   const parsed = Number.parseInt(formatted, 10);
   return Number.isFinite(parsed) ? parsed % 24 : 0;
 }
