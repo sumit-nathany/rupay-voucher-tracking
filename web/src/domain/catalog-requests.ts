@@ -162,7 +162,7 @@ export async function approveCatalogCardTypeRequest(
   }
   const p = parsed.data;
 
-  return ctx.db.transaction(async (tx) => {
+  const approved = await ctx.db.transaction(async (tx) => {
     const [req] = await tx
       .select()
       .from(catalogCardTypeRequests)
@@ -214,14 +214,15 @@ export async function approveCatalogCardTypeRequest(
       })
       .where(eq(catalogCardTypeRequests.id, req.id));
 
-    invalidateCatalogCache(ctx.db);
-
     return {
       requestId: req.id,
       bankCardTypeId: createdType.id,
       displayName: createdType.displayName,
     };
   });
+
+  invalidateCatalogCache(ctx.db);
+  return approved;
 }
 
 export async function rejectCatalogCardTypeRequest(
