@@ -5,7 +5,7 @@ import { getCtx } from '@/lib/session';
 import * as d from '@/domain/instances';
 import { tryFillExpiryForInstance } from '@/domain/voucher-expiry-sync';
 import { getWoohooSessionFromEnv } from '@/lib/voucher-check';
-import { invalidateAttentionCountsCache } from '@/lib/workspace-cache';
+import { invalidateAttentionCountsCache, invalidateFilterOptionsCache } from '@/lib/workspace-cache';
 import { revalidateRoutes } from './revalidation';
 
 export async function getInstanceAction(instanceId: string) {
@@ -87,5 +87,8 @@ export async function getInstanceOptionsAction(instanceId: string) {
   return d.getInstanceOptions(await getCtx(), instanceId);
 }
 export async function chooseOptionAction(input: Parameters<typeof d.chooseOption>[1]) {
-  return d.chooseOption(await getCtx(), input);
+  const ctx = await getCtx();
+  const result = await d.chooseOption(ctx, input);
+  invalidateFilterOptionsCache(ctx.db, ctx.workspaceId);
+  return result;
 }

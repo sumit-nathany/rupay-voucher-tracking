@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestDb } from '@/test/db';
-import { bankCardTypes, cardHolders, cards, workspaces } from '@/db/tables';
+import { benefitInstances, bankCardTypes, cardHolders, cards, catalogTables, workspaces } from '@/db/tables';
 import type { Ctx, Database } from '@/lib/context';
 import { invalidateWorkspaceCache } from '@/lib/workspace-cache';
 
@@ -18,9 +18,11 @@ vi.mock('@/lib/session', () => ({
 import {
   loadAttentionCountsAction,
   isWorkspaceDeskEmptyAction,
+  listInstanceFilterOptionsAction,
   loadBenefitsPageAction,
   loadDashboardPeriodAction,
 } from './instance-queries';
+import { chooseOptionAction } from './instances';
 
 describe('Instance Queries Server Actions (Caching & Cooldowns)', () => {
   beforeAll(async () => {
@@ -131,5 +133,49 @@ describe('Instance Queries Server Actions (Caching & Cooldowns)', () => {
     // Immediate second call should use cooldown
     const summary2 = await loadDashboardPeriodAction(view);
     expect(summary2.counts).toEqual(summary1.counts);
+  });
+
+  it('isolates cached filter options by workspace and refreshes them when the offer changes', async () => {
+    const ctxA = currentCtx;
+    const [workspaceB] = await testDb.insert(workspaces).values({ name: 'Beta Workspace' }).returning();
+    const [type] = await testDb.insert(bankCardTypes).values({ displayName: 'Pick One Card' }).returning();
+    const [holder] = await testDb.insert(cardHolders).values({ workspaceId: workspaceA, name: 'Offer Holder' }).returning();
+    const [card] = await testDb.insert(cards).values({
+      workspaceId: workspaceA, holderId: holder.id, bankCardTypeId: type.id,
+      displayName: 'Offer Card', trackingFrom: '2026-01-01',
+    }).returning();
+    const [benefit] = await testDb.insert(catalogTables.benefits).values({ bankCardTypeId: type.id }).returning();
+    const [version] = await testDb.insert(catalogTables.benefitCatalogVersions).values({
+      benefitId: benefit.id, benefitType: 'Shopping', benefitProvider: 'Catalog Merchant',
+      exactBenefit: 'Pick One Reward', frequency: 'Quarterly', effectiveFrom: '2026-01-01',
+    }).returning();
+    const [offer] = await testDb.insert(catalogTables.benefitOptions).values({
+      versionId: version.id, provider: 'Offer Merchant', offerName: 'Offer Reward',
+    }).returning();
+    const [instance] = await testDb.insert(benefitInstances).values({
+      workspaceId: workspaceA, cardId: card.id, bankCardTypeId: type.id,
+      benefitId: benefit.id, generatedFromVersion: version.id,
+      periodStart: '2026-07-01', periodEnd: '2026-09-30', periodLabel: '2026-Q3',
+      orderDeadline: '2026-09-30', instanceNumber: 1,
+    }).returning();
+
+    const filter = { holderId: holder.id, cardId: card.id };
+    const original = await listInstanceFilterOptionsAction(filter);
+    expect(original.merchants.map(({ id }) => id)).toEqual(['Catalog Merchant']);
+    expect(await listInstanceFilterOptionsAction(filter)).toBe(original);
+    try {
+      currentCtx = { ...ctxA, workspaceId: workspaceB.id };
+      expect(await listInstanceFilterOptionsAction(filter)).toEqual({ categories: [], merchants: [], benefits: [] });
+      await expect(chooseOptionAction({ instanceId: instance.id, optionId: offer.id })).rejects.toThrow();
+    } finally {
+      currentCtx = ctxA;
+    }
+
+    await chooseOptionAction({ instanceId: instance.id, optionId: offer.id });
+    const chosen = await listInstanceFilterOptionsAction(filter);
+    expect(chosen.merchants.map(({ id }) => id)).toEqual(['Offer Merchant']);
+
+    await chooseOptionAction({ instanceId: instance.id, optionId: null });
+    expect(await listInstanceFilterOptionsAction(filter)).toEqual(original);
   });
 });
