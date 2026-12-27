@@ -8,10 +8,10 @@ import { parse } from './workspace-errors';
 import {
   addDaysIso,
   effectiveValueSql,
-  num,
   periodClause,
   query,
   round2,
+  sqlOfferIsDiscountExpr,
   viewSchema,
   withValuationJoins,
   type DashboardExpiringSoon,
@@ -28,36 +28,61 @@ const { benefitCatalogVersions, benefitOptions } = catalogTables;
 
 const EXPIRING_DAYS = 30;
 
-async function queryPeriodSummaryRows(ctx: Ctx, where: SQL | undefined) {
-  return withValuationJoins(
+async function queryPeriodSummaryGroups(ctx: Ctx, where: SQL | undefined) {
+  const isDiscountExpr = sqlOfferIsDiscountExpr();
+  const lapsedExpr = sql<boolean>`(${benefitInstances.orderStatus} = 'Not Ordered' AND ${benefitInstances.periodEnd} < ${ctx.today})`;
+  const soldExpr = sql<boolean>`(${benefitInstances.soldFor} IS NOT NULL)`;
+  const couponExpiredExpr = sql<boolean>`(${benefitInstances.orderStatus} = 'Coupon Received' AND ${benefitInstances.soldFor} IS NULL AND ${benefitInstances.expiryDate} IS NOT NULL AND ${benefitInstances.expiryDate} < ${ctx.today})`;
+  const hasPortalRefusalExpr = sql<boolean>`(${benefitInstances.portalRefusal} IS NOT NULL)`;
+
+  const inner = withValuationJoins(
     ctx.db
       .select({
         status: benefitInstances.orderStatus,
-        periodEnd: benefitInstances.periodEnd,
-        expiryDate: benefitInstances.expiryDate,
-        soldFor: benefitInstances.soldFor,
-        portalRefusal: benefitInstances.portalRefusal,
         holderId: cardHolders.id,
         holderName: cardHolders.name,
-        overrideId: benefitInstances.overrideId,
-        vOfferKind: benefitCatalogVersions.offerKind,
-        vType: benefitCatalogVersions.benefitType,
-        vProvider: benefitCatalogVersions.benefitProvider,
-        vName: benefitCatalogVersions.exactBenefit,
-        oOfferKind: cardBenefitOverrides.offerKind,
-        oType: cardBenefitOverrides.benefitType,
-        oProvider: cardBenefitOverrides.benefitProvider,
-        oName: cardBenefitOverrides.exactBenefit,
-        cProvider: benefitOptions.provider,
-        cName: benefitOptions.offerName,
-        value: effectiveValueSql,
+        isDiscount: sql<boolean>`${isDiscountExpr}`.as('is_discount'),
+        lapsed: lapsedExpr.as('is_lapsed'),
+        sold: soldExpr.as('is_sold'),
+        couponExpired: couponExpiredExpr.as('is_coupon_expired'),
+        hasPortalRefusal: hasPortalRefusalExpr.as('has_portal_refusal'),
+        val: effectiveValueSql.as('eff_val'),
+        soldFor: benefitInstances.soldFor,
       })
       .from(benefitInstances)
       .innerJoin(cards, and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)))
       .innerJoin(cardHolders, and(eq(cardHolders.id, cards.holderId), eq(cardHolders.workspaceId, ctx.workspaceId)))
       .$dynamic(),
     ctx.workspaceId,
-  ).where(and(eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false), where));
+  )
+    .where(and(eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false), where))
+    .as('summary_rows');
+
+  return ctx.db
+    .select({
+      status: inner.status,
+      holderId: inner.holderId,
+      holderName: inner.holderName,
+      isDiscount: inner.isDiscount,
+      lapsed: inner.lapsed,
+      sold: inner.sold,
+      couponExpired: inner.couponExpired,
+      hasPortalRefusal: inner.hasPortalRefusal,
+      cnt: sql<number>`count(*)::int`,
+      valSum: sql<string>`coalesce(sum(${inner.val}), 0)`,
+      soldSum: sql<string>`coalesce(sum(${inner.soldFor}), 0)`,
+    })
+    .from(inner)
+    .groupBy(
+      inner.holderId,
+      inner.holderName,
+      inner.status,
+      inner.isDiscount,
+      inner.lapsed,
+      inner.sold,
+      inner.couponExpired,
+      inner.hasPortalRefusal,
+    );
 }
 
 /**
@@ -76,7 +101,7 @@ export async function getDashboardPeriodSummary(
   view: ViewedPeriod,
 ): Promise<DashboardPeriodSummary> {
   const v = parse(viewSchema, view);
-  const rows = await queryPeriodSummaryRows(ctx, periodClause(v, ctx.today));
+  const rows = await queryPeriodSummaryGroups(ctx, periodClause(v, ctx.today));
 
   const counts = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0])) as StatusCounts;
   const holders = new Map<string, HolderProgress>();
@@ -93,65 +118,56 @@ export async function getDashboardPeriodSummary(
 
   for (const r of rows) {
     const status = r.status as OrderStatus;
-    counts[status] += 1;
+    const cnt = Number(r.cnt ?? 0);
+    counts[status] += cnt;
     if (status === 'Skipped' || status === 'Withdrawn') continue;
 
-    const fromOverride = r.overrideId != null;
-    const chosen = !fromOverride && r.cName != null;
-    const benefitName = (chosen ? r.cName : fromOverride ? r.oName : r.vName) ?? '';
-    const benefitType = (fromOverride ? r.oType : r.vType) ?? '';
-    const benefitProvider = (chosen ? r.cProvider : fromOverride ? r.oProvider : r.vProvider) ?? null;
-    const storedKind = (fromOverride ? r.oOfferKind : r.vOfferKind) as OfferKind | null;
-    const offerKind = resolveOfferKind(storedKind, benefitType, benefitProvider, benefitName);
-    const value = num(r.value) ?? 0;
-    const lapsed = status === 'Not Ordered' && r.periodEnd < ctx.today;
-    const soldFor = num(r.soldFor);
-    const couponExpired =
-      status === 'Coupon Received' &&
-      soldFor == null &&
-      r.expiryDate != null &&
-      r.expiryDate < ctx.today;
+    const val = Number(r.valSum ?? 0);
+    const soldSum = Number(r.soldSum ?? 0);
+    const lapsed = Boolean(r.lapsed);
+    const sold = Boolean(r.sold);
+    const couponExpired = Boolean(r.couponExpired);
+    const hasPortalRefusal = Boolean(r.hasPortalRefusal);
+    const voucherQueue = !r.isDiscount;
 
-    totalCount += 1;
-    totalValue += value;
-    const voucherQueue = offerKind !== 'discount';
+    totalCount += cnt;
+    totalValue += val;
     // A portal refusal means the portal will not serve this benefit for this
     // card, so it is not something to order — it is counted separately. See
     // REQUIREMENTS.md §6 and RH#16.
-    if (r.portalRefusal) {
-      portalRefusedCount += 1;
-      portalRefusedValue += value;
+    if (hasPortalRefusal) {
+      portalRefusedCount += cnt;
+      portalRefusedValue += val;
     }
-    if (voucherQueue && status === 'Not Ordered' && !lapsed && !r.portalRefusal) {
-      needOrder += value;
-      needOrderCount += 1;
+    if (voucherQueue && status === 'Not Ordered' && !lapsed && !hasPortalRefusal) {
+      needOrder += val;
+      needOrderCount += cnt;
     }
     if (voucherQueue && status === 'Ordered but Coupon not received') {
-      awaitingCoupon += value;
-      awaitingCouponCount += 1;
+      awaitingCoupon += val;
+      awaitingCouponCount += cnt;
     }
-    if (voucherQueue && status === 'Coupon Received' && soldFor == null && !couponExpired) {
-      couponToUse += value;
-      couponToUseCount += 1;
+    if (voucherQueue && status === 'Coupon Received' && !sold && !couponExpired) {
+      couponToUse += val;
+      couponToUseCount += cnt;
     }
-    const sold = soldFor != null;
-    if (sold) soldValue += soldFor!;
-    if (status !== 'Not Ordered') orderedValue += value;
-    if (status === 'Coupon Redeemed') redeemedValue += value;
-    else if (!sold) outstandingValue += value;
+    if (sold) soldValue += soldSum;
+    if (status !== 'Not Ordered') orderedValue += val;
+    if (status === 'Coupon Redeemed') redeemedValue += val;
+    else if (!sold) outstandingValue += val;
     if (lapsed) {
-      lapsedCount += 1;
-      lapsedValue += value;
+      lapsedCount += cnt;
+      lapsedValue += val;
     }
     if (couponExpired) {
-      expiredCouponCount += 1;
-      expiredCouponValue += value;
+      expiredCouponCount += cnt;
+      expiredCouponValue += val;
     }
     const h =
       holders.get(r.holderId) ??
       { holderId: r.holderId, holderName: r.holderName, total: 0, redeemed: 0 };
-    h.total += 1;
-    if (status === 'Coupon Redeemed') h.redeemed += 1;
+    h.total += cnt;
+    if (status === 'Coupon Redeemed') h.redeemed += cnt;
     holders.set(r.holderId, h);
   }
 

@@ -1,7 +1,7 @@
 import { and, count, eq, ilike, inArray, isNull, ne, not, or, sql, type SQL } from 'drizzle-orm';
 import type { PgSelect } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
-import { benefitInstances, cardTables, catalogTables, portalAccounts } from '@/db/tables';
+import { benefitInstances, cardTables, catalogTables } from '@/db/tables';
 import type { Ctx } from '@/lib/context';
 import { benefitOptionLabel } from './benefit-label';
 import { parse } from './workspace-errors';
@@ -10,6 +10,8 @@ import {
   filterSchema,
   periodClause,
   query,
+  queryWithTotal,
+  sqlOfferIsDiscountExpr,
   uuid,
   type AttentionBucket,
   type AttentionBucketCounts,
@@ -39,40 +41,11 @@ function sqlEffectiveMerchantExpr(): SQL {
   end`;
 }
 
-/**
- * SQL predicate reproducing `resolveOfferKind(...) === 'discount'` so `offerFilter`
- * and paginated `count(*)` queries match `InstanceListItem.offerKind` exactly.
- */
-function sqlOfferIsDiscountExpr(): SQL {
-  const effType = sql`coalesce(${cardBenefitOverrides.benefitType}, ${benefitCatalogVersions.benefitType}, '')`;
-  const effProvider = sql`coalesce(case when ${benefitInstances.overrideId} is null then ${benefitOptions.provider} end, ${cardBenefitOverrides.benefitProvider}, ${benefitCatalogVersions.benefitProvider}, '')`;
-  const effName = sql`coalesce(case when ${benefitInstances.overrideId} is null then ${benefitOptions.offerName} end, ${cardBenefitOverrides.exactBenefit}, ${benefitCatalogVersions.exactBenefit}, '')`;
-  const hay = sql`lower(${effProvider} || ' ' || ${effName} || ' ' || ${effType})`;
-  const stored = sql`case when ${benefitInstances.overrideId} is not null then ${cardBenefitOverrides.offerKind} else ${benefitCatalogVersions.offerKind} end`;
-  const isCab = sql`(strpos(${hay}, 'cab') > 0 or strpos(${hay}, 'uber') > 0 or strpos(${hay}, 'ola') > 0)`;
-  const isGolf = sql`strpos(${hay}, 'golf') > 0`;
-  const isInferredDiscount = sql`(
-    strpos(${hay}, 'bookmyshow') > 0
-    or strpos(${hay}, 'makemytrip') > 0
-    or strpos(${hay}, 'mmt') > 0
-    or strpos(${hay}, 'taxspanner') > 0
-    or strpos(${hay}, 'tax spanner') > 0
-    or ${hay} ~ '\\y[0-9]+%\\s*instant\\s*discount\\y'
-    or ${hay} ~ '\\yflat\\s+rs\\.?\\s*[0-9]+[^a-z]{0,12}discount\\y'
-  )`;
-
-  return sql`(not ${isCab} and (${isGolf} or ${stored} = 'discount' or (${stored} is null and ${isInferredDiscount})))`;
-}
-
 function buildFilteredCountQueryJoins<T extends PgSelect>(qb: T, workspaceId: string) {
   return qb
     .innerJoin(cards, and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, workspaceId)))
     .innerJoin(cardHolders, and(eq(cardHolders.id, cards.holderId), eq(cardHolders.workspaceId, workspaceId)))
     .innerJoin(bankCardTypes, eq(bankCardTypes.id, benefitInstances.bankCardTypeId))
-    .leftJoin(
-      portalAccounts,
-      and(eq(portalAccounts.id, benefitInstances.portalAccountId), eq(portalAccounts.workspaceId, workspaceId)),
-    )
     .leftJoin(
       benefitCatalogVersions,
       eq(benefitCatalogVersions.id, benefitInstances.generatedFromVersion),
@@ -274,11 +247,12 @@ export async function listInstancesPage(ctx: Ctx, input: ListInstancesInput): Pr
   const limit = f.limit ?? 50;
   const offset = f.offset ?? 0;
   const where = buildListWhere(ctx, f);
-  const [items, total] = await Promise.all([
-    query(ctx, where, { limit, offset }),
-    countFilteredInstances(ctx, where),
-  ]);
-  return { items, total, limit, offset };
+  const result = await queryWithTotal(ctx, where, { limit, offset });
+  const total =
+    result.items.length === 0 && offset > 0
+      ? await countFilteredInstances(ctx, where)
+      : result.total;
+  return { items: result.items, total, limit, offset };
 }
 
 /**
@@ -316,6 +290,11 @@ export async function getAttentionBucketCounts(ctx: Ctx): Promise<AttentionBucke
       and(
         eq(benefitInstances.workspaceId, ctx.workspaceId),
         eq(benefitInstances.archived, false),
+        inArray(benefitInstances.orderStatus, [
+          'Not Ordered',
+          'Coupon Received',
+          'Ordered but Coupon not received',
+        ]),
         not(isDiscount),
       ),
     );
