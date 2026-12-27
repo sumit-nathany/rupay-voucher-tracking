@@ -23,9 +23,21 @@ import { today as istToday } from '@/lib/periods';
 
 type Raw = string | string[] | undefined;
 const first = (v: Raw) => (Array.isArray(v) ? v[0] : v) || undefined;
+const all = (v: Raw): string[] => {
+  const arr = v === undefined ? [] : Array.isArray(v) ? v : [v];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of arr) {
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function loadOptions(holderId?: string, cardId?: string): Promise<{
+async function loadOptions(holderIds?: string[], cardIds?: string[]): Promise<{
   holders: FilterOption[];
   cards: FilterOption[];
   categories: FilterOption[];
@@ -34,11 +46,15 @@ async function loadOptions(holderId?: string, cardId?: string): Promise<{
   loadFailed: boolean;
 }> {
   try {
+    const filterInput = {
+      holderIds: holderIds && holderIds.length > 0 ? holderIds : undefined,
+      cardIds: cardIds && cardIds.length > 0 ? cardIds : undefined,
+    };
     const [h, c, categories, merchants, accounts] = await Promise.all([
       listHolders(),
       listCardLabels(),
-      listCategoryFilterOptionsAction({ holderId, cardId }),
-      listMerchantFilterOptionsAction({ holderId, cardId }),
+      listCategoryFilterOptionsAction(filterInput),
+      listMerchantFilterOptionsAction(filterInput),
       listPortalAccountsAction(),
     ]);
     const holderById = new Map(h.map((x) => [x.id, x.name]));
@@ -96,21 +112,20 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
   const lifetime = isLifetimeScope(sp);
 
   // Invalid filter values are ignored rather than erroring (decision: lenient URL parsing).
-  const holder = first(sp.holder);
-  const card = first(sp.card);
-  const accountParam = first(sp.account) ?? first(sp.portal_account);
-  const portalAccountId = accountParam && UUID.test(accountParam) ? accountParam : undefined;
-  const status = first(sp.status);
+  const holderIds = all(sp.holder).filter((v) => UUID.test(v));
+  const cardIds = all(sp.card).filter((v) => UUID.test(v));
+  const portalAccountIds = all([...all(sp.account), ...all(sp.portal_account)]).filter((v) => UUID.test(v));
+  const statusValues = all(sp.status)
+    .map((s) => ORDER_STATUSES.find((valid) => valid === s))
+    .filter((s): s is (typeof ORDER_STATUSES)[number] => Boolean(s));
   const q = first(sp.q)?.trim().slice(0, 100);
   const discountsRaw = first(sp.discounts);
   const offerFilter =
     discountsRaw === '1' ? 'all' : discountsRaw === 'only' ? 'discount' : ('voucher' as const);
   const lapsedRaw = first(sp.lapsed);
   const lapsed = lapsedRaw === '1' ? '1' : lapsedRaw === '0' ? '0' : undefined;
-  const categoryRaw = first(sp.category) ?? first(sp.benefit);
-  const category = categoryRaw?.trim() ? categoryRaw.trim() : undefined;
-  const merchantRaw = first(sp.merchant);
-  const merchant = merchantRaw?.trim() ? merchantRaw.trim() : undefined;
+  const categories = all([...all(sp.category), ...all(sp.benefit)]);
+  const merchants = all(sp.merchant);
   const searchScopeRaw = first(sp.search_scope);
   const searchScope = q && searchScopeRaw === 'all' ? 'all' : 'current';
   const pageRaw = Number.parseInt(first(sp.page) ?? '1', 10);
@@ -126,12 +141,12 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
       ? bucketRaw
       : 'all';
   const filters: BenefitFilters = {
-    holderId: holder && UUID.test(holder) ? holder : undefined,
-    cardId: card && UUID.test(card) ? card : undefined,
-    portalAccountId,
-    category,
-    merchant,
-    status: ORDER_STATUSES.find((s) => s === status),
+    holderIds: holderIds.length > 0 ? holderIds : undefined,
+    cardIds: cardIds.length > 0 ? cardIds : undefined,
+    portalAccountIds: portalAccountIds.length > 0 ? portalAccountIds : undefined,
+    categories: categories.length > 0 ? categories : undefined,
+    merchants: merchants.length > 0 ? merchants : undefined,
+    statuses: statusValues.length > 0 ? statusValues : undefined,
     search: q || undefined,
     offerFilter: offerFilter === 'voucher' ? undefined : offerFilter,
     lapsed,
@@ -140,12 +155,12 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
   };
   const filtered =
     Boolean(
-      filters.holderId ||
-        filters.cardId ||
-        filters.portalAccountId ||
-        filters.category ||
-        filters.merchant ||
-        filters.status ||
+      filters.holderIds?.length ||
+        filters.cardIds?.length ||
+        filters.portalAccountIds?.length ||
+        filters.categories?.length ||
+        filters.merchants?.length ||
+        filters.statuses?.length ||
         filters.search ||
         filters.lapsed ||
         filters.attentionBucket,
@@ -153,7 +168,7 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
     offerFilter !== 'voucher' ||
     lifetime ||
     searchScope === 'all';
-  const optionsPromise = loadOptions(filters.holderId, filters.cardId);
+  const optionsPromise = loadOptions(filters.holderIds, filters.cardIds);
   const attentionCountsPromise = loadAttentionCountsAction().catch((err) => {
     unstable_rethrow(err);
     console.error('[benefits] attention counts failed:', err);

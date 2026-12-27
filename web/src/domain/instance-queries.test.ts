@@ -270,6 +270,24 @@ describe('listInstances', () => {
     expect(card2Opts.map((o) => o.id)).toContain('Alpha Spa-prov');
   });
 
+  it('supports multi-select array filters for holders, cards, statuses, categories, and merchants', async () => {
+    const byHolders = await listInstances(A, { view: Q3, holderIds: [holderA1, holderA2] });
+    expect(byHolders.some((r) => r.holderId === holderA1)).toBe(true);
+    expect(byHolders.some((r) => r.holderId === holderA2)).toBe(true);
+
+    const byStatuses = await listInstances(A, { view: Q3, statuses: ['Skipped', 'Withdrawn'] });
+    expect(ids(byStatuses).sort()).toEqual([idSkipped, idWithdrawn].sort());
+
+    const byMerchants = await listInstances(A, { view: Q3, merchants: ['zomato', 'Beta Movie-prov'] });
+    expect(ids(byMerchants)).toContain(idOverride);
+    expect(ids(byMerchants)).toContain(idQ3Beta);
+    expect(ids(byMerchants)).not.toContain(idQ3Alpha);
+
+    const byCategories = await listInstances(A, { view: Q3, categories: ['Extra', 'Voucher'] });
+    expect(ids(byCategories)).toContain(idOverride);
+    expect(ids(byCategories)).toContain(idQ3Alpha);
+  });
+
   it('filters by holder, card, status and search', async () => {
     const h = await listInstances(A, { view: Q3, holderId: holderA2 });
     expect(h.length).toBeGreaterThan(0);

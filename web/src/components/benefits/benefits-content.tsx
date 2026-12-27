@@ -12,13 +12,19 @@ import { SearchEmptyState } from './search-empty-state';
 
 export type BenefitFilters = {
   holderId?: string;
+  holderIds?: string[];
   cardId?: string;
+  cardIds?: string[];
   portalAccountId?: string;
+  portalAccountIds?: string[];
   /** Catalog benefit id or card-override id. */
   benefitId?: string;
   category?: string;
+  categories?: string[];
   merchant?: string;
+  merchants?: string[];
   status?: (typeof ORDER_STATUSES)[number];
+  statuses?: Array<(typeof ORDER_STATUSES)[number]>;
   search?: string;
   offerFilter?: 'all' | 'discount';
   /** Not Ordered only: `1` lapsed rows, `0` still in period. */
@@ -96,12 +102,18 @@ export async function BenefitsContent({
 
       const hasOtherFilters = Boolean(
         filters.holderId ||
+          filters.holderIds?.length ||
           filters.cardId ||
+          filters.cardIds?.length ||
           filters.portalAccountId ||
+          filters.portalAccountIds?.length ||
           filters.benefitId ||
           filters.category ||
+          filters.categories?.length ||
           filters.merchant ||
+          filters.merchants?.length ||
           filters.status ||
+          filters.statuses?.length ||
           filters.offerFilter ||
           filters.lapsed,
       );
@@ -138,10 +150,14 @@ export async function BenefitsContent({
       );
     }
 
-    if (filters.cardId && !filters.attentionBucket && !filters.status && !filters.category && !filters.lapsed) {
+    const singleCardId =
+      filters.cardId ?? (filters.cardIds?.length === 1 ? filters.cardIds[0] : undefined);
+    const hasAnyStatus = Boolean(filters.status || filters.statuses?.length);
+    const hasAnyCategory = Boolean(filters.category || filters.categories?.length);
+    if (singleCardId && !filters.attentionBucket && !hasAnyStatus && !hasAnyCategory && !filters.lapsed) {
       try {
         const [card, bankTypes] = await Promise.all([
-          getCard({ id: filters.cardId }),
+          getCard({ id: singleCardId }),
           listBankCardTypes(),
         ]);
         const cardType = card ? bankTypes.find((t) => t.id === card.bankCardTypeId) : undefined;
@@ -160,7 +176,7 @@ export async function BenefitsContent({
               }
               action={
                 <div className="mx-auto max-w-md text-left">
-                  <CurationNotice status={cardType.curationStatus} cardId={filters.cardId} />
+                  <CurationNotice status={cardType.curationStatus} cardId={singleCardId} />
                 </div>
               }
             />

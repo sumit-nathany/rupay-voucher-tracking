@@ -1,4 +1,4 @@
-import { and, count, eq, ilike, isNull, ne, not, or, sql, type SQL } from 'drizzle-orm';
+import { and, count, eq, ilike, inArray, isNull, ne, not, or, sql, type SQL } from 'drizzle-orm';
 import type { PgSelect } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { benefitInstances, cardTables, catalogTables, portalAccounts } from '@/db/tables';
@@ -138,36 +138,79 @@ function attentionBucketClause(bucket: AttentionBucket, todayStr: string): SQL {
   }
 }
 
+/** Merge legacy single-value filter input with multi-select array input. */
+function mergeFilterValues<T>(single: T | undefined, multi: T[] | undefined): T[] {
+  const out: T[] = [];
+  if (single !== undefined) out.push(single);
+  if (multi) {
+    for (const v of multi) out.push(v);
+  }
+  return out;
+}
+
 function buildListWhere(ctx: Ctx, f: z.output<typeof filterSchema>): SQL | undefined {
   const isAll = f.scope === 'all' || (f.searchScope === 'all' && Boolean(f.search));
   const conds: SQL[] = [];
   if (!isAll && f.scope !== 'lifetime' && !f.attentionBucket) {
     conds.push(periodClause(f.view, ctx.today));
   }
-  if (f.portalAccountId) conds.push(eq(benefitInstances.portalAccountId, f.portalAccountId));
+  const portalAccountIds = mergeFilterValues(f.portalAccountId, f.portalAccountIds);
+  if (portalAccountIds.length === 1) {
+    conds.push(eq(benefitInstances.portalAccountId, portalAccountIds[0]));
+  } else if (portalAccountIds.length > 1) {
+    conds.push(inArray(benefitInstances.portalAccountId, portalAccountIds));
+  }
   if (!isAll) {
-    if (f.holderId) conds.push(eq(cards.holderId, f.holderId));
-    if (f.cardId) conds.push(eq(benefitInstances.cardId, f.cardId));
+    const holderIds = mergeFilterValues(f.holderId, f.holderIds);
+    if (holderIds.length === 1) {
+      conds.push(eq(cards.holderId, holderIds[0]));
+    } else if (holderIds.length > 1) {
+      conds.push(inArray(cards.holderId, holderIds));
+    }
+
+    const cardIds = mergeFilterValues(f.cardId, f.cardIds);
+    if (cardIds.length === 1) {
+      conds.push(eq(benefitInstances.cardId, cardIds[0]));
+    } else if (cardIds.length > 1) {
+      conds.push(inArray(benefitInstances.cardId, cardIds));
+    }
+
     if (f.benefitId) {
       conds.push(
         or(eq(benefitInstances.benefitId, f.benefitId), eq(benefitInstances.overrideId, f.benefitId))!,
       );
     }
-    if (f.category) {
+
+    const categories = mergeFilterValues(f.category, f.categories).filter(Boolean);
+    if (categories.length === 1) {
       conds.push(
         or(
-          ilike(benefitCatalogVersions.benefitType, f.category),
-          ilike(cardBenefitOverrides.benefitType, f.category),
+          ilike(benefitCatalogVersions.benefitType, categories[0]),
+          ilike(cardBenefitOverrides.benefitType, categories[0]),
         )!,
       );
+    } else if (categories.length > 1) {
+      const catConds = categories.map((c) =>
+        or(ilike(benefitCatalogVersions.benefitType, c), ilike(cardBenefitOverrides.benefitType, c))!,
+      );
+      conds.push(or(...catConds)!);
     }
-    if (f.merchant) {
-      conds.push(sql`lower(trim(coalesce(${sqlEffectiveMerchantExpr()}, ''))) = lower(trim(${f.merchant}))`);
+
+    const merchants = mergeFilterValues(f.merchant, f.merchants).filter(Boolean);
+    if (merchants.length === 1) {
+      conds.push(sql`lower(trim(coalesce(${sqlEffectiveMerchantExpr()}, ''))) = lower(trim(${merchants[0]}))`);
+    } else if (merchants.length > 1) {
+      const merchExpr = sql`lower(trim(coalesce(${sqlEffectiveMerchantExpr()}, '')))`;
+      conds.push(or(...merchants.map((m) => sql`${merchExpr} = lower(trim(${m}))`))!);
     }
+
+    const statuses = mergeFilterValues(f.status, f.statuses);
     if (f.attentionBucket) {
       conds.push(attentionBucketClause(f.attentionBucket, ctx.today));
-    } else if (f.status) {
-      conds.push(eq(benefitInstances.orderStatus, f.status));
+    } else if (statuses.length === 1) {
+      conds.push(eq(benefitInstances.orderStatus, statuses[0]));
+    } else if (statuses.length > 1) {
+      conds.push(inArray(benefitInstances.orderStatus, statuses));
     }
     if (!f.attentionBucket) {
       if (f.lapsed === '1') {
@@ -293,17 +336,26 @@ export async function getAttentionBucketCounts(ctx: Ctx): Promise<AttentionBucke
  * Distinct catalog benefits and card-level adds that appear on workspace instances.
  * Optional holder/card narrow which instances are considered (for filter dropdowns).
  */
-const benefitOptsSchema = z.strictObject({ holderId: uuid.optional(), cardId: uuid.optional() });
+const benefitOptsSchema = z.strictObject({
+  holderId: uuid.optional(),
+  holderIds: z.array(uuid).max(50).optional(),
+  cardId: uuid.optional(),
+  cardIds: z.array(uuid).max(50).optional(),
+});
 
 export async function listBenefitFilterOptions(
   ctx: Ctx,
-  input?: { holderId?: string; cardId?: string },
+  input?: { holderId?: string; holderIds?: string[]; cardId?: string; cardIds?: string[] },
 ): Promise<BenefitFilterOption[]> {
   const f = parse(benefitOptsSchema, input ?? {});
+  const holderIds = mergeFilterValues(f.holderId, f.holderIds);
+  const cardIds = mergeFilterValues(f.cardId, f.cardIds);
 
   const conds: SQL[] = [eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false)];
-  if (f.holderId) conds.push(eq(cards.holderId, f.holderId));
-  if (f.cardId) conds.push(eq(benefitInstances.cardId, f.cardId));
+  if (holderIds.length === 1) conds.push(eq(cards.holderId, holderIds[0]));
+  else if (holderIds.length > 1) conds.push(inArray(cards.holderId, holderIds));
+  if (cardIds.length === 1) conds.push(eq(benefitInstances.cardId, cardIds[0]));
+  else if (cardIds.length > 1) conds.push(inArray(benefitInstances.cardId, cardIds));
 
   const rows = await ctx.db
     .selectDistinct({
@@ -360,12 +412,15 @@ export async function listBenefitFilterOptions(
  */
 export async function listCategoryFilterOptions(
   ctx: Ctx,
-  input?: { holderId?: string; cardId?: string },
+  input?: { holderId?: string; holderIds?: string[]; cardId?: string; cardIds?: string[] },
 ): Promise<CategoryFilterOption[]> {
   const f = parse(benefitOptsSchema, input ?? {});
+  const holderIds = mergeFilterValues(f.holderId, f.holderIds);
+  const cardIds = mergeFilterValues(f.cardId, f.cardIds);
 
   const conds: SQL[] = [eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false)];
-  if (f.cardId) conds.push(eq(benefitInstances.cardId, f.cardId));
+  if (cardIds.length === 1) conds.push(eq(benefitInstances.cardId, cardIds[0]));
+  else if (cardIds.length > 1) conds.push(inArray(benefitInstances.cardId, cardIds));
 
   let qb = ctx.db
     .selectDistinct({
@@ -375,8 +430,9 @@ export async function listCategoryFilterOptions(
     .from(benefitInstances)
     .$dynamic();
 
-  if (f.holderId) {
-    conds.push(eq(cards.holderId, f.holderId));
+  if (holderIds.length > 0) {
+    if (holderIds.length === 1) conds.push(eq(cards.holderId, holderIds[0]));
+    else conds.push(inArray(cards.holderId, holderIds));
     qb = qb.innerJoin(
       cards,
       and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)),
@@ -413,12 +469,15 @@ export async function listCategoryFilterOptions(
  */
 export async function listMerchantFilterOptions(
   ctx: Ctx,
-  input?: { holderId?: string; cardId?: string },
+  input?: { holderId?: string; holderIds?: string[]; cardId?: string; cardIds?: string[] },
 ): Promise<MerchantFilterOption[]> {
   const f = parse(benefitOptsSchema, input ?? {});
+  const holderIds = mergeFilterValues(f.holderId, f.holderIds);
+  const cardIds = mergeFilterValues(f.cardId, f.cardIds);
 
   const conds: SQL[] = [eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false)];
-  if (f.cardId) conds.push(eq(benefitInstances.cardId, f.cardId));
+  if (cardIds.length === 1) conds.push(eq(benefitInstances.cardId, cardIds[0]));
+  else if (cardIds.length > 1) conds.push(inArray(benefitInstances.cardId, cardIds));
 
   let qb = ctx.db
     .selectDistinct({
@@ -431,8 +490,9 @@ export async function listMerchantFilterOptions(
     .from(benefitInstances)
     .$dynamic();
 
-  if (f.holderId) {
-    conds.push(eq(cards.holderId, f.holderId));
+  if (holderIds.length > 0) {
+    if (holderIds.length === 1) conds.push(eq(cards.holderId, holderIds[0]));
+    else conds.push(inArray(cards.holderId, holderIds));
     qb = qb.innerJoin(
       cards,
       and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)),

@@ -5,6 +5,8 @@ export interface ActiveFilterChip {
   label: string;
   value: string;
   clearChanges: Record<string, string>;
+  /** When set, removes only this single value from a multi-value URL param. */
+  removeParamValue?: { param: string; aliases?: string[]; value: string };
   clientOnly?: { sort?: string; group?: string };
 }
 
@@ -28,12 +30,12 @@ const GROUP_LABELS: Record<BenefitGroupMode, string> = {
 };
 
 export function buildActiveFilterChips(input: {
-  holder: string;
-  card: string;
-  accountId: string;
-  category: string;
-  merchant: string;
-  status: string;
+  holdersSelected: string[];
+  cardsSelected: string[];
+  accountsSelected: string[];
+  categoriesSelected: string[];
+  merchantsSelected: string[];
+  statusesSelected: string[];
   discounts: string;
   lapsed: string;
   urlSearch: string;
@@ -68,57 +70,63 @@ export function buildActiveFilterChips(input: {
     });
   }
 
-  if (input.holder) {
+  for (const hId of input.holdersSelected) {
     chips.push({
-      key: 'holder',
+      key: `holder:${hId}`,
       label: 'Holder',
-      value: input.holders.find((h) => h.id === input.holder)?.label ?? input.holder,
-      clearChanges: { holder: '' },
+      value: input.holders.find((h) => h.id === hId)?.label ?? hId,
+      clearChanges: {},
+      removeParamValue: { param: 'holder', value: hId },
     });
   }
 
-  if (input.card) {
+  for (const cId of input.cardsSelected) {
     chips.push({
-      key: 'card',
+      key: `card:${cId}`,
       label: 'Card',
-      value: input.cards.find((c) => c.id === input.card)?.label ?? input.card,
-      clearChanges: { card: '' },
+      value: input.cards.find((c) => c.id === cId)?.label ?? cId,
+      clearChanges: {},
+      removeParamValue: { param: 'card', value: cId },
     });
   }
 
-  if (input.accountId) {
+  for (const aId of input.accountsSelected) {
     chips.push({
-      key: 'account',
+      key: `account:${aId}`,
       label: 'RuPay Account',
-      value: input.portalAccounts?.find((a) => a.id === input.accountId)?.label ?? input.accountId,
-      clearChanges: { account: '', portal_account: '' },
+      value: input.portalAccounts?.find((a) => a.id === aId)?.label ?? aId,
+      clearChanges: {},
+      removeParamValue: { param: 'account', aliases: ['portal_account'], value: aId },
     });
   }
 
-  if (input.status) {
+  for (const s of input.statusesSelected) {
     chips.push({
-      key: 'status',
+      key: `status:${s}`,
       label: 'Status',
-      value: input.status,
-      clearChanges: { status: '' },
+      value: s,
+      clearChanges: {},
+      removeParamValue: { param: 'status', value: s },
     });
   }
 
-  if (input.category) {
+  for (const cat of input.categoriesSelected) {
     chips.push({
-      key: 'category',
+      key: `category:${cat}`,
       label: 'Category',
-      value: input.categories.find((c) => c.id === input.category)?.label ?? input.category,
-      clearChanges: { category: '', benefit: '' },
+      value: input.categories.find((c) => c.id === cat)?.label ?? cat,
+      clearChanges: {},
+      removeParamValue: { param: 'category', aliases: ['benefit'], value: cat },
     });
   }
 
-  if (input.merchant) {
+  for (const merch of input.merchantsSelected) {
     chips.push({
-      key: 'merchant',
+      key: `merchant:${merch}`,
       label: 'Merchant',
-      value: input.merchants?.find((m) => m.id === input.merchant)?.label ?? input.merchant,
-      clearChanges: { merchant: '' },
+      value: input.merchants?.find((m) => m.id === merch)?.label ?? merch,
+      clearChanges: {},
+      removeParamValue: { param: 'merchant', value: merch },
     });
   }
 

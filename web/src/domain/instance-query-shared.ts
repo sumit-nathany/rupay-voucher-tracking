@@ -33,13 +33,19 @@ export const viewSchema = z.discriminatedUnion('kind', [
 export const filterSchema = z.strictObject({
   view: viewSchema,
   holderId: uuid.optional(),
+  holderIds: z.array(uuid).max(50).optional(),
   cardId: uuid.optional(),
+  cardIds: z.array(uuid).max(50).optional(),
   portalAccountId: uuid.optional(),
+  portalAccountIds: z.array(uuid).max(50).optional(),
   /** Catalog `benefit_id` or card-override id — matches either column on instances. */
   benefitId: uuid.optional(),
   category: z.string().trim().max(100).optional(),
+  categories: z.array(z.string().trim().max(100)).max(50).optional(),
   merchant: z.string().trim().max(100).optional(),
+  merchants: z.array(z.string().trim().max(100)).max(50).optional(),
   status: z.enum(ORDER_STATUSES).optional(),
+  statuses: z.array(z.enum(ORDER_STATUSES)).max(20).optional(),
   search: z.string().trim().max(100).optional(),
   /** `voucher` (default): gift vouchers only; `all`: include discounts; `discount`: discounts only. */
   offerFilter: z.enum(['voucher', 'all', 'discount']).optional(),
@@ -254,12 +260,18 @@ export interface AttentionBucketCounts {
 export type ListInstancesInput = {
   view: ViewedPeriod;
   holderId?: string;
+  holderIds?: string[];
   cardId?: string;
+  cardIds?: string[];
   portalAccountId?: string;
+  portalAccountIds?: string[];
   benefitId?: string;
   category?: string;
+  categories?: string[];
   merchant?: string;
+  merchants?: string[];
   status?: OrderStatus;
+  statuses?: OrderStatus[];
   search?: string;
   offerFilter?: 'voucher' | 'all' | 'discount';
   lapsed?: '0' | '1';

@@ -11,6 +11,7 @@ import {
   parseBenefitGroupMode,
   type BenefitGroupMode,
 } from './group';
+import { MultiSelectFilter } from './multi-select-filter';
 import { STATUS_OPTIONS } from './statuses';
 import { useBenefitsLoading } from './benefits-loading-provider';
 
@@ -20,7 +21,19 @@ export interface FilterOption {
   holderId?: string;
 }
 
-/** URL-driven filters: holder, card, status, text search (debounced). */
+function dedupeNonEmpty(values: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of values) {
+    const v = raw.trim();
+    if (!v || seen.has(v)) continue;
+    seen.add(v);
+    out.push(v);
+  }
+  return out;
+}
+
+/** URL-driven filters: holder, card, account, status, category, merchant (multi-select), text search (debounced). */
 export function Filters({
   holders,
   cards,
@@ -42,14 +55,20 @@ export function Filters({
   const { startTransition: loadingStart, sortParam, groupParam, setClientViewParams } = useBenefitsLoading();
   const [, localStart] = useTransition();
   const start = loadingStart || localStart;
-  const holder = sp.get('holder') ?? '';
-  const card = sp.get('card') ?? '';
-  const accountId = sp.get('account') ?? sp.get('portal_account') ?? '';
-  const status = sp.get('status') ?? '';
+  const holdersSelected = dedupeNonEmpty(sp.getAll('holder'));
+  const cardsSelected = dedupeNonEmpty(sp.getAll('card'));
+  const accountsSelected = dedupeNonEmpty([
+    ...sp.getAll('account'),
+    ...sp.getAll('portal_account'),
+  ]);
+  const statusesSelected = dedupeNonEmpty(sp.getAll('status'));
   const sort = sortParam ?? sp.get('sort') ?? '';
   const discounts = sp.get('discounts') ?? '';
-  const category = sp.get('category') ?? sp.get('benefit') ?? '';
-  const merchant = sp.get('merchant') ?? '';
+  const categoriesSelected = dedupeNonEmpty([
+    ...sp.getAll('category'),
+    ...sp.getAll('benefit'),
+  ]);
+  const merchantsSelected = dedupeNonEmpty(sp.getAll('merchant'));
   const lifetime = isLifetimeScope({ lifetime: sp.get('lifetime') ?? undefined });
   const groupRaw = groupParam ?? sp.get('group');
   const groupMode = parseBenefitGroupMode(groupRaw) ?? defaultBenefitGroupMode(lifetime);
@@ -68,6 +87,34 @@ export function Filters({
     for (const [k, v] of Object.entries(changes)) {
       if (v) p.set(k, v);
       else p.delete(k);
+    }
+    start(() => router.replace(`${pathname}?${p.toString()}`, { scroll: false }));
+  }
+
+  function setMulti(changes: Array<{ param: string; aliases?: string[]; values: string[] }>) {
+    const p = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : spRef.current.toString());
+    p.delete('page');
+    for (const { param, aliases, values } of changes) {
+      p.delete(param);
+      for (const a of aliases ?? []) p.delete(a);
+      for (const v of dedupeNonEmpty(values)) {
+        p.append(param, v);
+      }
+    }
+    start(() => router.replace(`${pathname}?${p.toString()}`, { scroll: false }));
+  }
+
+  function removeParamValue(param: string, aliases: string[] | undefined, value: string) {
+    const p = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : spRef.current.toString());
+    p.delete('page');
+    const current = dedupeNonEmpty([
+      ...p.getAll(param),
+      ...(aliases ?? []).flatMap((a) => p.getAll(a)),
+    ]);
+    p.delete(param);
+    for (const a of aliases ?? []) p.delete(a);
+    for (const v of current) {
+      if (v !== value) p.append(param, v);
     }
     start(() => router.replace(`${pathname}?${p.toString()}`, { scroll: false }));
   }
@@ -101,18 +148,21 @@ export function Filters({
   }, [text]);
 
   const hasSearch = Boolean(text.trim());
-  const visibleCards = holder ? cards.filter((c) => c.holderId === holder) : cards;
+  const visibleCards =
+    holdersSelected.length > 0
+      ? cards.filter((c) => c.holderId && holdersSelected.includes(c.holderId))
+      : cards;
   const lapsed = sp.get('lapsed') ?? '';
   const searchScopeRaw = sp.get('search_scope') ?? '';
   const searchScope = Boolean(urlSearch) && searchScopeRaw === 'all' ? 'all' : 'current';
   const isSearchAll = searchScope === 'all' && Boolean(urlSearch);
   const chips = buildActiveFilterChips({
-    holder,
-    card,
-    accountId,
-    category,
-    merchant,
-    status,
+    holdersSelected,
+    cardsSelected,
+    accountsSelected,
+    categoriesSelected,
+    merchantsSelected,
+    statusesSelected,
     discounts,
     lapsed,
     urlSearch,
@@ -205,6 +255,12 @@ export function Filters({
                   if (chip.key === 'q') setText('');
                   if (chip.clientOnly) {
                     setClientOnly(chip.clientOnly);
+                  } else if (chip.removeParamValue) {
+                    removeParamValue(
+                      chip.removeParamValue.param,
+                      chip.removeParamValue.aliases,
+                      chip.removeParamValue.value,
+                    );
                   } else {
                     set(chip.clearChanges);
                   }
@@ -231,27 +287,29 @@ export function Filters({
             <label htmlFor="filter-holder" className="text-[11px] font-medium text-muted-foreground leading-none">
               Holder
             </label>
-            <Select
+            <MultiSelectFilter
+              id="filter-holder"
+              ariaLabel="Holder"
+              allLabel="All holders"
+              options={holders}
+              selected={holdersSelected}
               disabled={isSearchAll}
-              value={holder || '__all__'}
-              onValueChange={(v) => set({ holder: v === '__all__' ? '' : v, card: '' })}
-            >
-              <SelectTrigger
-                id="filter-holder"
-                aria-label="Holder"
-                disabled={isSearchAll}
-                aria-disabled={isSearchAll || undefined}
-                className={`${base} ${holder ? activeFilter : ''}`}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All holders</SelectItem>
-                {holders.map((h) => (
-                  <SelectItem key={h.id} value={h.id}>{h.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              className={base}
+              activeClassName={activeFilter}
+              onChange={(nextHolders) => {
+                const nextCards =
+                  nextHolders.length === 0
+                    ? cardsSelected
+                    : cardsSelected.filter((cId) => {
+                        const cardOpt = cards.find((c) => c.id === cId);
+                        return cardOpt?.holderId && nextHolders.includes(cardOpt.holderId);
+                      });
+                setMulti([
+                  { param: 'holder', values: nextHolders },
+                  { param: 'card', values: nextCards },
+                ]);
+              }}
+            />
           </div>
 
           {/* Card */}
@@ -259,27 +317,17 @@ export function Filters({
             <label htmlFor="filter-card" className="text-[11px] font-medium text-muted-foreground leading-none">
               Card
             </label>
-            <Select
+            <MultiSelectFilter
+              id="filter-card"
+              ariaLabel="Card"
+              allLabel="All cards"
+              options={visibleCards}
+              selected={cardsSelected}
               disabled={isSearchAll}
-              value={card || '__all__'}
-              onValueChange={(v) => set({ card: v === '__all__' ? '' : v })}
-            >
-              <SelectTrigger
-                id="filter-card"
-                aria-label="Card"
-                disabled={isSearchAll}
-                aria-disabled={isSearchAll || undefined}
-                className={`${base} ${card ? activeFilter : ''}`}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All cards</SelectItem>
-                {visibleCards.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              className={base}
+              activeClassName={activeFilter}
+              onChange={(nextCards) => setMulti([{ param: 'card', values: nextCards }])}
+            />
           </div>
 
           {/* RuPay Account */}
@@ -288,27 +336,19 @@ export function Filters({
               <label htmlFor="filter-account" className="text-[11px] font-medium text-muted-foreground leading-none">
                 RuPay account
               </label>
-              <Select
+              <MultiSelectFilter
+                id="filter-account"
+                ariaLabel="RuPay Account"
+                allLabel="All RuPay accounts"
+                options={portalAccounts}
+                selected={accountsSelected}
                 disabled={isSearchAll}
-                value={accountId || '__all__'}
-                onValueChange={(v) => set({ account: v === '__all__' ? '' : v, portal_account: '' })}
-              >
-                <SelectTrigger
-                  id="filter-account"
-                  aria-label="RuPay Account"
-                  disabled={isSearchAll}
-                  aria-disabled={isSearchAll || undefined}
-                  className={`${base} ${accountId ? activeFilter : ''}`}
-                >
-                  <SelectValue placeholder="All RuPay accounts" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all__">All RuPay accounts</SelectItem>
-                  {portalAccounts.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>{a.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                className={base}
+                activeClassName={activeFilter}
+                onChange={(nextAccounts) =>
+                  setMulti([{ param: 'account', aliases: ['portal_account'], values: nextAccounts }])
+                }
+              />
             </div>
           )}
 
@@ -317,27 +357,17 @@ export function Filters({
             <label htmlFor="filter-status" className="text-[11px] font-medium text-muted-foreground leading-none">
               Status
             </label>
-            <Select
+            <MultiSelectFilter
+              id="filter-status"
+              ariaLabel="Status"
+              allLabel="All statuses"
+              options={STATUS_OPTIONS.map((s) => ({ id: s, label: s }))}
+              selected={statusesSelected}
               disabled={isSearchAll}
-              value={status || '__all__'}
-              onValueChange={(v) => set({ status: v === '__all__' ? '' : v })}
-            >
-              <SelectTrigger
-                id="filter-status"
-                aria-label="Status"
-                disabled={isSearchAll}
-                aria-disabled={isSearchAll || undefined}
-                className={`${base} ${status ? activeFilter : ''}`}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All statuses</SelectItem>
-                {STATUS_OPTIONS.map((s) => (
-                  <SelectItem key={s} value={s}>{s}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              className={base}
+              activeClassName={activeFilter}
+              onChange={(nextStatuses) => setMulti([{ param: 'status', values: nextStatuses }])}
+            />
           </div>
 
           {/* Category */}
@@ -345,27 +375,19 @@ export function Filters({
             <label htmlFor="filter-category" className="text-[11px] font-medium text-muted-foreground leading-none">
               Category
             </label>
-            <Select
+            <MultiSelectFilter
+              id="filter-category"
+              ariaLabel="Category"
+              allLabel="All categories"
+              options={categories}
+              selected={categoriesSelected}
               disabled={isSearchAll}
-              value={category || '__all__'}
-              onValueChange={(v) => set({ category: v === '__all__' ? '' : v, benefit: '' })}
-            >
-              <SelectTrigger
-                id="filter-category"
-                aria-label="Category"
-                disabled={isSearchAll}
-                aria-disabled={isSearchAll || undefined}
-                className={`${base} ${category ? activeFilter : ''}`}
-              >
-                <SelectValue placeholder="All categories" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All categories</SelectItem>
-                {categories.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              className={base}
+              activeClassName={activeFilter}
+              onChange={(nextCategories) =>
+                setMulti([{ param: 'category', aliases: ['benefit'], values: nextCategories }])
+              }
+            />
           </div>
 
           {/* Merchant */}
@@ -373,27 +395,17 @@ export function Filters({
             <label htmlFor="filter-merchant" className="text-[11px] font-medium text-muted-foreground leading-none">
               Merchant
             </label>
-            <Select
+            <MultiSelectFilter
+              id="filter-merchant"
+              ariaLabel="Merchant"
+              allLabel="All merchants"
+              options={merchants ?? []}
+              selected={merchantsSelected}
               disabled={isSearchAll}
-              value={merchant || '__all__'}
-              onValueChange={(v) => set({ merchant: v === '__all__' ? '' : v })}
-            >
-              <SelectTrigger
-                id="filter-merchant"
-                aria-label="Merchant"
-                disabled={isSearchAll}
-                aria-disabled={isSearchAll || undefined}
-                className={`${base} ${merchant ? activeFilter : ''}`}
-              >
-                <SelectValue placeholder="All merchants" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All merchants</SelectItem>
-                {(merchants ?? []).map((m) => (
-                  <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              className={base}
+              activeClassName={activeFilter}
+              onChange={(nextMerchants) => setMulti([{ param: 'merchant', values: nextMerchants }])}
+            />
           </div>
 
           {/* Sort */}
