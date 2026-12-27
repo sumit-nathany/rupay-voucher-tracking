@@ -23,6 +23,8 @@ export interface UnusedCouponItem {
   expiryDate: string | null;
   /** Calendar days from `ctx.today` until `expiryDate` (negative if expired). */
   daysUntilExpiry: number | null;
+  /** True when `expiryDate` is strictly before `ctx.today` (derived). */
+  couponExpired: boolean;
   periodLabel: string;
   cardName: string;
   cardLastDigits: string | null;
@@ -109,6 +111,8 @@ export async function listUnusedCoupons(ctx: Ctx): Promise<UnusedCouponItem[]> {
     const storedKind = (fromOverride ? r.oOfferKind : r.vOfferKind) as OfferKind | null;
     const offerKind = resolveOfferKind(storedKind, benefitType, provider, benefitName);
 
+    const daysUntilExpiry = r.expiryDate ? diffDaysIso(ctx.today, r.expiryDate) : null;
+
     return {
       id: r.id,
       merchant,
@@ -117,7 +121,8 @@ export async function listUnusedCoupons(ctx: Ctx): Promise<UnusedCouponItem[]> {
       offerKind,
       value,
       expiryDate: r.expiryDate,
-      daysUntilExpiry: r.expiryDate ? diffDaysIso(ctx.today, r.expiryDate) : null,
+      daysUntilExpiry,
+      couponExpired: daysUntilExpiry != null && daysUntilExpiry < 0,
       periodLabel: r.periodLabel,
       cardName: r.cardName,
       cardLastDigits: r.cardLastDigits,

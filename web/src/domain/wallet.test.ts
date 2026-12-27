@@ -215,6 +215,28 @@ describe('listUnusedCoupons', () => {
     expect(resB.map((r) => r.id)).toEqual([idWorkspaceB]);
   });
 
+  it('flags couponExpired only for strictly past expiry dates relative to ctx.today', async () => {
+    const atDefault = await listUnusedCoupons(A);
+    expect(atDefault.find((r) => r.id === idSoonest)!.couponExpired).toBe(false);
+    expect(atDefault.find((r) => r.id === idLater)!.couponExpired).toBe(false);
+    expect(atDefault.find((r) => r.id === idNoExpiry)!.couponExpired).toBe(false);
+
+    // Boundary: expiryDate === ctx.today is not expired (daysUntilExpiry === 0).
+    const onExpiryDay = await listUnusedCoupons({ ...A, today: '2026-07-15' });
+    const soonestToday = onExpiryDay.find((r) => r.id === idSoonest)!;
+    expect(soonestToday.daysUntilExpiry).toBe(0);
+    expect(soonestToday.couponExpired).toBe(false);
+    expect(onExpiryDay.find((r) => r.id === idNoExpiry)!.couponExpired).toBe(false);
+
+    // Strictly past: idSoonest (2026-07-15 < 2026-07-20) is expired; future & null remain false.
+    const past = await listUnusedCoupons({ ...A, today: '2026-07-20' });
+    const soonestPast = past.find((r) => r.id === idSoonest)!;
+    expect(soonestPast.daysUntilExpiry).toBe(-5);
+    expect(soonestPast.couponExpired).toBe(true);
+    expect(past.find((r) => r.id === idLater)!.couponExpired).toBe(false);
+    expect(past.find((r) => r.id === idNoExpiry)!.couponExpired).toBe(false);
+  });
+
   it('drops coupon from wallet once marked redeemed', async () => {
     await db
       .update(benefitInstances)

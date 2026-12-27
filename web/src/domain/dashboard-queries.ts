@@ -34,6 +34,7 @@ async function queryPeriodSummaryRows(ctx: Ctx, where: SQL | undefined) {
       .select({
         status: benefitInstances.orderStatus,
         periodEnd: benefitInstances.periodEnd,
+        expiryDate: benefitInstances.expiryDate,
         soldFor: benefitInstances.soldFor,
         portalRefusal: benefitInstances.portalRefusal,
         holderId: cardHolders.id,
@@ -81,6 +82,7 @@ export async function getDashboardPeriodSummary(
   const holders = new Map<string, HolderProgress>();
   let totalCount = 0, totalValue = 0, orderedValue = 0, redeemedValue = 0;
   let outstandingValue = 0, lapsedCount = 0, lapsedValue = 0, soldValue = 0;
+  let expiredCouponCount = 0, expiredCouponValue = 0;
   let portalRefusedCount = 0, portalRefusedValue = 0;
   let needOrder = 0,
     needOrderCount = 0,
@@ -104,6 +106,11 @@ export async function getDashboardPeriodSummary(
     const value = num(r.value) ?? 0;
     const lapsed = status === 'Not Ordered' && r.periodEnd < ctx.today;
     const soldFor = num(r.soldFor);
+    const couponExpired =
+      status === 'Coupon Received' &&
+      soldFor == null &&
+      r.expiryDate != null &&
+      r.expiryDate < ctx.today;
 
     totalCount += 1;
     totalValue += value;
@@ -123,7 +130,7 @@ export async function getDashboardPeriodSummary(
       awaitingCoupon += value;
       awaitingCouponCount += 1;
     }
-    if (voucherQueue && status === 'Coupon Received' && soldFor == null) {
+    if (voucherQueue && status === 'Coupon Received' && soldFor == null && !couponExpired) {
       couponToUse += value;
       couponToUseCount += 1;
     }
@@ -135,6 +142,10 @@ export async function getDashboardPeriodSummary(
     if (lapsed) {
       lapsedCount += 1;
       lapsedValue += value;
+    }
+    if (couponExpired) {
+      expiredCouponCount += 1;
+      expiredCouponValue += value;
     }
     const h =
       holders.get(r.holderId) ??
@@ -171,6 +182,8 @@ export async function getDashboardPeriodSummary(
     outstandingValue: round2(outstandingValue),
     lapsedCount,
     lapsedValue: round2(lapsedValue),
+    expiredCouponCount,
+    expiredCouponValue: round2(expiredCouponValue),
     soldValue: round2(soldValue),
     portalRefusedCount,
     portalRefusedValue: round2(portalRefusedValue),
@@ -361,6 +374,8 @@ export async function getDashboardSummary(
     outstandingValue: period.outstandingValue,
     lapsedCount: period.lapsedCount,
     lapsedValue: period.lapsedValue,
+    expiredCouponCount: period.expiredCouponCount,
+    expiredCouponValue: period.expiredCouponValue,
     soldValue: period.soldValue,
     perHolder: period.perHolder,
     expiringSoon: expiring.expiringSoon,

@@ -1,6 +1,6 @@
 # RuPay Voucher Tracker
 
-Multi-tenant web app (Next.js 15, Drizzle, Supabase Postgres, Tailwind v4) for tracking RuPay card benefits across banks, cards, and family members — replacing an Excel tracker.
+Multi-tenant web app (Next.js 15, Drizzle, Supabase Postgres, Tailwind v4) for tracking RuPay cards across banks and family members in two stages — **card benefits** (period-bound entitlements you order) and **coupons** (issued vouchers with their own expiry that you spend or sell) — replacing an Excel tracker.
 
 ## Quick start
 

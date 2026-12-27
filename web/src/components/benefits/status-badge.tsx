@@ -1,4 +1,4 @@
-import { Ban, CircleSlash, Clock, ShieldAlert } from 'lucide-react';
+import { Ban, CalendarX2, CircleSlash, Clock, ShieldAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import type { InstanceListItem } from '@/domain/instance-queries';
@@ -22,10 +22,10 @@ export function StatusBadge({
   item: Pick<
     InstanceListItem,
     'status' | 'lapsed' | 'soldFor' | 'portalRefusal' | 'portalRefusalSource'
-  >;
+  > & { couponExpired?: boolean };
   className?: string;
 }) {
-  const { status, lapsed, soldFor, portalRefusal, portalRefusalSource } = item;
+  const { status, lapsed, couponExpired, soldFor, portalRefusal, portalRefusalSource } = item;
 
   if (portalRefusal) {
     const source = portalRefusalSource === 'bank' ? 'Bank' : 'RuPay';
@@ -41,6 +41,14 @@ export function StatusBadge({
     return (
       <Badge variant="destructive" className={cn('gap-1', className)}>
         <Clock className="h-3 w-3" aria-hidden /> Lapsed
+      </Badge>
+    );
+  }
+
+  if (couponExpired) {
+    return (
+      <Badge variant="destructive" className={cn('gap-1', className)}>
+        <CalendarX2 className="h-3 w-3" aria-hidden /> Expired
       </Badge>
     );
   }

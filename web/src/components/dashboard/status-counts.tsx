@@ -77,6 +77,17 @@ export function StatusCounts({ view, s }: { view: ViewedPeriod; s: DashboardSumm
               </Link>
             </li>
           )}
+          {s.expiredCouponCount > 0 && (
+            <li>
+              <Link
+                href="/coupons?tab=expired"
+                className="flex items-center justify-between gap-3 rounded-md border-t border-border/60 pt-2 text-sm text-destructive transition-colors hover:bg-destructive/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring -mx-2 px-2 py-1"
+              >
+                <span>Expired (in Coupon in hand)</span>
+                <span className="font-semibold tabular-nums">{s.expiredCouponCount}</span>
+              </Link>
+            </li>
+          )}
         </ul>
       </div>
     </section>

@@ -24,6 +24,10 @@ export function ExpiringSoon({ items, days, today }: { items: InstanceListItem[]
             <Link href={benefitsAttentionHref('expiring_soon')} className="font-medium text-primary hover:underline">
               Open saved view
             </Link>
+            {' · '}
+            <Link href="/coupons" className="hover:text-foreground hover:underline">
+              Open Coupons
+            </Link>
           </p>
         </div>
         <AlarmClock className="h-5 w-5 text-warning" aria-hidden />

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Multi-tenant RuPay card benefit tracker (Indian card network). Shared catalog of `(bank, card_type) → benefits`; generates per-period instances (quarterly/half-yearly/annual/monthly) and tracks order → coupon received → used/sold with AES-256-GCM encrypted voucher codes.
+Multi-tenant RuPay card benefit tracker (Indian card network). Shared catalog of `(bank, card_type) → benefits`; generates per-period instances (quarterly/half-yearly/annual/monthly) and tracks the two-stage **Benefit → Coupon** lifecycle (order → coupon received → used/sold, with derived `Lapsed` and `Coupon Expired` states) using AES-256-GCM encrypted voucher codes.
 
 ## Boundaries
 

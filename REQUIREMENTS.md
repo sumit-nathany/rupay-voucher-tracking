@@ -6,9 +6,16 @@ Authoritative on **what** the product must do (wins over `PLAN.md` on scope). Im
 
 RuPay Benefits program tracker across banks, cards, and family/friends under one login (replacing an Excel tracker).
 
-Two distinct actions (avoid ambiguous "redeem"):
+Two distinct stages/actions (avoid ambiguous "redeem"):
 1. **Order** the benefit on the RuPay Benefits portal → produces a coupon code (often days later).
-2. **Use** the coupon code at the merchant before its own expiry (30 days–1 year, independent of period end).
+2. **Use** (or sell) the coupon code at the merchant before its own expiry (30 days–1 year, independent of period end).
+
+| Dimension | Benefit | Coupon |
+|---|---|---|
+| Time window | `period_start`–`period_end` / `order_deadline` | `expiry_date` (independent of period) |
+| Core question | "Did I order in time?" | "Can I spend/sell before expiry?" |
+| Derived missed/expired state | `Lapsed` (`Not Ordered` & `period_end < today`) | `Coupon Expired` (`Coupon Received`, unsold & `expiry_date < today`) |
+| Primary view | Benefits (`/benefits`) | Coupons (`/coupons`) |
 
 RuPay limits ordering to **1 benefit per portal account per 24h**, so users track multiple holders' cards under one workspace.
 
@@ -20,7 +27,7 @@ RuPay limits ordering to **1 benefit per portal account per 24h**, so users trac
 - Shared global reference catalog `(bank, card_type) → benefits`, admin-managed at `/admin/catalog` with user-submitted missing card-type requests.
 - Per-card `add` / `suppress` overrides (simple on/off, persists indefinitely); redundant `add` overrides surfaced when catalog catches up.
 - Quarter-aware instance tracking with carry-forward for half-yearly/annual benefits, server-side pagination/filtering, bulk status updates, and "Needs attention" saved views.
-- Mobile-friendly **Wallet** (`/wallet`): unused (`Coupon Received`, unsold) coupons with category/merchant chips & search; shows merchant, value, masked code with on-demand **Reveal** → **Copy**, and one-tap **Mark as used** (with undo).
+- Mobile-friendly **Coupons** (`/coupons`, with `/wallet` redirecting): unused (`Coupon Received`, unsold) coupons with category/merchant chips & search across two tabs — `Active` (ready to spend, including due-today & no-expiry) and `Expired` (`expiry_date < today`, with inline **Fix expiry** so inaccurate dates can be corrected and moved back to `Active`); shows merchant, value, masked code with on-demand **Reveal** → **Copy**, and one-tap **Mark as used** (with undo).
 - **Reminders & attention centre:** expiry, order-lapse, stale-order reminders; Telegram/email channels + `/profile` prefs + in-app attention bell.
 - Optional portal ordering automation (see [docs/automated-rupay-ordering-architecture.md](docs/automated-rupay-ordering-architecture.md)).
 
@@ -70,6 +77,9 @@ Calendar-based (not FY or card anniversary):
 ## 6. Workflow & fields
 
 - **Lifecycle:** `Not Ordered` → `Ordered but Coupon not received` → `Coupon Received` → `Coupon Redeemed` (forward and backward transitions allowed).
+- **Derived missed/expired flags** (computed from existing columns — no new stored `order_status`):
+  - **`Lapsed`:** `Not Ordered` with `period_end < today`.
+  - **`Coupon Expired`:** `Coupon Received` with `sold_for IS NULL` and `expiry_date < today`.
 - **`Skipped`** (app-only, reversible): excluded from attention lists.
 - **`Sold`:** modeled as `Coupon Redeemed` with `sold_for` set (not a separate status). Any instance with `sold_for` set is excluded from attention/expiry lists even if still `Coupon Received`.
 - **`Withdrawn`** (system-driven, not user-settable): excluded from attention lists; auto-reverts to `Not Ordered` if eligible again.

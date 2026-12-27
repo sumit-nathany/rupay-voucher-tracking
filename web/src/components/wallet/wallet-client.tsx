@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   AlertTriangle,
   CalendarClock,
+  CalendarCog,
   Check,
   CheckCircle2,
   Copy,
@@ -15,7 +16,7 @@ import {
   Ticket,
   X,
 } from 'lucide-react';
-import { revealCodeAction, setStatusAction } from '@/actions/instances';
+import { revealCodeAction, setStatusAction, updateDetailsAction } from '@/actions/instances';
 import { formatDate, formatINR } from '@/components/dashboard/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,6 +28,8 @@ const UNDO_TIMEOUT_MS = 8_000;
 const COPIED_TIMEOUT_MS = 2_000;
 const CODE_MASK = '••••••••';
 
+type CouponTab = 'active' | 'expired';
+
 interface UndoEntry {
   item: UnusedCouponItem;
   index: number;
@@ -36,8 +39,25 @@ function normalize(s: string): string {
   return s.trim().toLowerCase();
 }
 
-export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[] }) {
+function getTodayIstIso(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+}
+
+function diffDaysIso(fromIso: string, toIso: string): number {
+  const fromMs = Date.parse(`${fromIso}T00:00:00Z`);
+  const toMs = Date.parse(`${toIso}T00:00:00Z`);
+  return Math.round((toMs - fromMs) / 86_400_000);
+}
+
+export function WalletClient({
+  initialItems,
+  initialTab = 'active',
+}: {
+  initialItems: UnusedCouponItem[];
+  initialTab?: CouponTab;
+}) {
   const [items, setItems] = React.useState<UnusedCouponItem[]>(initialItems);
+  const [tab, setTab] = React.useState<CouponTab>(initialTab);
   const [query, setQuery] = React.useState('');
   const [selectedCategory, setSelectedCategory] = React.useState<string>('ALL');
   const [selectedMerchant, setSelectedMerchant] = React.useState<string>('ALL');
@@ -52,6 +72,10 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
   const undoTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  React.useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+
   React.useEffect(
     () => () => {
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
@@ -60,19 +84,62 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
     [],
   );
 
-  // Category chips computed from all remaining unused coupons.
+  function selectTab(nextTab: CouponTab) {
+    setTab(nextTab);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (nextTab === 'expired') {
+        url.searchParams.set('tab', 'expired');
+      } else {
+        url.searchParams.delete('tab');
+      }
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+    }
+  }
+
+  const activeItems = React.useMemo(
+    () =>
+      items
+        .filter((item) => !item.couponExpired)
+        .sort((a, b) => {
+          if (a.expiryDate === b.expiryDate) {
+            return a.merchant.localeCompare(b.merchant) || a.id.localeCompare(b.id);
+          }
+          if (!a.expiryDate) return 1;
+          if (!b.expiryDate) return -1;
+          return a.expiryDate.localeCompare(b.expiryDate);
+        }),
+    [items],
+  );
+
+  const expiredItems = React.useMemo(
+    () =>
+      items
+        .filter((item) => item.couponExpired)
+        .sort(
+          (a, b) =>
+            (b.expiryDate ?? '').localeCompare(a.expiryDate ?? '') ||
+            a.merchant.localeCompare(b.merchant) ||
+            a.id.localeCompare(b.id),
+        ),
+    [items],
+  );
+
+  const tabItems = tab === 'expired' ? expiredItems : activeItems;
+
+  // Category chips computed from coupons in the active tab.
   const categories = React.useMemo(() => {
     const counts = new Map<string, number>();
-    for (const item of items) {
+    for (const item of tabItems) {
       const cat = item.benefitType.trim() || 'Other';
       counts.set(cat, (counts.get(cat) ?? 0) + 1);
     }
     return Array.from(counts.entries())
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-  }, [items]);
+  }, [tabItems]);
 
-  // Reset stale category selection if the last item in it was marked used.
+  // Reset stale category selection if switching tabs or removing the last item in it.
   React.useEffect(() => {
     if (selectedCategory !== 'ALL' && !categories.some((c) => c.name === selectedCategory)) {
       setSelectedCategory('ALL');
@@ -81,9 +148,9 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
 
   // Items narrowed by category (used to build merchant chips).
   const categoryItems = React.useMemo(() => {
-    if (selectedCategory === 'ALL') return items;
-    return items.filter((i) => (i.benefitType.trim() || 'Other') === selectedCategory);
-  }, [items, selectedCategory]);
+    if (selectedCategory === 'ALL') return tabItems;
+    return tabItems.filter((i) => (i.benefitType.trim() || 'Other') === selectedCategory);
+  }, [tabItems, selectedCategory]);
 
   // Merchant chips computed dynamically from the selected category.
   const merchants = React.useMemo(() => {
@@ -222,10 +289,98 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
     }
   }
 
+  async function saveExpiry(instanceId: string, nextExpiry: string | null) {
+    const updated = await updateDetailsAction({
+      instanceId,
+      expiryDate: nextExpiry,
+    });
+    const savedExpiry = updated.expiryDate ?? null;
+    const todayIst = getTodayIstIso();
+    const nextDays = savedExpiry ? diffDaysIso(todayIst, savedExpiry) : null;
+    const nextExpired = nextDays !== null && nextDays < 0;
+
+    setItems((prev) =>
+      prev.map((x) =>
+        x.id === instanceId
+          ? {
+              ...x,
+              expiryDate: savedExpiry,
+              daysUntilExpiry: nextDays,
+              couponExpired: nextExpired,
+            }
+          : x,
+      ),
+    );
+  }
+
   return (
     <div className="space-y-4 pb-24">
-      {/* Sticky quick-search & filter bar */}
+      {/* Sticky tab toggle, quick-search & filter bar */}
       <div className="sticky top-[57px] z-20 -mx-3 border-b border-border/70 bg-background/95 px-3 pb-3 pt-1 backdrop-blur-md sm:mx-0 sm:rounded-2xl sm:border sm:px-4 sm:py-3">
+        {/* Active vs Expired segmented toggle */}
+        <div
+          role="tablist"
+          aria-label="Coupon expiry status"
+          className="mb-2.5 grid grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1"
+        >
+          <button
+            id="coupons-tab-active"
+            type="button"
+            role="tab"
+            aria-selected={tab === 'active'}
+            aria-controls="coupons-tabpanel"
+            onClick={() => selectTab('active')}
+            className={cn(
+              'flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors',
+              tab === 'active'
+                ? 'bg-background text-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <span>Active</span>
+            <span
+              className={cn(
+                'rounded-full px-1.5 py-0.5 text-xs tabular-nums leading-none',
+                tab === 'active'
+                  ? 'bg-primary/10 text-primary'
+                  : 'bg-background/70 text-muted-foreground',
+              )}
+            >
+              {activeItems.length}
+            </span>
+          </button>
+          <button
+            id="coupons-tab-expired"
+            type="button"
+            role="tab"
+            aria-selected={tab === 'expired'}
+            aria-controls="coupons-tabpanel"
+            onClick={() => selectTab('expired')}
+            className={cn(
+              'flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors',
+              tab === 'expired'
+                ? 'bg-background text-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <span>Expired</span>
+            <span
+              className={cn(
+                'rounded-full px-1.5 py-0.5 text-xs tabular-nums leading-none',
+                expiredItems.length > 0
+                  ? tab === 'expired'
+                    ? 'bg-destructive/15 text-destructive'
+                    : 'bg-destructive/10 text-destructive'
+                  : tab === 'expired'
+                    ? 'bg-muted text-muted-foreground'
+                    : 'bg-background/70 text-muted-foreground',
+              )}
+            >
+              {expiredItems.length}
+            </span>
+          </button>
+        </div>
+
         {/* Search input */}
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -234,7 +389,7 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search merchant or category..."
-            aria-label="Search unused coupons"
+            aria-label={tab === 'expired' ? 'Search expired coupons' : 'Search active coupons'}
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
@@ -258,7 +413,7 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
             <Chip
               active={selectedCategory === 'ALL'}
               label="All"
-              count={items.length}
+              count={tabItems.length}
               onClick={() => {
                 setSelectedCategory('ALL');
                 setSelectedMerchant('ALL');
@@ -310,7 +465,8 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
             {totalValue > 0 && (
               <>
                 {' · '}
-                <span className="font-semibold text-foreground">{formatINR(totalValue)}</span> ready
+                <span className="font-semibold text-foreground">{formatINR(totalValue)}</span>{' '}
+                {tab === 'expired' ? 'past expiry' : 'ready'}
               </>
             )}
           </div>
@@ -348,43 +504,66 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
       )}
 
       {/* Coupon list */}
-      {items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/50 px-6 py-14 text-center">
-          <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-muted text-muted-foreground">
-            <Ticket className="h-6 w-6" />
+      <div
+        id="coupons-tabpanel"
+        role="tabpanel"
+        aria-labelledby={tab === 'expired' ? 'coupons-tab-expired' : 'coupons-tab-active'}
+      >
+        {tabItems.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/50 px-6 py-14 text-center">
+            <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-muted text-muted-foreground">
+              <Ticket className="h-6 w-6" />
+            </div>
+            <h2 className="text-base font-semibold text-foreground">
+              {tab === 'expired' ? 'No expired coupons' : 'No active unused coupons'}
+            </h2>
+            <p className="mt-1 max-w-xs text-sm text-muted-foreground">
+              {tab === 'expired'
+                ? 'Received coupons past their expiry date show up here so you can verify or fix dates.'
+                : 'Coupons marked as “Coupon Received” (and not sold) with no expiry or an upcoming expiry appear here ready to use.'}
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              {tab === 'active' && expiredItems.length > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => selectTab('expired')}
+                >
+                  View {expiredItems.length} expired
+                </Button>
+              )}
+              <Button asChild variant="outline" size="sm">
+                <Link href="/benefits">Open Benefits</Link>
+              </Button>
+            </div>
           </div>
-          <h2 className="text-base font-semibold text-foreground">No unused coupons right now</h2>
-          <p className="mt-1 max-w-xs text-sm text-muted-foreground">
-            Coupons marked as &ldquo;Coupon Received&rdquo; (and not sold) appear here ready to use.
-          </p>
-          <Button asChild variant="outline" size="sm" className="mt-4">
-            <Link href="/benefits">Open Benefits</Link>
-          </Button>
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/50 px-6 py-12 text-center">
-          <p className="text-sm font-medium text-foreground">No coupons match your filter</p>
-          <Button variant="outline" size="sm" className="mt-3" onClick={clearFilters}>
-            Show all {items.length} coupons
-          </Button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {filteredItems.map((item) => (
-            <CouponCard
-              key={item.id}
-              item={item}
-              busy={busyId === item.id}
-              revealed={revealedById[item.id] ?? null}
-              revealing={revealingId === item.id}
-              copiedKey={copiedKey}
-              onReveal={() => void revealCode(item.id)}
-              onCopy={copyText}
-              onMarkUsed={markUsed}
-            />
-          ))}
-        </div>
-      )}
+        ) : filteredItems.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/50 px-6 py-12 text-center">
+            <p className="text-sm font-medium text-foreground">No coupons match your filter</p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={clearFilters}>
+              Show all {tabItems.length} {tab === 'expired' ? 'expired ' : ''}coupons
+            </Button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {filteredItems.map((item) => (
+              <CouponCard
+                key={item.id}
+                item={item}
+                busy={busyId === item.id}
+                revealed={revealedById[item.id] ?? null}
+                revealing={revealingId === item.id}
+                copiedKey={copiedKey}
+                onReveal={() => void revealCode(item.id)}
+                onCopy={copyText}
+                onMarkUsed={markUsed}
+                onSaveExpiry={saveExpiry}
+              />
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Undo bar after marking used */}
       {undoEntry && (
@@ -514,6 +693,7 @@ function CouponCard({
   onReveal,
   onCopy,
   onMarkUsed,
+  onSaveExpiry,
 }: {
   item: UnusedCouponItem;
   busy: boolean;
@@ -523,7 +703,60 @@ function CouponCard({
   onReveal: () => void;
   onCopy: (text: string, key: string) => void;
   onMarkUsed: (item: UnusedCouponItem) => void;
+  onSaveExpiry: (instanceId: string, nextExpiry: string | null) => Promise<void>;
 }) {
+  const [editingExpiry, setEditingExpiry] = React.useState(false);
+  const [draftExpiry, setDraftExpiry] = React.useState(item.expiryDate ?? '');
+  const [savingExpiry, setSavingExpiry] = React.useState(false);
+  const [expiryError, setExpiryError] = React.useState<string | null>(null);
+  const dateInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    if (!editingExpiry) {
+      setDraftExpiry(item.expiryDate ?? '');
+    }
+  }, [item.expiryDate, editingExpiry]);
+
+  React.useEffect(() => {
+    if (editingExpiry) {
+      dateInputRef.current?.focus();
+    }
+  }, [editingExpiry]);
+
+  const canEditExpiry = item.couponExpired || item.expiryDate != null;
+
+  function openExpiryEditor() {
+    setDraftExpiry(item.expiryDate ?? '');
+    setExpiryError(null);
+    setEditingExpiry(true);
+  }
+
+  function cancelExpiryEditor() {
+    setDraftExpiry(item.expiryDate ?? '');
+    setExpiryError(null);
+    setEditingExpiry(false);
+  }
+
+  async function submitExpiry(nextDate: string | null) {
+    if (savingExpiry) return;
+    setExpiryError(null);
+    setSavingExpiry(true);
+    try {
+      await onSaveExpiry(item.id, nextDate);
+      setEditingExpiry(false);
+    } catch (err) {
+      setExpiryError(err instanceof Error ? err.message : 'Could not update expiry date.');
+    } finally {
+      setSavingExpiry(false);
+    }
+  }
+
+  function handleExpiryFormSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editingExpiry) return;
+    void submitExpiry(draftExpiry.trim() || null);
+  }
+
   return (
     <article className="flex flex-col gap-3 rounded-2xl border border-border/90 bg-card p-4 shadow-xs">
       {/* Header: Merchant + Value + Expiry */}
@@ -538,7 +771,90 @@ function CouponCard({
             </span>
           )}
         </div>
-        <ExpiryMeta expiryDate={item.expiryDate} daysUntilExpiry={item.daysUntilExpiry} />
+
+        <form onSubmit={handleExpiryFormSubmit} className="space-y-1.5">
+          <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
+            {editingExpiry ? (
+              <Input
+                ref={dateInputRef}
+                type="date"
+                value={draftExpiry}
+                onChange={(e) => {
+                  setDraftExpiry(e.target.value);
+                  setExpiryError(null);
+                }}
+                aria-label="Expiry date"
+                disabled={savingExpiry}
+                className="h-9 min-w-[145px] flex-1 rounded-lg bg-background px-2.5 text-sm"
+              />
+            ) : (
+              <ExpiryMeta expiryDate={item.expiryDate} daysUntilExpiry={item.daysUntilExpiry} />
+            )}
+
+            {canEditExpiry && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Button
+                  type={editingExpiry ? 'submit' : 'button'}
+                  variant={editingExpiry ? 'default' : 'outline'}
+                  size="sm"
+                  disabled={savingExpiry || busy}
+                  onClick={(e) => {
+                    if (!editingExpiry) {
+                      e.preventDefault();
+                      openExpiryEditor();
+                    }
+                  }}
+                  className="h-8 gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
+                >
+                  {editingExpiry ? (
+                    <>
+                      {savingExpiry && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Save
+                    </>
+                  ) : (
+                    <>
+                      <CalendarCog className="h-3.5 w-3.5" aria-hidden />
+                      {item.couponExpired ? 'Fix expiry' : 'Edit expiry'}
+                    </>
+                  )}
+                </Button>
+
+                {editingExpiry && (
+                  <>
+                    {(item.expiryDate != null || draftExpiry !== '') && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={savingExpiry}
+                        onClick={() => void submitExpiry(null)}
+                        className="h-8 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        Clear date
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={savingExpiry}
+                      onClick={cancelExpiryEditor}
+                      className="h-8 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                    >
+                      Cancel
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {expiryError && (
+            <p role="alert" className="text-xs text-destructive">
+              {expiryError}
+            </p>
+          )}
+        </form>
       </div>
 
       {/* Code block: masked with Reveal -> Copy after reveal */}
@@ -602,7 +918,7 @@ function CouponCard({
       <Button
         type="button"
         variant="default"
-        disabled={busy}
+        disabled={busy || savingExpiry}
         onClick={() => onMarkUsed(item)}
         className="mt-auto h-11 w-full gap-2 rounded-xl text-sm font-semibold active:scale-[0.99]"
       >

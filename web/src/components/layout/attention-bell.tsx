@@ -57,7 +57,7 @@ export function AttentionBell({ counts }: { counts: AttentionBucketCounts | null
                 className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted transition-colors"
               >
                 <span className="flex items-center gap-2 text-foreground">
-                  <CalendarClock className="h-3.5 w-3.5 text-amber-600" aria-hidden /> Order before deadline
+                  <CalendarClock className="h-3.5 w-3.5 text-amber-600" aria-hidden /> Benefits to order
                 </span>
                 <span className="font-mono font-semibold">{counts.order_now}</span>
               </Link>
@@ -69,7 +69,7 @@ export function AttentionBell({ counts }: { counts: AttentionBucketCounts | null
                 className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted transition-colors"
               >
                 <span className="flex items-center gap-2 text-foreground">
-                  <Ticket className="h-3.5 w-3.5 text-destructive" aria-hidden /> Expiring within 14d
+                  <Ticket className="h-3.5 w-3.5 text-destructive" aria-hidden /> Coupons expiring (14d)
                 </span>
                 <span className="font-mono font-semibold">{counts.expiring_soon}</span>
               </Link>
@@ -93,7 +93,7 @@ export function AttentionBell({ counts }: { counts: AttentionBucketCounts | null
                 className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted transition-colors"
               >
                 <span className="flex items-center gap-2 text-muted-foreground">
-                  <AlertCircle className="h-3.5 w-3.5" aria-hidden /> Missed periods
+                  <AlertCircle className="h-3.5 w-3.5" aria-hidden /> Missed benefit periods
                 </span>
                 <span className="font-mono">{counts.lapsed}</span>
               </Link>

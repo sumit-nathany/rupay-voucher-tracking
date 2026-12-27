@@ -34,7 +34,7 @@ Dual DB environments (prod `kdtkvzbkppdqjjqzinbi` vs preprod `vxqexizifbzknsscic
 
 ## Current status
 
-- **Built:** core tracker (dashboard, benefits, wallet, cards, holders, accounts, overrides, admin catalog + card-type requests), reminders & attention centre, pagination/filters/bulk actions, automated ordering worker + Cloud Run deploy workflow, CI migration guard (`.github/workflows/migration-guard.yml`).
+- **Built:** core tracker (dashboard, benefits, coupons at `/coupons` with `/wallet` redirect, cards, holders, accounts, overrides, admin catalog + card-type requests; derived `lapsed` and `couponExpired` states), reminders & attention centre, pagination/filters/bulk actions, automated ordering worker + Cloud Run deploy workflow, CI migration guard (`.github/workflows/migration-guard.yml`).
 - **Planned / deferred:** voucher-delivery email ingestion, WhatsApp Meta template approval, zero-knowledge encryption, public launch groundwork (privacy/deletion/rate limiting, scaling). See [docs/README.md](docs/README.md).
 
 ## Open items

@@ -80,6 +80,8 @@ export interface InstanceListItem {
   expiryDate: string | null;
   /** True when period_end < ctx.today and status is Not Ordered (missed). */
   lapsed: boolean;
+  /** True when status is Coupon Received, unsold, and expiry_date < ctx.today (derived). */
+  couponExpired: boolean;
   /** Instance's own cash_value (may be null). */
   cashValue: number | null;
   /** Effective default cash value: custom valuation if set, else catalog face value (may be null). */
@@ -170,6 +172,9 @@ export interface DashboardPeriodSummary {
   /** Subset of outstanding: Not Ordered whose period has ended. */
   lapsedCount: number;
   lapsedValue: number;
+  /** Coupon Received, unsold, expiry_date < ctx.today (derived). */
+  expiredCouponCount: number;
+  expiredCouponValue: number;
   /** Sum of sold_for over instances with sold_for set (any non-Skipped/Withdrawn status). */
   soldValue: number;
   /** Instances the portal or bank refused for this card. Excluded from the
@@ -218,6 +223,9 @@ export interface DashboardSummary {
   /** Subset of outstanding: Not Ordered whose period has ended. */
   lapsedCount: number;
   lapsedValue: number;
+  /** Coupon Received, unsold, expiry_date < ctx.today (derived). */
+  expiredCouponCount: number;
+  expiredCouponValue: number;
   /** Sum of sold_for over instances with sold_for set (any non-Skipped/Withdrawn status). */
   soldValue: number;
   /** Instances the portal or bank refused for this card. Excluded from the
@@ -380,6 +388,7 @@ function toItem(r: SelRow, todayStr: string): InstanceListItem {
   const benefitProvider = (chosen ? r.cProvider : fromOverride ? r.oProvider : r.vProvider) ?? null;
   const storedKind = (fromOverride ? r.oOfferKind : r.vOfferKind) as OfferKind | null;
   const offerKind = resolveOfferKind(storedKind, benefitType, benefitProvider, benefitName);
+  const soldFor = num(r.soldFor);
   return {
     id: r.id,
     status,
@@ -391,12 +400,17 @@ function toItem(r: SelRow, todayStr: string): InstanceListItem {
     orderDate: r.orderDate,
     expiryDate: r.expiryDate,
     lapsed: status === 'Not Ordered' && r.periodEnd < todayStr,
+    couponExpired:
+      status === 'Coupon Received' &&
+      soldFor == null &&
+      r.expiryDate != null &&
+      r.expiryDate < todayStr,
     cashValue,
     defaultCashValue,
     customDefaultValue,
     catalogDefaultValue,
     value: cashValue ?? defaultCashValue ?? 0,
-    soldFor: num(r.soldFor),
+    soldFor,
     rupayBookingId: r.rupayBookingId,
     comments: r.comments,
     portalRefusal: (r.pRefusal as PortalRefusalCode | null) ?? null,

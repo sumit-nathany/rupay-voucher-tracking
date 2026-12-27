@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
 import {
   benefitInstances,
@@ -76,7 +76,7 @@ const q2 = { start: '2026-04-01', end: '2026-06-30', label: '2026-Q2' };
 
 let idQ3Alpha: string, idQ3Beta: string, idH2: string, idYear: string, idQ2: string;
 let idSkipped: string, idWithdrawn: string, idOverride: string, idB: string;
-let idExpiring: string, idSold: string, idRedeemed: string;
+let idExpiring: string, idSold: string, idRedeemed: string, idExpired: string;
 
 beforeAll(async () => {
   ({ db, close } = await createTestDb());
@@ -118,7 +118,7 @@ beforeAll(async () => {
   idExpiring = await mk({ ws: A, card: cardA1, ben: beta, ...yr, status: 'Coupon Received', expiry: '2026-08-01' });
   idSold = await mk({ ws: A, card: cardA1, ben: alpha, ...yr, status: 'Coupon Received', expiry: '2026-07-20', sold: '300.00' });
   await mk({ ws: A, card: cardA1, ben: alpha, ...yr, status: 'Coupon Received', expiry: '2026-09-15' }); // beyond 30d
-  await mk({ ws: A, card: cardA1, ben: alpha, ...yr, status: 'Coupon Received', expiry: '2026-07-01' }); // already expired
+  idExpired = await mk({ ws: A, card: cardA1, ben: alpha, ...yr, status: 'Coupon Received', expiry: '2026-07-01' }); // already expired
 
   // Override-sourced instance (card-level add).
   const [o] = await db.insert(cardBenefitOverrides).values({
@@ -411,6 +411,34 @@ describe('listInstances', () => {
     expect(rows2.find((r) => r.id === idRedeemed)!.lapsed).toBe(false);
   });
 
+  it('flags couponExpired (Coupon Received, unsold, expiryDate < ctx.today) using ctx.today', async () => {
+    const rows = await listInstances(A, { view: Q3 });
+    expect(rows.find((r) => r.id === idExpired)!.couponExpired).toBe(true);
+    expect(rows.find((r) => r.id === idExpiring)!.couponExpired).toBe(false);
+    expect(rows.find((r) => r.id === idSold)!.couponExpired).toBe(false);
+    expect(rows.find((r) => r.id === idRedeemed)!.couponExpired).toBe(false);
+
+    // Boundary: expiryDate === ctx.today is NOT expired.
+    const onExpiryDay = await listInstances({ ...A, today: '2026-07-01' }, { view: Q3 });
+    expect(onExpiryDay.find((r) => r.id === idExpired)!.couponExpired).toBe(false);
+
+    // Later date: sold coupon with past expiry stays false; unsold past-expiry turns true.
+    const laterRows = await listInstances({ ...A, today: '2026-08-05' }, { view: Q3 });
+    expect(laterRows.find((r) => r.id === idSold)!.couponExpired).toBe(false);
+    expect(laterRows.find((r) => r.id === idExpiring)!.couponExpired).toBe(true);
+
+    // Null expiry (Coupon Received) and Coupon Redeemed with past expiry are both false.
+    const idNullExpiry = await mk({ ws: A, card: cardA1, ben: alpha, ...yr, status: 'Coupon Received', expiry: null });
+    const idRedeemedPast = await mk({ ws: A, card: cardA1, ben: alpha, ...yr, status: 'Coupon Redeemed', expiry: '2026-07-01' });
+    try {
+      const checkRows = await listInstances(A, { view: Q3 });
+      expect(checkRows.find((r) => r.id === idNullExpiry)!.couponExpired).toBe(false);
+      expect(checkRows.find((r) => r.id === idRedeemedPast)!.couponExpired).toBe(false);
+    } finally {
+      await db.delete(benefitInstances).where(inArray(benefitInstances.id, [idNullExpiry, idRedeemedPast]));
+    }
+  });
+
   it('rejects bad input, including a caller-supplied workspaceId', async () => {
     await expect(listInstances(A, { view: Q3, workspaceId: B.workspaceId } as never)).rejects.toThrow(ValidationError);
     await expect(listInstances(A, { view: Q3, holderId: 'nope' })).rejects.toThrow(ValidationError);
@@ -476,16 +504,18 @@ describe('getDashboardSummary', () => {
     expect(s.totalValue).toBe(1800 + 200 + 1700 + 450);
     expect(s.redeemedValue).toBe(450);
     expect(s.orderedValue).toBe(200 + 1700 + 450);
-    // outstanding: not-ordered 800 + ordered 200 + received excluding sold (200+500+500)
+    // outstanding: not-ordered 1800 + ordered 200 + received excluding sold (200+500+500)
     expect(s.outstandingValue).toBe(1800 + 200 + 1200);
     expect(s.actionValues).toEqual({
       needOrder: 1800,
       needOrderCount: 5,
       awaitingCoupon: 200,
       awaitingCouponCount: 1,
-      couponToUse: 1200,
-      couponToUseCount: 3,
+      couponToUse: 700,
+      couponToUseCount: 2,
     });
+    expect(s.expiredCouponCount).toBe(1);
+    expect(s.expiredCouponValue).toBe(500);
     // Q2 Alpha lapsed but outside the Q3 viewed set — counts in lifetime only.
     expect(s.missedOrderLifetime).toBe(500);
     expect(s.missedOrderLifetimeCount).toBe(1);
@@ -506,6 +536,29 @@ describe('getDashboardSummary', () => {
     expect(s.actionValues.needOrderCount).toBe(2);
     expect(s.missedOrderLifetime).toBe(1300);
     expect(s.missedOrderLifetimeCount).toBe(4);
+  });
+
+  it('reports expiredCouponCount/Value and excludes expired coupons from actionValues.couponToUse', async () => {
+    // At 2026-07-01, idExpired (expiry 2026-07-01) is not yet expired (expiryDate === today).
+    const onExpiry = await getDashboardSummary({ ...A, today: '2026-07-01' }, Q3);
+    expect(onExpiry.expiredCouponCount).toBe(0);
+    expect(onExpiry.expiredCouponValue).toBe(0);
+    expect(onExpiry.actionValues.couponToUse).toBe(1200);
+    expect(onExpiry.actionValues.couponToUseCount).toBe(3);
+
+    // At 2026-07-10, idExpired (500) is expired; idExpiring (200) and 2026-09-15 (500) remain to use.
+    const current = await getDashboardSummary(A, Q3);
+    expect(current.expiredCouponCount).toBe(1);
+    expect(current.expiredCouponValue).toBe(500);
+    expect(current.actionValues.couponToUse).toBe(700);
+    expect(current.actionValues.couponToUseCount).toBe(2);
+
+    // At 2026-08-05, idExpiring (200) also expires; idSold (2026-07-20, sold) stays excluded from both.
+    const later = await getDashboardSummary({ ...A, today: '2026-08-05' }, Q3);
+    expect(later.expiredCouponCount).toBe(2);
+    expect(later.expiredCouponValue).toBe(700);
+    expect(later.actionValues.couponToUse).toBe(500);
+    expect(later.actionValues.couponToUseCount).toBe(1);
   });
 
   it('expiringSoon: Coupon Received, unsold, within 30 days of ctx.today, soonest first', async () => {
