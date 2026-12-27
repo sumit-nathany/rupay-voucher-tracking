@@ -181,9 +181,6 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     }
   }
 
-  const creds = decryptPortalCredentials(account.credentialsEncrypted, account.id);
-  console.log(`Selected account "${account.label}". Decrypted credentials ready.`);
-
   if (!candidate) {
     console.log('No candidate nominated across connected accounts.');
     for (const acc of accounts) {
@@ -193,6 +190,9 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     }
     return { attempted: false, accountLabel: account?.label, reason: 'no_candidate' };
   }
+
+  const creds = decryptPortalCredentials(account.credentialsEncrypted, account.id);
+  console.log(`Selected account "${account.label}". Decrypted credentials ready.`);
 
   const [
     [cardRow],
@@ -1652,8 +1652,10 @@ async function addCardToPortalAccount(
 
   const activePaymentPage: Page = popupTracker.page ?? page;
   if (!isEmbeddedGateway && activePaymentPage.url().includes('rupayselect.truztee.com')) {
-    console.error('[gateway] Fatal: Gateway did not redirect/open within 30s. Saving screenshot...');
-    await activePaymentPage.screenshot({ path: 'gateway-redirect-failed.png' }).catch(() => {});
+    console.error('[gateway] Fatal: Gateway did not redirect/open within 30s.');
+    if (process.env.DEBUG_SCREENSHOTS === 'true') {
+      await activePaymentPage.screenshot({ path: 'gateway-redirect-failed.png', timeout: 5000 }).catch(() => {});
+    }
 
     await notifyTelegramFailure('Gateway redirect failed', 'Payment gateway did not redirect within 30s.', activePaymentPage);
     await finalizeReservedAttempt('failed_pre_submit', 'gateway_redirect_failed').catch(() => {});
@@ -1728,8 +1730,10 @@ async function addCardToPortalAccount(
     }
   }
 
-  await activePaymentPage.screenshot({ path: 'payment-gateway-screen.png' });
-  console.log('Saved payment-gateway-screen.png');
+  if (process.env.DEBUG_SCREENSHOTS === 'true') {
+    await activePaymentPage.screenshot({ path: 'payment-gateway-screen.png', timeout: 5000 }).catch(() => {});
+    console.log('Saved payment-gateway-screen.png');
+  }
 
   // Step 8b: Handle RBI Tokenization Modal & Post-Payment Gateway Transition with LLM
   console.log('\n--- Step 8b: Monitoring Post-Payment Gateway Transition with LLM ---');
@@ -1964,7 +1968,8 @@ async function addCardToPortalAccount(
                 'Content-Type': 'application/json',
                 ...(token ? { 'Authorization': `Bearer ${token}` } : {})
               },
-              body: JSON.stringify({ userid: user.id || user.userid })
+              body: JSON.stringify({ userid: user.id || user.userid }),
+              signal: AbortSignal.timeout(5000),
             });
             if (!res.ok) return null;
             const data = await res.json();
