@@ -19,6 +19,7 @@ export {
   type InstanceListItem,
   type InstanceListPage,
   type ListInstancesInput,
+  type MerchantFilterOption,
   type StatusCounts,
 } from './instance-query-shared';
 
@@ -30,6 +31,7 @@ export {
   listCategoryFilterOptions,
   listInstances,
   listInstancesPage,
+  listMerchantFilterOptions,
 } from './instance-list-queries';
 
 export {

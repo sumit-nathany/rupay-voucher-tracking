@@ -21,6 +21,7 @@ import {
   listCategoryFilterOptions,
   listInstances,
   listInstancesPage,
+  listMerchantFilterOptions,
 } from './instance-queries';
 
 const { benefitValueOverrides, cardBenefitOverrides, cardHolders, cards } = cardTables;
@@ -244,6 +245,29 @@ describe('listInstances', () => {
     // Narrowing by card
     const card2Opts = await listCategoryFilterOptions(A, { cardId: cardA2 });
     expect(card2Opts).toEqual([{ id: 'Voucher', label: 'Voucher' }]);
+  });
+
+  it('filters by merchant (effective benefitProvider) case-insensitively', async () => {
+    const zomatoRows = await listInstances(A, { view: Q3, merchant: 'zomato' });
+    expect(ids(zomatoRows)).toEqual([idOverride]);
+
+    const alphaRows = await listInstances(A, { view: Q3, merchant: 'Alpha Spa-prov' });
+    expect(alphaRows.length).toBeGreaterThan(0);
+    expect(alphaRows.every((r) => r.benefitProvider === 'Alpha Spa-prov')).toBe(true);
+    expect(ids(alphaRows)).not.toContain(idQ3Beta);
+
+    expect(await listInstances(A, { view: Q3, merchant: 'Nonexistent' })).toEqual([]);
+  });
+
+  it('lists distinct merchant filter options', async () => {
+    const opts = await listMerchantFilterOptions(A);
+    expect(opts.map((o) => o.id)).toContain('Alpha Spa-prov');
+    expect(opts.map((o) => o.id)).toContain('Zomato');
+
+    // Narrowing by card excludes override on cardA1
+    const card2Opts = await listMerchantFilterOptions(A, { cardId: cardA2 });
+    expect(card2Opts.map((o) => o.id)).not.toContain('Zomato');
+    expect(card2Opts.map((o) => o.id)).toContain('Alpha Spa-prov');
   });
 
   it('filters by holder, card, status and search', async () => {

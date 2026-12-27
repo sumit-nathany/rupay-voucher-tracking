@@ -38,6 +38,7 @@ export const filterSchema = z.strictObject({
   /** Catalog `benefit_id` or card-override id — matches either column on instances. */
   benefitId: uuid.optional(),
   category: z.string().trim().max(100).optional(),
+  merchant: z.string().trim().max(100).optional(),
   status: z.enum(ORDER_STATUSES).optional(),
   search: z.string().trim().max(100).optional(),
   /** `voucher` (default): gift vouchers only; `all`: include discounts; `discount`: discounts only. */
@@ -257,6 +258,7 @@ export type ListInstancesInput = {
   portalAccountId?: string;
   benefitId?: string;
   category?: string;
+  merchant?: string;
   status?: OrderStatus;
   search?: string;
   offerFilter?: 'voucher' | 'all' | 'discount';
@@ -281,6 +283,11 @@ export interface BenefitFilterOption {
 }
 
 export interface CategoryFilterOption {
+  id: string;
+  label: string;
+}
+
+export interface MerchantFilterOption {
   id: string;
   label: string;
 }

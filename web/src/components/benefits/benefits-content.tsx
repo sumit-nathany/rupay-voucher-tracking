@@ -17,6 +17,7 @@ export type BenefitFilters = {
   /** Catalog benefit id or card-override id. */
   benefitId?: string;
   category?: string;
+  merchant?: string;
   status?: (typeof ORDER_STATUSES)[number];
   search?: string;
   offerFilter?: 'all' | 'discount';
@@ -99,6 +100,7 @@ export async function BenefitsContent({
           filters.portalAccountId ||
           filters.benefitId ||
           filters.category ||
+          filters.merchant ||
           filters.status ||
           filters.offerFilter ||
           filters.lapsed,

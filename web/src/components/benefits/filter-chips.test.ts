@@ -7,6 +7,7 @@ describe('buildActiveFilterChips', () => {
     card: '',
     accountId: '',
     category: '',
+    merchant: '',
     status: '',
     discounts: '',
     lapsed: '',
@@ -19,6 +20,7 @@ describe('buildActiveFilterChips', () => {
     holders: [{ id: 'h1', label: 'Papa' }],
     cards: [{ id: 'c1', label: 'Papa HDFC Select (1234)' }],
     categories: [{ id: 'cat1', label: 'Cab' }],
+    merchants: [{ id: 'Zomato', label: 'Zomato' }],
     portalAccounts: [{ id: 'a1', label: 'Primary Portal' }],
   };
 
@@ -51,5 +53,17 @@ describe('buildActiveFilterChips', () => {
 
     const withQuery = buildActiveFilterChips({ ...base, urlSearch: 'spa', searchScope: 'all' });
     expect(withQuery.map((c) => c.key)).toEqual(['q', 'search_scope']);
+  });
+
+  it('produces a removable chip for merchant', () => {
+    const chips = buildActiveFilterChips({ ...base, merchant: 'Zomato' });
+    expect(chips).toEqual([
+      {
+        key: 'merchant',
+        label: 'Merchant',
+        value: 'Zomato',
+        clearChanges: { merchant: '' },
+      },
+    ]);
   });
 });

@@ -25,12 +25,14 @@ export function Filters({
   holders,
   cards,
   categories,
+  merchants,
   portalAccounts,
   loadError = false,
 }: {
   holders: FilterOption[];
   cards: FilterOption[];
   categories: FilterOption[];
+  merchants?: FilterOption[];
   portalAccounts?: FilterOption[];
   loadError?: boolean;
 }) {
@@ -47,6 +49,7 @@ export function Filters({
   const sort = sortParam ?? sp.get('sort') ?? '';
   const discounts = sp.get('discounts') ?? '';
   const category = sp.get('category') ?? sp.get('benefit') ?? '';
+  const merchant = sp.get('merchant') ?? '';
   const lifetime = isLifetimeScope({ lifetime: sp.get('lifetime') ?? undefined });
   const groupRaw = groupParam ?? sp.get('group');
   const groupMode = parseBenefitGroupMode(groupRaw) ?? defaultBenefitGroupMode(lifetime);
@@ -108,6 +111,7 @@ export function Filters({
     card,
     accountId,
     category,
+    merchant,
     status,
     discounts,
     lapsed,
@@ -120,6 +124,7 @@ export function Filters({
     holders,
     cards,
     categories,
+    merchants,
     portalAccounts,
   });
   const active = chips.length > 0;
@@ -173,6 +178,7 @@ export function Filters({
                 portal_account: '',
                 category: '',
                 benefit: '',
+                merchant: '',
                 status: '',
                 sort: '',
                 discounts: '',
@@ -362,6 +368,34 @@ export function Filters({
             </Select>
           </div>
 
+          {/* Merchant */}
+          <div className="flex flex-col gap-1">
+            <label htmlFor="filter-merchant" className="text-[11px] font-medium text-muted-foreground leading-none">
+              Merchant
+            </label>
+            <Select
+              disabled={isSearchAll}
+              value={merchant || '__all__'}
+              onValueChange={(v) => set({ merchant: v === '__all__' ? '' : v })}
+            >
+              <SelectTrigger
+                id="filter-merchant"
+                aria-label="Merchant"
+                disabled={isSearchAll}
+                aria-disabled={isSearchAll || undefined}
+                className={`${base} ${merchant ? activeFilter : ''}`}
+              >
+                <SelectValue placeholder="All merchants" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All merchants</SelectItem>
+                {(merchants ?? []).map((m) => (
+                  <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           {/* Sort */}
           <div className="flex flex-col gap-1">
             <label htmlFor="filter-sort" className="text-[11px] font-medium text-muted-foreground leading-none">
@@ -506,7 +540,7 @@ export function Filters({
       </div>
       {isSearchAll && (
         <p className="text-xs text-muted-foreground" role="status">
-          Searching every period, holder, and card. Holder, card, account, status, category, and offer type filters are off.
+          Searching every period, holder, and card. Holder, card, account, status, category, merchant, and offer type filters are off.
         </p>
       )}
     </div>

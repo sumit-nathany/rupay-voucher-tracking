@@ -1,7 +1,11 @@
 import { Suspense } from 'react';
 import { unstable_rethrow } from 'next/navigation';
 import { listCardLabels } from '@/actions/cards';
-import { loadAttentionCountsAction, listCategoryFilterOptionsAction } from '@/actions/instance-queries';
+import {
+  loadAttentionCountsAction,
+  listCategoryFilterOptionsAction,
+  listMerchantFilterOptionsAction,
+} from '@/actions/instance-queries';
 import { listHolders } from '@/actions/holders';
 import { listPortalAccountsAction } from '@/actions/automation';
 import { AttentionBar } from '@/components/benefits/attention-bar';
@@ -25,14 +29,16 @@ async function loadOptions(holderId?: string, cardId?: string): Promise<{
   holders: FilterOption[];
   cards: FilterOption[];
   categories: FilterOption[];
+  merchants: FilterOption[];
   portalAccounts: FilterOption[];
   loadFailed: boolean;
 }> {
   try {
-    const [h, c, categories, accounts] = await Promise.all([
+    const [h, c, categories, merchants, accounts] = await Promise.all([
       listHolders(),
       listCardLabels(),
       listCategoryFilterOptionsAction({ holderId, cardId }),
+      listMerchantFilterOptionsAction({ holderId, cardId }),
       listPortalAccountsAction(),
     ]);
     const holderById = new Map(h.map((x) => [x.id, x.name]));
@@ -48,13 +54,14 @@ async function loadOptions(holderId?: string, cardId?: string): Promise<{
         holderId: x.holderId,
       })),
       categories,
+      merchants,
       portalAccounts: accounts.filter((a) => a.active).map((a) => ({ id: a.id, label: a.label })),
       loadFailed: false,
     };
   } catch (e) {
     unstable_rethrow(e);
     console.error('[benefits] filter options load failed:', e);
-    return { holders: [], cards: [], categories: [], portalAccounts: [], loadFailed: true };
+    return { holders: [], cards: [], categories: [], merchants: [], portalAccounts: [], loadFailed: true };
   }
 }
 
@@ -69,6 +76,7 @@ async function FiltersSection({
       holders={options.holders}
       cards={options.cards}
       categories={options.categories}
+      merchants={options.merchants}
       portalAccounts={options.portalAccounts}
       loadError={options.loadFailed}
     />
@@ -101,6 +109,8 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
   const lapsed = lapsedRaw === '1' ? '1' : lapsedRaw === '0' ? '0' : undefined;
   const categoryRaw = first(sp.category) ?? first(sp.benefit);
   const category = categoryRaw?.trim() ? categoryRaw.trim() : undefined;
+  const merchantRaw = first(sp.merchant);
+  const merchant = merchantRaw?.trim() ? merchantRaw.trim() : undefined;
   const searchScopeRaw = first(sp.search_scope);
   const searchScope = q && searchScopeRaw === 'all' ? 'all' : 'current';
   const pageRaw = Number.parseInt(first(sp.page) ?? '1', 10);
@@ -120,6 +130,7 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
     cardId: card && UUID.test(card) ? card : undefined,
     portalAccountId,
     category,
+    merchant,
     status: ORDER_STATUSES.find((s) => s === status),
     search: q || undefined,
     offerFilter: offerFilter === 'voucher' ? undefined : offerFilter,
@@ -133,6 +144,7 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
         filters.cardId ||
         filters.portalAccountId ||
         filters.category ||
+        filters.merchant ||
         filters.status ||
         filters.search ||
         filters.lapsed ||

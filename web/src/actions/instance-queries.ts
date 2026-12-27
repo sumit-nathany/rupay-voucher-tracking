@@ -125,3 +125,7 @@ export async function loadAttentionCountsAction() {
 export async function listCategoryFilterOptionsAction(input?: Parameters<typeof q.listCategoryFilterOptions>[1]) {
   return q.listCategoryFilterOptions(await getCtx(), input);
 }
+
+export async function listMerchantFilterOptionsAction(input?: Parameters<typeof q.listMerchantFilterOptions>[1]) {
+  return q.listMerchantFilterOptions(await getCtx(), input);
+}

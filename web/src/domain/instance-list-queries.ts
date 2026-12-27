@@ -18,6 +18,7 @@ import {
   type InstanceListItem,
   type InstanceListPage,
   type ListInstancesInput,
+  type MerchantFilterOption,
 } from './instance-query-shared';
 
 const { cardBenefitOverrides, cardHolders, cards } = cardTables;
@@ -25,6 +26,18 @@ const { bankCardTypes, benefitCatalogVersions, benefitOptions } = catalogTables;
 
 /** Escape LIKE wildcards so user search text is matched literally. */
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/**
+ * SQL expression matching `InstanceListItem.benefitProvider` (merchant) resolution:
+ * override -> chosen option (when pick-one option is set) -> catalog version.
+ */
+function sqlEffectiveMerchantExpr(): SQL {
+  return sql`case
+    when ${benefitInstances.overrideId} is not null then ${cardBenefitOverrides.benefitProvider}
+    when ${benefitOptions.offerName} is not null then ${benefitOptions.provider}
+    else ${benefitCatalogVersions.benefitProvider}
+  end`;
+}
 
 /**
  * SQL predicate reproducing `resolveOfferKind(...) === 'discount'` so `offerFilter`
@@ -147,6 +160,9 @@ function buildListWhere(ctx: Ctx, f: z.output<typeof filterSchema>): SQL | undef
           ilike(cardBenefitOverrides.benefitType, f.category),
         )!,
       );
+    }
+    if (f.merchant) {
+      conds.push(sql`lower(trim(coalesce(${sqlEffectiveMerchantExpr()}, ''))) = lower(trim(${f.merchant}))`);
     }
     if (f.attentionBucket) {
       conds.push(attentionBucketClause(f.attentionBucket, ctx.today));
@@ -389,4 +405,65 @@ export async function listCategoryFilterOptions(
   return [...categories]
     .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
     .map((c) => ({ id: c, label: c }));
+}
+
+/**
+ * Distinct merchants (effective benefitProvider) that appear on workspace instances.
+ * Optional holder/card narrow which instances are considered (for filter dropdowns).
+ */
+export async function listMerchantFilterOptions(
+  ctx: Ctx,
+  input?: { holderId?: string; cardId?: string },
+): Promise<MerchantFilterOption[]> {
+  const f = parse(benefitOptsSchema, input ?? {});
+
+  const conds: SQL[] = [eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false)];
+  if (f.cardId) conds.push(eq(benefitInstances.cardId, f.cardId));
+
+  let qb = ctx.db
+    .selectDistinct({
+      overrideId: benefitInstances.overrideId,
+      vProvider: benefitCatalogVersions.benefitProvider,
+      oProvider: cardBenefitOverrides.benefitProvider,
+      cProvider: benefitOptions.provider,
+      cName: benefitOptions.offerName,
+    })
+    .from(benefitInstances)
+    .$dynamic();
+
+  if (f.holderId) {
+    conds.push(eq(cards.holderId, f.holderId));
+    qb = qb.innerJoin(
+      cards,
+      and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)),
+    );
+  }
+
+  const rows = await qb
+    .leftJoin(
+      benefitCatalogVersions,
+      eq(benefitCatalogVersions.id, benefitInstances.generatedFromVersion),
+    )
+    .leftJoin(benefitOptions, eq(benefitOptions.id, benefitInstances.chosenOptionId))
+    .leftJoin(
+      cardBenefitOverrides,
+      and(
+        eq(cardBenefitOverrides.id, benefitInstances.overrideId),
+        eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
+      ),
+    )
+    .where(and(...conds));
+
+  const byKey = new Map<string, string>();
+  for (const r of rows) {
+    const fromOverride = r.overrideId != null;
+    const chosen = !fromOverride && r.cName != null;
+    const merchant = (chosen ? r.cProvider : fromOverride ? r.oProvider : r.vProvider)?.trim();
+    if (!merchant) continue;
+    const key = merchant.toLowerCase();
+    if (!byKey.has(key)) byKey.set(key, merchant);
+  }
+  return [...byKey.values()]
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+    .map((m) => ({ id: m, label: m }));
 }

@@ -32,6 +32,7 @@ export function buildActiveFilterChips(input: {
   card: string;
   accountId: string;
   category: string;
+  merchant: string;
   status: string;
   discounts: string;
   lapsed: string;
@@ -44,6 +45,7 @@ export function buildActiveFilterChips(input: {
   holders: ChipFilterOption[];
   cards: ChipFilterOption[];
   categories: ChipFilterOption[];
+  merchants?: ChipFilterOption[];
   portalAccounts?: ChipFilterOption[];
 }): ActiveFilterChip[] {
   const chips: ActiveFilterChip[] = [];
@@ -108,6 +110,15 @@ export function buildActiveFilterChips(input: {
       label: 'Category',
       value: input.categories.find((c) => c.id === input.category)?.label ?? input.category,
       clearChanges: { category: '', benefit: '' },
+    });
+  }
+
+  if (input.merchant) {
+    chips.push({
+      key: 'merchant',
+      label: 'Merchant',
+      value: input.merchants?.find((m) => m.id === input.merchant)?.label ?? input.merchant,
+      clearChanges: { merchant: '' },
     });
   }
 
