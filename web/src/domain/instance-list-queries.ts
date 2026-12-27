@@ -262,42 +262,53 @@ export async function listInstancesPage(ctx: Ctx, input: ListInstancesInput): Pr
  */
 export async function getAttentionBucketCounts(ctx: Ctx): Promise<AttentionBucketCounts> {
   const c = attentionConditions(ctx.today);
-  const isDiscount = sqlOfferIsDiscountExpr();
-  const [row] = await ctx.db
+  // Pre-aggregate by catalog/override tuple before joining and evaluating
+  // sqlOfferIsDiscountExpr() so POSIX regexes run once per distinct benefit
+  // tuple rather than once per instance row.
+  const pre = ctx.db
     .select({
-      order_now: sql<number>`count(*) filter (where ${c.orderNow})::int`,
-      expiring_soon: sql<number>`count(*) filter (where ${c.expiringSoon})::int`,
-      awaiting_coupon: sql<number>`count(*) filter (where ${c.awaitingCoupon})::int`,
-      lapsed: sql<number>`count(*) filter (where ${c.lapsed})::int`,
+      generatedFromVersion: benefitInstances.generatedFromVersion,
+      chosenOptionId: benefitInstances.chosenOptionId,
+      overrideId: benefitInstances.overrideId,
+      order_now: sql<number>`count(*) filter (where ${c.orderNow})::int`.as('order_now'),
+      expiring_soon: sql<number>`count(*) filter (where ${c.expiringSoon})::int`.as('expiring_soon'),
+      awaiting_coupon: sql<number>`count(*) filter (where ${c.awaitingCoupon})::int`.as('awaiting_coupon'),
+      lapsed: sql<number>`count(*) filter (where ${c.lapsed})::int`.as('lapsed'),
     })
     .from(benefitInstances)
-    .leftJoin(
-      benefitCatalogVersions,
-      eq(benefitCatalogVersions.id, benefitInstances.generatedFromVersion),
-    )
-    .leftJoin(
-      benefitOptions,
-      eq(benefitOptions.id, benefitInstances.chosenOptionId),
-    )
-    .leftJoin(
-      cardBenefitOverrides,
-      and(
-        eq(cardBenefitOverrides.id, benefitInstances.overrideId),
-        eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
-      ),
-    )
     .where(
       and(
         eq(benefitInstances.workspaceId, ctx.workspaceId),
         eq(benefitInstances.archived, false),
-        inArray(benefitInstances.orderStatus, [
-          'Not Ordered',
-          'Coupon Received',
-          'Ordered but Coupon not received',
-        ]),
-        not(isDiscount),
+        or(c.orderNow, c.expiringSoon, c.awaitingCoupon, c.lapsed),
       ),
-    );
+    )
+    .groupBy(
+      benefitInstances.generatedFromVersion,
+      benefitInstances.chosenOptionId,
+      benefitInstances.overrideId,
+    )
+    .as('attention_pre');
+
+  const isDiscount = sqlOfferIsDiscountExpr(pre.overrideId);
+  const [row] = await ctx.db
+    .select({
+      order_now: sql<number>`coalesce(sum(${pre.order_now}), 0)::int`,
+      expiring_soon: sql<number>`coalesce(sum(${pre.expiring_soon}), 0)::int`,
+      awaiting_coupon: sql<number>`coalesce(sum(${pre.awaiting_coupon}), 0)::int`,
+      lapsed: sql<number>`coalesce(sum(${pre.lapsed}), 0)::int`,
+    })
+    .from(pre)
+    .leftJoin(benefitCatalogVersions, eq(benefitCatalogVersions.id, pre.generatedFromVersion))
+    .leftJoin(benefitOptions, eq(benefitOptions.id, pre.chosenOptionId))
+    .leftJoin(
+      cardBenefitOverrides,
+      and(
+        eq(cardBenefitOverrides.id, pre.overrideId),
+        eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
+      ),
+    )
+    .where(not(isDiscount));
 
   const counts = {
     order_now: Number(row?.order_now ?? 0),

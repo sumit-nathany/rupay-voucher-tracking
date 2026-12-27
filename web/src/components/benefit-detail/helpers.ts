@@ -129,17 +129,29 @@ export function errorMessage(e: unknown, fallback = 'Something went wrong. Pleas
   return m;
 }
 
+const inrNumberFormatter = new Intl.NumberFormat('en-IN', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+
+const utcDateFormatter = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
 export function formatMoney(v: string | number | null | undefined): string {
   if (v == null || v === '') return '—';
   const n = typeof v === 'number' ? v : Number(v);
   if (!Number.isFinite(n)) return '—';
-  return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  return `₹${inrNumberFormatter.format(n)}`;
 }
 
 export function formatDate(s: string | null | undefined): string {
   if (!s || !isIsoDate(s)) return '—';
   const d = new Date(`${s}T00:00:00Z`);
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  return utcDateFormatter.format(d);
 }
 
 /** Converts an InstanceListItem from the parent list into an immediate InstanceView for instant drawer display. */

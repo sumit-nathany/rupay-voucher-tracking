@@ -133,7 +133,7 @@ function OverrideFormBody({
   );
 }
 
-export function OverrideFormSheet({ override, cards }: { override?: OverrideRow; cards: CardOption[] }) {
+export function OverrideFormSheet({ override, cards = [] }: { override?: OverrideRow; cards?: CardOption[] }) {
   if (override) {
     return (
       <FormSheet

@@ -23,65 +23,93 @@ import {
   type StatusCounts,
 } from './instance-query-shared';
 
-const { cardBenefitOverrides, cardHolders, cards } = cardTables;
+const { benefitValueOverrides, cardBenefitOverrides, cardHolders, cards } = cardTables;
 const { benefitCatalogVersions, benefitOptions } = catalogTables;
 
 const EXPIRING_DAYS = 30;
 
 async function queryPeriodSummaryGroups(ctx: Ctx, where: SQL | undefined) {
-  const isDiscountExpr = sqlOfferIsDiscountExpr();
   const lapsedExpr = sql<boolean>`(${benefitInstances.orderStatus} = 'Not Ordered' AND ${benefitInstances.periodEnd} < ${ctx.today})`;
   const soldExpr = sql<boolean>`(${benefitInstances.soldFor} IS NOT NULL)`;
   const couponExpiredExpr = sql<boolean>`(${benefitInstances.orderStatus} = 'Coupon Received' AND ${benefitInstances.soldFor} IS NULL AND ${benefitInstances.expiryDate} IS NOT NULL AND ${benefitInstances.expiryDate} < ${ctx.today})`;
   const hasPortalRefusalExpr = sql<boolean>`(${benefitInstances.portalRefusal} IS NOT NULL AND ${benefitInstances.portalRefusal} <> '')`;
 
-  const inner = withValuationJoins(
-    ctx.db
-      .select({
-        status: benefitInstances.orderStatus,
-        holderId: cardHolders.id,
-        holderName: cardHolders.name,
-        isDiscount: sql<boolean>`${isDiscountExpr}`.as('is_discount'),
-        lapsed: lapsedExpr.as('is_lapsed'),
-        sold: soldExpr.as('is_sold'),
-        couponExpired: couponExpiredExpr.as('is_coupon_expired'),
-        hasPortalRefusal: hasPortalRefusalExpr.as('has_portal_refusal'),
-        val: effectiveValueSql.as('eff_val'),
-        soldFor: benefitInstances.soldFor,
-      })
-      .from(benefitInstances)
-      .innerJoin(cards, and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)))
-      .innerJoin(cardHolders, and(eq(cardHolders.id, cards.holderId), eq(cardHolders.workspaceId, ctx.workspaceId)))
-      .$dynamic(),
-    ctx.workspaceId,
-  )
+  // Pre-aggregate benefit_instances before joining catalog/override/valuation
+  // tables and running sqlOfferIsDiscountExpr() POSIX regexes.
+  const pre = ctx.db
+    .select({
+      holderId: cards.holderId,
+      status: benefitInstances.orderStatus,
+      generatedFromVersion: benefitInstances.generatedFromVersion,
+      chosenOptionId: benefitInstances.chosenOptionId,
+      overrideId: benefitInstances.overrideId,
+      lapsed: lapsedExpr.as('is_lapsed'),
+      sold: soldExpr.as('is_sold'),
+      couponExpired: couponExpiredExpr.as('is_coupon_expired'),
+      hasPortalRefusal: hasPortalRefusalExpr.as('has_portal_refusal'),
+      cnt: sql<number>`count(*)::int`.as('cnt'),
+      cashSum: sql<string>`coalesce(sum(${benefitInstances.cashValue}), 0)`.as('cash_sum'),
+      nullCashCnt: sql<number>`count(*) filter (where ${benefitInstances.cashValue} is null)::int`.as('null_cash_cnt'),
+      soldSum: sql<string>`coalesce(sum(${benefitInstances.soldFor}), 0)`.as('sold_sum'),
+    })
+    .from(benefitInstances)
+    .innerJoin(cards, and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)))
     .where(and(eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false), where))
-    .as('summary_rows');
+    .groupBy(
+      cards.holderId,
+      benefitInstances.orderStatus,
+      benefitInstances.generatedFromVersion,
+      benefitInstances.chosenOptionId,
+      benefitInstances.overrideId,
+      sql`is_lapsed`,
+      sql`is_sold`,
+      sql`is_coupon_expired`,
+      sql`has_portal_refusal`,
+    )
+    .as('summary_pre');
+
+  const isDiscountExpr = sqlOfferIsDiscountExpr(pre.overrideId);
+  const defaultValExpr = sql<string>`COALESCE(
+    ${benefitValueOverrides.customValue},
+    CASE
+      WHEN ${pre.overrideId} IS NOT NULL THEN ${cardBenefitOverrides.defaultCashValue}
+      WHEN ${benefitOptions.offerName} IS NOT NULL THEN COALESCE(${benefitOptions.cashValue}, ${benefitCatalogVersions.defaultCashValue})
+      ELSE ${benefitCatalogVersions.defaultCashValue}
+    END,
+    0
+  )`;
 
   return ctx.db
     .select({
-      status: inner.status,
-      holderId: inner.holderId,
-      holderName: inner.holderName,
-      isDiscount: inner.isDiscount,
-      lapsed: inner.lapsed,
-      sold: inner.sold,
-      couponExpired: inner.couponExpired,
-      hasPortalRefusal: inner.hasPortalRefusal,
-      cnt: sql<number>`count(*)::int`,
-      valSum: sql<string>`coalesce(sum(${inner.val}), 0)`,
-      soldSum: sql<string>`coalesce(sum(${inner.soldFor}), 0)`,
+      status: pre.status,
+      holderId: pre.holderId,
+      holderName: cardHolders.name,
+      isDiscount: sql<boolean>`${isDiscountExpr}`,
+      lapsed: pre.lapsed,
+      sold: pre.sold,
+      couponExpired: pre.couponExpired,
+      hasPortalRefusal: pre.hasPortalRefusal,
+      cnt: pre.cnt,
+      valSum: sql<string>`(${pre.cashSum} + ${pre.nullCashCnt} * ${defaultValExpr})`,
+      soldSum: pre.soldSum,
     })
-    .from(inner)
-    .groupBy(
-      inner.holderId,
-      inner.holderName,
-      inner.status,
-      inner.isDiscount,
-      inner.lapsed,
-      inner.sold,
-      inner.couponExpired,
-      inner.hasPortalRefusal,
+    .from(pre)
+    .innerJoin(cardHolders, and(eq(cardHolders.id, pre.holderId), eq(cardHolders.workspaceId, ctx.workspaceId)))
+    .leftJoin(benefitCatalogVersions, eq(benefitCatalogVersions.id, pre.generatedFromVersion))
+    .leftJoin(benefitOptions, eq(benefitOptions.id, pre.chosenOptionId))
+    .leftJoin(
+      cardBenefitOverrides,
+      and(
+        eq(cardBenefitOverrides.id, pre.overrideId),
+        eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
+      ),
+    )
+    .leftJoin(
+      benefitValueOverrides,
+      and(
+        eq(benefitValueOverrides.workspaceId, ctx.workspaceId),
+        sql`lower(trim(${benefitValueOverrides.benefitName})) = lower(trim(coalesce(${benefitOptions.offerName}, ${cardBenefitOverrides.exactBenefit}, ${benefitCatalogVersions.exactBenefit})))`,
+      ),
     );
 }
 

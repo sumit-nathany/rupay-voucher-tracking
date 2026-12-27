@@ -246,7 +246,7 @@ export async function ensureInstances(ctx: Ctx, view: ViewedPeriod): Promise<Ens
 
 type Tx = Parameters<Parameters<Ctx['db']['transaction']>[0]>[0];
 
-const ELIGIBLE = (today: string) => sql`(
+const ELIGIBLE = (workspaceId: string, today: string) => sql`(
   (bi.benefit_id IS NOT NULL
     AND EXISTS (
       SELECT 1 FROM app.benefit_catalog_versions v
@@ -255,13 +255,13 @@ const ELIGIBLE = (today: string) => sql`(
         AND (v.effective_to IS NULL OR v.effective_to >= ${today}::date))
     AND NOT EXISTS (
       SELECT 1 FROM app.card_benefit_overrides o
-      WHERE o.workspace_id = bi.workspace_id AND o.card_id = bi.card_id
+      WHERE o.workspace_id = ${workspaceId}::uuid AND o.card_id = bi.card_id
         AND o.kind = 'suppress' AND o.active AND o.benefit_id = bi.benefit_id))
   OR
   (bi.override_id IS NOT NULL
     AND EXISTS (
       SELECT 1 FROM app.card_benefit_overrides o
-      WHERE o.workspace_id = bi.workspace_id AND o.card_id = bi.card_id
+      WHERE o.workspace_id = ${workspaceId}::uuid AND o.card_id = bi.card_id
         AND o.id = bi.override_id AND o.kind = 'add' AND o.active))
 )`;
 
@@ -288,9 +288,9 @@ async function sweep(tx: Tx, workspaceId: string, todayStr: string) {
        AND bi.archived = false
        AND bi.period_end >= ${todayStr}::date
        AND (
-         (bi.order_status = 'Not Ordered' AND NOT ${ELIGIBLE(todayStr)})
+         (bi.order_status = 'Not Ordered' AND NOT ${ELIGIBLE(workspaceId, todayStr)})
          OR
-         (bi.order_status = 'Withdrawn' AND ${ELIGIBLE(todayStr)})
+         (bi.order_status = 'Withdrawn' AND ${ELIGIBLE(workspaceId, todayStr)})
        )
     RETURNING bi.order_status`);
 
