@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
+  CalendarClock,
   Check,
   CheckCircle2,
   Copy,
@@ -15,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { revealCodeAction, setStatusAction } from '@/actions/instances';
-import { formatINR } from '@/components/dashboard/format';
+import { formatDate, formatINR } from '@/components/dashboard/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { RevealedCode } from '@/domain/instances';
@@ -460,6 +461,50 @@ function Chip({
   );
 }
 
+function ExpiryMeta({
+  expiryDate,
+  daysUntilExpiry,
+}: {
+  expiryDate: string | null;
+  daysUntilExpiry: number | null;
+}) {
+  if (!expiryDate) {
+    return (
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span>No expiry date</span>
+      </div>
+    );
+  }
+
+  const formatted = formatDate(expiryDate);
+  let label = `Expires ${formatted}`;
+  let tone = 'text-muted-foreground';
+
+  if (daysUntilExpiry != null) {
+    if (daysUntilExpiry < 0) {
+      label = `Expired ${formatted}`;
+      tone = 'font-medium text-destructive';
+    } else if (daysUntilExpiry === 0) {
+      label = `Expires today · ${formatted}`;
+      tone = 'font-medium text-destructive';
+    } else if (daysUntilExpiry <= 7) {
+      label = `Expires ${formatted} · ${daysUntilExpiry}d left`;
+      tone = 'font-medium text-destructive';
+    } else if (daysUntilExpiry <= 30) {
+      label = `Expires ${formatted} · ${daysUntilExpiry}d left`;
+      tone = 'font-medium text-warning';
+    }
+  }
+
+  return (
+    <div className={cn('flex items-center gap-1.5 text-xs tabular-nums', tone)}>
+      <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      <span>{label}</span>
+    </div>
+  );
+}
+
 function CouponCard({
   item,
   busy,
@@ -481,16 +526,19 @@ function CouponCard({
 }) {
   return (
     <article className="flex flex-col gap-3 rounded-2xl border border-border/90 bg-card p-4 shadow-xs">
-      {/* Header: Merchant + Value */}
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="min-w-0 truncate text-base font-semibold leading-snug text-foreground">
-          {item.merchant}
-        </h2>
-        {item.value > 0 && (
-          <span className="shrink-0 text-lg font-bold tabular-nums leading-none text-foreground">
-            {formatINR(item.value)}
-          </span>
-        )}
+      {/* Header: Merchant + Value + Expiry */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="min-w-0 truncate text-base font-semibold leading-snug text-foreground">
+            {item.merchant}
+          </h2>
+          {item.value > 0 && (
+            <span className="shrink-0 text-lg font-bold tabular-nums leading-none text-foreground">
+              {formatINR(item.value)}
+            </span>
+          )}
+        </div>
+        <ExpiryMeta expiryDate={item.expiryDate} daysUntilExpiry={item.daysUntilExpiry} />
       </div>
 
       {/* Code block: masked with Reveal -> Copy after reveal */}
