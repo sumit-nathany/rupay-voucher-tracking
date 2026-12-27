@@ -34,6 +34,8 @@ export interface WhatsAppClient {
   sendTemplateDigest(options: WhatsAppTemplateDigestOptions): Promise<{ success: boolean; messageId?: string; error?: string }>;
 }
 
+const WHATSAPP_TIMEOUT_MS = 8_000;
+
 export class MetaWhatsAppClient implements WhatsAppClient {
   private apiToken: string;
   private phoneNumberId: string;
@@ -69,6 +71,7 @@ export class MetaWhatsAppClient implements WhatsAppClient {
           type: 'text',
           text: { body: messageText },
         }),
+        signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
       });
 
       if (!res.ok) {
@@ -109,6 +112,7 @@ export class MetaWhatsAppClient implements WhatsAppClient {
           type: 'text',
           text: { body: messageText },
         }),
+        signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
       });
 
       return { success: res.ok };
@@ -158,6 +162,7 @@ export class MetaWhatsAppClient implements WhatsAppClient {
             ],
           },
         }),
+        signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
       });
       if (!res.ok) {
         return { success: false, error: `Meta template API returned HTTP ${res.status}` };
@@ -210,6 +215,7 @@ export class TwilioWhatsAppClient implements WhatsAppClient {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: params.toString(),
+        signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
       });
 
       if (!res.ok) {
@@ -252,6 +258,7 @@ export class TwilioWhatsAppClient implements WhatsAppClient {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: params.toString(),
+        signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
       });
 
       return { success: res.ok };
@@ -287,6 +294,7 @@ export class TwilioWhatsAppClient implements WhatsAppClient {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: params.toString(),
+        signal: AbortSignal.timeout(WHATSAPP_TIMEOUT_MS),
       });
       if (!res.ok) return { success: false, error: `Twilio template HTTP ${res.status}` };
       const json = (await res.json()) as { sid?: string };

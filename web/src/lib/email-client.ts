@@ -20,6 +20,8 @@ export interface EmailClient {
   sendDigest(payload: EmailDigestPayload): Promise<EmailSendResult>;
 }
 
+const EMAIL_TIMEOUT_MS = 8_000;
+
 /**
  * Brevo (formerly Sendinblue) transactional email transport.
  * Highest perpetual free tier among major providers: 300 emails/day (~9,000/mo).
@@ -63,6 +65,7 @@ export class BrevoEmailClient implements EmailClient {
           htmlContent: payload.html,
           ...(Object.keys(headers).length > 0 ? { headers } : {}),
         }),
+        signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
       });
 
       if (!res.ok) {
@@ -115,6 +118,7 @@ export class ResendEmailClient implements EmailClient {
           html: payload.html,
           headers,
         }),
+        signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
       });
 
       if (!res.ok) {
@@ -154,6 +158,7 @@ export class WebhookEmailClient implements EmailClient {
           ...(this.secret ? { Authorization: `Bearer ${this.secret}` } : {}),
         },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
       });
       if (!res.ok) {
         return { success: false, provider: 'webhook', error: `HTTP ${res.status}` };
