@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  addCardToWoohooWallet,
   fetchAllWoohooBrandCards,
   isoToIstDate,
   maskCardNumber,
+  parseCodeAndPin,
   type WoohooSession,
 } from './woohoo-client';
 
@@ -35,6 +37,76 @@ describe('maskCardNumber', () => {
 
   it('leaves short strings unmasked', () => {
     expect(maskCardNumber('1234')).toBe('1234');
+  });
+});
+
+describe('parseCodeAndPin', () => {
+  it('parses two-token code with 6-digit numeric PIN', () => {
+    expect(parseCodeAndPin('1234567890123456 654321')).toEqual({
+      number: '1234567890123456',
+      pin: '654321',
+    });
+  });
+
+  it('handles extra whitespace between tokens', () => {
+    expect(parseCodeAndPin('  1234567890123456\t\n 001122  ')).toEqual({
+      number: '1234567890123456',
+      pin: '001122',
+    });
+  });
+
+  it('returns null for code-only or non-6-digit PINs', () => {
+    expect(parseCodeAndPin('ONLYCODE123')).toBeNull();
+    expect(parseCodeAndPin('1234567890123456 1234')).toBeNull();
+    expect(parseCodeAndPin('1234567890123456 ABCDEF')).toBeNull();
+    expect(parseCodeAndPin('A B C')).toBeNull();
+  });
+});
+
+describe('addCardToWoohooWallet', () => {
+  it('returns ok: true when card object is present', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: {
+            addCardToWallet: {
+              message: 'Card added successfully',
+              card: { cardId: 'abc' },
+            },
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const result = await addCardToWoohooWallet(SESSION, '1234567890123456', '654321', {
+      fetchFn: fetchMock,
+    });
+    expect(result).toEqual({
+      ok: true,
+      message: 'Card added successfully',
+      card: { cardId: 'abc' },
+    });
+  });
+
+  it('returns ok: false with message on GraphQL error', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          errors: [{ message: 'Card not eligible' }],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const result = await addCardToWoohooWallet(SESSION, '1234567890123456', '654321', {
+      fetchFn: fetchMock,
+    });
+    expect(result).toEqual({
+      ok: false,
+      message: 'Card not eligible',
+      card: null,
+    });
   });
 });
 

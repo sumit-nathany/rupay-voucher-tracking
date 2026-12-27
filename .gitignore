@@ -1,6 +1,7 @@
 # Source workbook contains live voucher codes — never commit
 *.xlsx
 *.xls
+woohoo-expiry-*.csv
 
 # Environment
 .env

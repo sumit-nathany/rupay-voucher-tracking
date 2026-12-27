@@ -73,6 +73,35 @@ interface GetWalletPaymentCardsResponse {
 }
 
 const GET_WALLET_PAYMENT_CARDS_QUERY = `query getWalletPaymentCards($limit: Int!, $offset: Int!, $cardsOf: [String!]!, $paymentMethod: String!) { getWalletPaymentCards(limit: $limit, offset: $offset, cardsOf: $cardsOf, paymentMethod: $paymentMethod) { data status err code message } }`;
+const ADD_CARD_TO_WALLET_MUTATION = `mutation AddCard($cardNumber: String!, $cardPin: String!) { addCardToWallet(cardNumber: $cardNumber, cardPin: $cardPin) { message card } }`;
+
+interface AddCardToWalletResponse {
+  data?: {
+    addCardToWallet?: {
+      message?: unknown;
+      card?: Record<string, unknown> | null;
+    } | null;
+  };
+  errors?: Array<{ message?: string }>;
+}
+
+export interface AddCardToWalletResult {
+  ok: boolean;
+  message: string | null;
+  card: Record<string, unknown> | null;
+}
+
+/**
+ * Splits a decrypted voucher string into `{ number, pin }` only when it is
+ * exactly two whitespace-separated tokens and the second token is a 6-digit PIN.
+ */
+export function parseCodeAndPin(plaintext: string): { number: string; pin: string } | null {
+  const parts = plaintext.trim().split(/\s+/);
+  if (parts.length !== 2) return null;
+  const [number, pin] = parts;
+  if (!number || !pin || !/^\d{6}$/.test(pin)) return null;
+  return { number, pin };
+}
 
 const IST_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata',
@@ -213,4 +242,63 @@ export async function fetchAllWoohooBrandCards(
   }
 
   return cards;
+}
+
+/**
+ * Registers a gift card (`cardNumber` + 6-digit `cardPin`) in the logged-in
+ * Woohoo wallet. Note: adding a card binds it to that Woohoo account.
+ */
+export async function addCardToWoohooWallet(
+  session: WoohooSession,
+  cardNumber: string,
+  cardPin: string,
+  opts: Pick<WoohooClientOptions, 'fetchFn'> = {},
+): Promise<AddCardToWalletResult> {
+  const fetchFn = opts.fetchFn ?? fetch;
+  const res = await fetchFn(WOOHOO_WALLET_GRAPHQL_URL, {
+    method: 'POST',
+    headers: buildHeaders(session),
+    body: JSON.stringify({
+      query: ADD_CARD_TO_WALLET_MUTATION,
+      variables: {
+        cardNumber: cardNumber.trim(),
+        cardPin: cardPin.trim(),
+      },
+    }),
+  });
+
+  if (res.status === 401 || res.status === 403) {
+    throw new Error(
+      `Woohoo session rejected (HTTP ${res.status}). Tokens expire after ~24h; refresh them from a logged-in browser session.`,
+    );
+  }
+  if (!res.ok) {
+    return {
+      ok: false,
+      message: `HTTP ${res.status}`,
+      card: null,
+    };
+  }
+
+  const json = (await res.json()) as AddCardToWalletResponse;
+  if (json.errors?.length) {
+    return {
+      ok: false,
+      message: json.errors[0]?.message ?? 'GraphQL error',
+      card: null,
+    };
+  }
+
+  const payload = json.data?.addCardToWallet;
+  if (!payload) {
+    return { ok: false, message: 'Empty response from addCardToWallet', card: null };
+  }
+
+  const message = toNonEmptyString(payload.message);
+  const card = payload.card && typeof payload.card === 'object' ? payload.card : null;
+  return {
+    ok: card !== null,
+    message,
+    card,
+  };
 }
