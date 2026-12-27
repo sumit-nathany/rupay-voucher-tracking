@@ -3,8 +3,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { listCardLabels } from '@/actions/cards';
 import {
   loadAttentionCountsAction,
-  listCategoryFilterOptionsAction,
-  listMerchantFilterOptionsAction,
+  listInstanceFilterOptionsAction,
 } from '@/actions/instance-queries';
 import { listHolders } from '@/actions/holders';
 import { AttentionBar } from '@/components/benefits/attention-bar';
@@ -51,11 +50,10 @@ async function loadOptions(holderIds?: string[], cardIds?: string[]): Promise<{
       holderIds: holderIds && holderIds.length > 0 ? holderIds : undefined,
       cardIds: cardIds && cardIds.length > 0 ? cardIds : undefined,
     };
-    const [h, c, categories, merchants, portalAccounts] = await Promise.all([
+    const [h, c, filterOptions, portalAccounts] = await Promise.all([
       listHolders(),
       listCardLabels(),
-      listCategoryFilterOptionsAction(filterInput),
-      listMerchantFilterOptionsAction(filterInput),
+      listInstanceFilterOptionsAction(filterInput),
       getCtx().then(listActivePortalAccountOptions),
     ]);
     const holderById = new Map(h.map((x) => [x.id, x.name]));
@@ -70,8 +68,8 @@ async function loadOptions(holderIds?: string[], cardIds?: string[]): Promise<{
         }),
         holderId: x.holderId,
       })),
-      categories,
-      merchants,
+      categories: filterOptions.categories,
+      merchants: filterOptions.merchants,
       portalAccounts,
       loadFailed: false,
     };
