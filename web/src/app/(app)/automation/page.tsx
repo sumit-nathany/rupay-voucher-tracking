@@ -21,7 +21,7 @@ export default async function AutomationPage() {
   try {
     const ctx = await getCtx();
     [dashboard, rawCards, holders, isAdmin] = await Promise.all([
-      getAutomationDashboardAction(),
+      getAutomationDashboardAction({ includeRules: false }),
       listCards(),
       listHolders(),
       isSystemAdmin(ctx.db, ctx.userId),

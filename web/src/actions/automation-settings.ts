@@ -7,7 +7,7 @@ import * as queueDomain from '@/domain/ordering-queue';
 import { getTelegramClient } from '@/lib/telegram-client';
 import { revalidateRoutes } from './revalidation';
 
-export async function getAutomationDashboardAction() {
+export async function getAutomationDashboardAction(options?: { includeRules?: boolean }) {
   const ctx = await getCtx();
   // Run queue sync alongside independent reads first so getNextEligibleRunTime
   // observes freshly synced ordering_queue_items without racing.
@@ -15,7 +15,7 @@ export async function getAutomationDashboardAction() {
     auto.getAutomationSettings(ctx),
     auto.listPortalAccounts(ctx),
     auto.listPortalCardMappings(ctx),
-    auto.listOrderingRules(ctx),
+    options?.includeRules === false ? [] : auto.listOrderingRules(ctx),
     auto.listAutomationAttempts(ctx, 30),
     queueDomain.listOrderingQueue(ctx),
   ]);
