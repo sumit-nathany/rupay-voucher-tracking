@@ -11,6 +11,20 @@ import {
 } from '@/lib/workspace-cache';
 import { withAction } from './action-utils';
 import type { Ctx } from '@/lib/context';
+import type { ViewedPeriod } from '@/lib/periods';
+
+function viewKey(view: ViewedPeriod): string {
+  switch (view.kind) {
+    case 'year':
+      return `year:${view.year}`;
+    case 'half':
+      return `half:${view.year}:H${view.half}`;
+    case 'quarter':
+      return `quarter:${view.year}:Q${view.quarter}`;
+    case 'month':
+      return `month:${view.year}:M${view.month}`;
+  }
+}
 
 /**
  * Page-load path: generate (idempotent, runs the withdrawal sweep) for the
@@ -19,8 +33,7 @@ import type { Ctx } from '@/lib/context';
 export const loadBenefitsAction = withAction(
   'loadBenefitsAction',
   async (ctx, input: Parameters<typeof q.listInstances>[1]) => {
-    const viewKey = JSON.stringify(input.view);
-    await getOrRunEnsureWithCooldown(ctx.db, ctx.workspaceId, viewKey, ctx.today, () =>
+    await getOrRunEnsureWithCooldown(ctx.db, ctx.workspaceId, viewKey(input.view), ctx.today, () =>
       ensureInstances(ctx, input.view),
     );
     return q.listInstances(ctx, input);
@@ -33,8 +46,7 @@ export const loadBenefitsPageAction = withAction(
     // Only run ensureInstances for page 1 (offset == 0) and when not scoped to "all" search.
     // If paginating (offset > 0), instances for this period were already ensured on page 1.
     if ((!input.offset || input.offset === 0) && input.scope !== 'all') {
-      const viewKey = JSON.stringify(input.view);
-      await getOrRunEnsureWithCooldown(ctx.db, ctx.workspaceId, viewKey, ctx.today, () =>
+      await getOrRunEnsureWithCooldown(ctx.db, ctx.workspaceId, viewKey(input.view), ctx.today, () =>
         ensureInstances(ctx, input.view),
       );
     }
@@ -46,8 +58,7 @@ export const loadBenefitsPageAction = withAction(
 export const loadDashboardAction = withAction(
   'loadDashboardAction',
   async (ctx, view: Parameters<typeof q.getDashboardSummary>[1]) => {
-    const viewKey = JSON.stringify(view);
-    await getOrRunEnsureWithCooldown(ctx.db, ctx.workspaceId, viewKey, ctx.today, () =>
+    await getOrRunEnsureWithCooldown(ctx.db, ctx.workspaceId, viewKey(view), ctx.today, () =>
       ensureInstances(ctx, view),
     );
     return q.getDashboardSummary(ctx, view);
@@ -58,8 +69,7 @@ export const loadDashboardAction = withAction(
 export const loadDashboardPeriodAction = withAction(
   'loadDashboardPeriodAction',
   async (ctx, view: Parameters<typeof q.getDashboardPeriodSummary>[1]) => {
-    const viewKey = JSON.stringify(view);
-    await getOrRunEnsureWithCooldown(ctx.db, ctx.workspaceId, viewKey, ctx.today, () =>
+    await getOrRunEnsureWithCooldown(ctx.db, ctx.workspaceId, viewKey(view), ctx.today, () =>
       ensureInstances(ctx, view),
     );
     return q.getDashboardPeriodSummary(ctx, view);

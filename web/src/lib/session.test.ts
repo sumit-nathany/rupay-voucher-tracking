@@ -7,6 +7,9 @@ import {
   EMAIL_NOT_CONFIRMED_MESSAGE,
   EmailNotConfirmedError,
   assertEmailConfirmed,
+  invalidateMembershipCache,
+  invalidateSystemAdminCache,
+  isSystemAdmin,
   provisionWorkspace,
   requireSystemAdmin,
   resolveSessionUser,
@@ -226,5 +229,78 @@ describe('resolveSessionUser (getClaims fast path)', () => {
       ),
     ).rejects.toBeInstanceOf(EmailNotConfirmedError);
     expect(getUserUnconfirmed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('session TTL cache', () => {
+  it('caches membership with 0 DB queries on warm hit, supports invalidation and expiry', async () => {
+    vi.useFakeTimers();
+    try {
+      const u = crypto.randomUUID();
+      const first = await provisionWorkspace(db, u);
+      const spy = vi.spyOn(db, 'select');
+
+      // Warm hit: 0 DB queries
+      const second = await provisionWorkspace(db, u);
+      expect(second).toEqual(first);
+      expect(spy).not.toHaveBeenCalled();
+
+      // Invalidation forces a DB re-read
+      invalidateMembershipCache(db, u);
+      const third = await provisionWorkspace(db, u);
+      expect(third).toEqual(first);
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      // Warm hit again: still 1 query total
+      await provisionWorkspace(db, u);
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      // After 5-min TTL expiry: re-queries DB
+      vi.advanceTimersByTime(5 * 60 * 1000 + 1);
+      await provisionWorkspace(db, u);
+      expect(spy).toHaveBeenCalledTimes(2);
+      spy.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('caches isSystemAdmin with 0 DB queries on warm hit, supports invalidation and expiry', async () => {
+    vi.useFakeTimers();
+    try {
+      const admin = crypto.randomUUID();
+      const nonAdmin = crypto.randomUUID();
+      await db.insert(systemAdmins).values({ userId: admin });
+
+      const spy = vi.spyOn(db, 'select');
+      expect(await isSystemAdmin(db, admin)).toBe(true);
+      expect(await isSystemAdmin(db, nonAdmin)).toBe(false);
+      expect(spy).toHaveBeenCalledTimes(2);
+
+      // Warm hits: 0 additional DB queries
+      expect(await isSystemAdmin(db, admin)).toBe(true);
+      expect(await isSystemAdmin(db, nonAdmin)).toBe(false);
+      expect(spy).toHaveBeenCalledTimes(2);
+
+      // Invalidate single user: only that user re-queries
+      invalidateSystemAdminCache(db, admin);
+      expect(await isSystemAdmin(db, admin)).toBe(true);
+      expect(await isSystemAdmin(db, nonAdmin)).toBe(false);
+      expect(spy).toHaveBeenCalledTimes(3);
+
+      // After 5-min TTL expiry: both re-query
+      vi.advanceTimersByTime(5 * 60 * 1000 + 1);
+      expect(await isSystemAdmin(db, admin)).toBe(true);
+      expect(await isSystemAdmin(db, nonAdmin)).toBe(false);
+      expect(spy).toHaveBeenCalledTimes(5);
+
+      // Full invalidation clears all entries
+      invalidateSystemAdminCache(db);
+      expect(await isSystemAdmin(db, admin)).toBe(true);
+      expect(spy).toHaveBeenCalledTimes(6);
+      spy.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

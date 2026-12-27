@@ -8,6 +8,7 @@ import {
   systemAdmins,
 } from '@/db/tables';
 import { NotFoundError, type Ctx } from '@/lib/context';
+import { getOrSetCatalogCache } from '@/lib/catalog-cache';
 import { decryptCode, encryptCode } from '@/lib/crypto';
 import { BULK_STATUS_TARGETS, type BulkStatusTarget } from './bulk-status';
 
@@ -130,24 +131,59 @@ const isUuid = (s: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
 async function getCachedVersionOptions(ctx: Ctx, versionId: string): Promise<BenefitOptionView[]> {
-  const opts = await ctx.db
-    .select()
-    .from(benefitOptions)
-    .where(eq(benefitOptions.versionId, versionId))
-    .orderBy(asc(benefitOptions.sortOrder), asc(benefitOptions.provider));
-  return opts.map((o) => ({
-    id: o.id,
-    provider: o.provider,
-    offerName: o.offerName,
-    cashValue: o.cashValue == null ? null : Number(o.cashValue),
-  }));
+  return getOrSetCatalogCache(ctx.db, `benefit_options:${versionId}`, async () => {
+    const opts = await ctx.db
+      .select()
+      .from(benefitOptions)
+      .where(eq(benefitOptions.versionId, versionId))
+      .orderBy(asc(benefitOptions.sortOrder), asc(benefitOptions.provider));
+    return opts.map((o) => ({
+      id: o.id,
+      provider: o.provider,
+      offerName: o.offerName,
+      cashValue: o.cashValue == null ? null : Number(o.cashValue),
+    }));
+  });
 }
 
 async function loadView(ctx: Ctx, instanceId: string): Promise<InstanceView> {
   const [rowResult, accounts, sysAdminRow] = await Promise.all([
     ctx.db
       .select({
-        instance: benefitInstances,
+        instance: {
+          id: benefitInstances.id,
+          workspaceId: benefitInstances.workspaceId,
+          cardId: benefitInstances.cardId,
+          bankCardTypeId: benefitInstances.bankCardTypeId,
+          benefitId: benefitInstances.benefitId,
+          overrideId: benefitInstances.overrideId,
+          generatedFromVersion: benefitInstances.generatedFromVersion,
+          periodStart: benefitInstances.periodStart,
+          periodEnd: benefitInstances.periodEnd,
+          periodLabel: benefitInstances.periodLabel,
+          instanceNumber: benefitInstances.instanceNumber,
+          orderStatus: benefitInstances.orderStatus,
+          soldFor: benefitInstances.soldFor,
+          cashValue: benefitInstances.cashValue,
+          orderDate: benefitInstances.orderDate,
+          expiryDate: benefitInstances.expiryDate,
+          orderDeadline: benefitInstances.orderDeadline,
+          rupayBookingId: benefitInstances.rupayBookingId,
+          portalAccountId: benefitInstances.portalAccountId,
+          comments: benefitInstances.comments,
+          portalRefusal: benefitInstances.portalRefusal,
+          portalRefusalSource: benefitInstances.portalRefusalSource,
+          portalRefusalDetail: benefitInstances.portalRefusalDetail,
+          portalRefusalAt: benefitInstances.portalRefusalAt,
+          chosenOptionId: benefitInstances.chosenOptionId,
+          archived: benefitInstances.archived,
+          archivedAt: benefitInstances.archivedAt,
+          archivedBy: benefitInstances.archivedBy,
+          archiveReason: benefitInstances.archiveReason,
+          createdAt: benefitInstances.createdAt,
+          updatedAt: benefitInstances.updatedAt,
+        },
+        hasCode: sql<boolean>`${benefitInstances.codeEncrypted} IS NOT NULL`,
         vValue: benefitCatalogVersions.defaultCashValue,
         vName: benefitCatalogVersions.exactBenefit,
         vType: benefitCatalogVersions.benefitType,
@@ -219,7 +255,7 @@ async function loadView(ctx: Ctx, instanceId: string): Promise<InstanceView> {
   const [row] = rowResult;
   if (!row) throw new NotFoundError('Instance not found');
 
-  const { codeEncrypted, ...rest } = row.instance;
+  const rest = row.instance;
   const fromOverride = rest.overrideId != null;
   const chosen = !fromOverride && rest.chosenOptionId != null;
   const catalogDefaultValue = chosen
@@ -237,7 +273,7 @@ async function loadView(ctx: Ctx, instanceId: string): Promise<InstanceView> {
 
   return {
     ...rest,
-    hasCode: codeEncrypted != null,
+    hasCode: Boolean(row.hasCode),
     defaultCashValue,
     customDefaultValue,
     catalogDefaultValue,

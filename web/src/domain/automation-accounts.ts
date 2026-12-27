@@ -9,7 +9,22 @@ const { orderingRules, portalAccounts, portalCardMappings } = automationTables;
 
 export async function listPortalAccounts(ctx: Ctx): Promise<PortalAccountView[]> {
   const accounts = await ctx.db
-    .select()
+    .select({
+      id: portalAccounts.id,
+      workspaceId: portalAccounts.workspaceId,
+      label: portalAccounts.label,
+      phoneNumber: portalAccounts.phoneNumber,
+      active: portalAccounts.active,
+      automationEnabled: portalAccounts.automationEnabled,
+      status: portalAccounts.status,
+      hasCredentials: sql<boolean>`${portalAccounts.credentialsEncrypted} IS NOT NULL`,
+      lastConfirmedOrderAt: portalAccounts.lastConfirmedOrderAt,
+      lastCheckedAt: portalAccounts.lastCheckedAt,
+      statusDetailCode: portalAccounts.statusDetailCode,
+      cooldownUntil: portalAccounts.cooldownUntil,
+      createdAt: portalAccounts.createdAt,
+      updatedAt: portalAccounts.updatedAt,
+    })
     .from(portalAccounts)
     .where(eq(portalAccounts.workspaceId, ctx.workspaceId))
     .orderBy(asc(portalAccounts.label));
@@ -40,7 +55,7 @@ export async function listPortalAccounts(ctx: Ctx): Promise<PortalAccountView[]>
     active: a.active,
     automationEnabled: a.automationEnabled,
     status: a.status as PortalAccountView['status'],
-    hasCredentials: Boolean(a.credentialsEncrypted),
+    hasCredentials: Boolean(a.hasCredentials),
     lastConfirmedOrderAt: a.lastConfirmedOrderAt ? a.lastConfirmedOrderAt.toISOString() : null,
     lastCheckedAt: a.lastCheckedAt ? a.lastCheckedAt.toISOString() : null,
     statusDetailCode: a.statusDetailCode,
