@@ -2,7 +2,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { listBankCardTypes, listCardVariants, listCards } from '@/actions/cards';
 import { listWorkspaceCatalogRequestsAction } from '@/actions/catalog-requests';
 import { listHolders } from '@/actions/holders';
-import { listPortalAccountsAction, listPortalCardMappingsAction } from '@/actions/automation';
+import { listPortalCardMappingsAction } from '@/actions/automation';
 import { listRedundantOverridesAction } from '@/actions/overrides';
 import { Badge } from '@/components/ui/badge';
 import { CardDetailSheet } from '@/components/cards/card-detail-sheet';
@@ -13,7 +13,9 @@ import { ContentStage } from '@/components/layout/content-stage';
 import { EmptyState } from '@/components/layout/empty-state';
 import { ListSearchBar } from '@/components/layout/list-search-bar';
 import { PageHeader } from '@/components/layout/page-header';
+import { listCardPortalAccountOptions } from '@/domain/automation-accounts';
 import { sanitizeErrorMessage } from '@/lib/safe-error';
+import { getCtx } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,18 +36,18 @@ export default async function CardsPage({
   let holders: Awaited<ReturnType<typeof listHolders>> = [];
   let types: Awaited<ReturnType<typeof listBankCardTypes>> = [];
   let variants: Awaited<ReturnType<typeof listCardVariants>> = [];
-  let accounts: Awaited<ReturnType<typeof listPortalAccountsAction>> = [];
+  let accountOptions: Awaited<ReturnType<typeof listCardPortalAccountOptions>> = [];
   let mappings: Awaited<ReturnType<typeof listPortalCardMappingsAction>> = [];
   let catalogRequests: Awaited<ReturnType<typeof listWorkspaceCatalogRequestsAction>> = [];
   let redundantOverrides: Awaited<ReturnType<typeof listRedundantOverridesAction>> = [];
 
   try {
-    [cards, holders, types, variants, accounts, mappings, catalogRequests, redundantOverrides] = await Promise.all([
+    [cards, holders, types, variants, accountOptions, mappings, catalogRequests, redundantOverrides] = await Promise.all([
       listCards(),
       listHolders(),
       listBankCardTypes(),
       listCardVariants(),
-      listPortalAccountsAction().catch((err) => {
+      getCtx().then(listCardPortalAccountOptions).catch((err) => {
         console.error('[cards] portal accounts failed:', err);
         portalDataError = 'Portal account links could not be loaded.';
         return [];
@@ -91,14 +93,6 @@ export default async function CardsPage({
     curationStatus: t.curationStatus,
   }));
   const holderOptions = holders.map((h) => ({ id: h.id, name: h.name }));
-
-  const accountOptions = accounts.map((a) => ({
-    id: a.id,
-    label: a.label,
-    phoneNumber: a.phoneNumber,
-    active: a.active,
-    status: a.status,
-  }));
 
   const mappingsByCard = new Map<string, Array<{ id: string; portalAccountId: string; cardId: string }>>();
   for (const m of mappings) {

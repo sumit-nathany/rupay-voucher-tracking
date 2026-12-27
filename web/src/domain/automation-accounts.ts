@@ -15,6 +15,20 @@ export function listActivePortalAccountOptions(ctx: Ctx) {
     .orderBy(asc(portalAccounts.label));
 }
 
+export function listCardPortalAccountOptions(ctx: Ctx) {
+  return ctx.db
+    .select({
+      id: portalAccounts.id,
+      label: portalAccounts.label,
+      phoneNumber: portalAccounts.phoneNumber,
+      active: portalAccounts.active,
+      status: portalAccounts.status,
+    })
+    .from(portalAccounts)
+    .where(eq(portalAccounts.workspaceId, ctx.workspaceId))
+    .orderBy(asc(portalAccounts.label));
+}
+
 export async function listPortalAccounts(ctx: Ctx): Promise<PortalAccountView[]> {
   const accounts = await ctx.db
     .select({
