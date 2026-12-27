@@ -7,7 +7,11 @@ import type {
 import { createWoohooAdapter } from './woohoo-adapter';
 
 export * from './types';
-export { createWoohooAdapter, parseWoohooSessionFromText } from './woohoo-adapter';
+export {
+  createWoohooAdapter,
+  getWoohooSessionFromEnv,
+  parseWoohooSessionFromText,
+} from './woohoo-adapter';
 
 const DEFAULT_ADAPTERS: readonly VoucherCheckAdapter[] = [createWoohooAdapter()];
 

@@ -3,6 +3,8 @@
 // agent): assumed signature `getCtx(): Promise<Ctx>`. Never accepts workspace_id.
 import { getCtx } from '@/lib/session';
 import * as d from '@/domain/instances';
+import { tryFillExpiryForInstance } from '@/domain/voucher-expiry-sync';
+import { getWoohooSessionFromEnv } from '@/lib/voucher-check';
 import { invalidateAttentionCountsCache } from '@/lib/workspace-cache';
 import { revalidateRoutes } from './revalidation';
 
@@ -59,8 +61,25 @@ export async function dismissPortalRefusalAction(instanceId: string) {
 export async function setCodeAction(input: Parameters<typeof d.setCode>[1]) {
   const ctx = await getCtx();
   const res = await d.setCode(ctx, input);
+  let next = res;
+  if (input.code != null && res.expiryDate == null) {
+    const woohooSession = getWoohooSessionFromEnv();
+    const filled = await tryFillExpiryForInstance(
+      ctx,
+      {
+        instanceId: res.id,
+        code: input.code,
+        merchant: res.benefitProvider ?? res.benefitName,
+      },
+      { woohooSession: woohooSession ?? undefined },
+    );
+    if (filled) {
+      next = { ...res, expiryDate: filled };
+    }
+  }
   invalidateAttentionCountsCache(ctx.db, ctx.workspaceId);
-  return res;
+  revalidateRoutes('instances');
+  return next;
 }
 export async function getInstanceOptionsAction(instanceId: string) {
   return d.getInstanceOptions(await getCtx(), instanceId);

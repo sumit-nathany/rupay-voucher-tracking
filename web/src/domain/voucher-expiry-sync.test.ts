@@ -5,7 +5,7 @@ import { createTestDb } from '@/test/db';
 import { benefitInstances, cardTables, catalogTables, workspaces } from '@/db/tables';
 import type { Ctx } from '@/lib/context';
 import { encryptCode } from '@/lib/crypto';
-import { syncMissingExpiriesFromWoohoo } from './voucher-expiry-sync';
+import { syncMissingExpiriesFromWoohoo, tryFillExpiryForInstance } from './voucher-expiry-sync';
 
 const { cardHolders, cards } = cardTables;
 const { bankCardTypes, benefitCatalogVersions, benefits } = catalogTables;
@@ -268,5 +268,76 @@ describe('syncMissingExpiriesFromWoohoo', () => {
     expect(res.authRequired).toBe(true);
     expect(res.updated).toBe(0);
     expect(await getExpiry(id)).toBeNull();
+  });
+});
+
+describe('tryFillExpiryForInstance', () => {
+  it('fills expiry when blank and never overwrites an existing date', async () => {
+    const idBlank = await mkInstance({
+      ws: A,
+      cardId: cardA,
+      expiryDate: null,
+      plainCode: '2222333344445555 1234',
+    });
+    const idExisting = await mkInstance({
+      ws: A,
+      cardId: cardA,
+      expiryDate: '2027-02-01',
+      plainCode: '2222333344445555 1234',
+    });
+
+    const fetchFn = mockWoohooFetch([
+      {
+        cardId: 'w-auto',
+        cardNumber: '2222333344445555',
+        amount: '500',
+        cardActivatedAmount: '500',
+        expiry: '2028-01-15T10:00:00+00:00',
+      },
+    ]);
+
+    const filled = await tryFillExpiryForInstance(
+      A,
+      { instanceId: idBlank, code: '2222333344445555 1234', merchant: 'Decathlon' },
+      { woohooSession: SESSION, fetchFn },
+    );
+    expect(filled).toBe('2028-01-15');
+    expect(await getExpiry(idBlank)).toBe('2028-01-15');
+
+    const skipped = await tryFillExpiryForInstance(
+      A,
+      { instanceId: idExisting, code: '2222333344445555 1234', merchant: 'Decathlon' },
+      { woohooSession: SESSION, fetchFn },
+    );
+    expect(skipped).toBeNull();
+    expect(await getExpiry(idExisting)).toBe('2027-02-01');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces tenant isolation and fails safely without throwing', async () => {
+    const idOtherWs = await mkInstance({
+      ws: B,
+      cardId: cardB,
+      expiryDate: null,
+      plainCode: '6666777788889999 4321',
+    });
+    const fetchFn = mockWoohooFetch([], { status: 401 });
+
+    const crossTenant = await tryFillExpiryForInstance(
+      A,
+      { instanceId: idOtherWs, code: '6666777788889999 4321', merchant: 'Decathlon' },
+      { woohooSession: SESSION, fetchFn },
+    );
+    expect(crossTenant).toBeNull();
+    expect(await getExpiry(idOtherWs)).toBeNull();
+    expect(fetchFn).not.toHaveBeenCalled();
+
+    const authFail = await tryFillExpiryForInstance(
+      B,
+      { instanceId: idOtherWs, code: '6666777788889999 4321', merchant: 'Decathlon' },
+      { woohooSession: SESSION, fetchFn },
+    );
+    expect(authFail).toBeNull();
+    expect(await getExpiry(idOtherWs)).toBeNull();
   });
 });

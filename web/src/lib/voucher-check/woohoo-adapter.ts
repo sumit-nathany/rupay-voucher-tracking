@@ -183,3 +183,17 @@ export function parseWoohooSessionFromText(raw: string): WoohooSession | null {
   if (!authorization || !xAuthToken || !xUserEmail) return null;
   return { authorization, xAuthToken, xUserEmail };
 }
+
+/**
+ * Reads a Woohoo session from server environment variables when configured.
+ * Returns `null` if any required variable is missing. Never logs tokens.
+ */
+export function getWoohooSessionFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): WoohooSession | null {
+  const authorization = env.WOOHOO_AUTHORIZATION?.trim();
+  const xAuthToken = env.WOOHOO_AUTH_TOKEN?.trim();
+  const xUserEmail = env.WOOHOO_USER_EMAIL?.trim();
+  if (!authorization || !xAuthToken || !xUserEmail) return null;
+  return { authorization, xAuthToken, xUserEmail };
+}

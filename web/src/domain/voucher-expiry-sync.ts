@@ -9,6 +9,7 @@ import {
   type WoohooBrandCard,
   type WoohooSession,
 } from '@/lib/woohoo-client';
+import { checkVoucher, type VoucherCheckContext } from '@/lib/voucher-check';
 
 export interface SyncMissingExpiriesOptions {
   /**
@@ -258,4 +259,60 @@ export async function syncMissingExpiriesFromWoohoo(
   result.updated = applied.length;
   result.updatedItems = applied;
   return result;
+}
+
+/**
+ * Best-effort, fill-only expiry lookup for a single instance right after a
+ * voucher code is saved. Never throws and never overwrites an existing
+ * `expiry_date`.
+ */
+export async function tryFillExpiryForInstance(
+  ctx: Ctx,
+  input: { instanceId: string; code: string; merchant: string },
+  context: VoucherCheckContext = {},
+): Promise<string | null> {
+  const [current] = await ctx.db
+    .select({ id: benefitInstances.id, expiryDate: benefitInstances.expiryDate })
+    .from(benefitInstances)
+    .where(
+      and(
+        eq(benefitInstances.id, input.instanceId),
+        eq(benefitInstances.workspaceId, ctx.workspaceId),
+        eq(benefitInstances.archived, false),
+      ),
+    )
+    .limit(1);
+
+  if (!current || current.expiryDate != null) return null;
+
+  let checkResult;
+  try {
+    checkResult = await checkVoucher(
+      {
+        merchant: input.merchant,
+        code: input.code,
+        allowAccountBind: false,
+      },
+      context,
+    );
+  } catch {
+    return null;
+  }
+
+  if (!checkResult.expiryDateIst) return null;
+
+  const [updated] = await ctx.db
+    .update(benefitInstances)
+    .set({ expiryDate: checkResult.expiryDateIst, updatedAt: new Date() })
+    .where(
+      and(
+        eq(benefitInstances.id, input.instanceId),
+        eq(benefitInstances.workspaceId, ctx.workspaceId),
+        eq(benefitInstances.archived, false),
+        isNull(benefitInstances.expiryDate),
+      ),
+    )
+    .returning({ expiryDate: benefitInstances.expiryDate });
+
+  return updated?.expiryDate ?? null;
 }
