@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { RevealedCode } from '@/domain/instances';
 import type { UpdatedExpiryEntry } from '@/domain/voucher-expiry-sync';
-import type { UnusedCouponItem } from '@/domain/wallet';
+import type { CouponListItem } from '@/domain/wallet';
 import { cn } from '@/lib/utils';
 
 const WoohooSyncDialog = dynamic(
@@ -38,23 +38,10 @@ const CODE_MASK = '••••••••';
 const VISIBLE_STEP = 40;
 const IST_ISO_FORMATTER = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
 
-export type WalletCouponItem = Pick<
-  UnusedCouponItem,
-  | 'id'
-  | 'merchant'
-  | 'benefitName'
-  | 'benefitType'
-  | 'value'
-  | 'expiryDate'
-  | 'daysUntilExpiry'
-  | 'couponExpired'
-  | 'hasCode'
->;
-
 type CouponTab = 'active' | 'expired';
 
 interface UndoEntry {
-  item: WalletCouponItem;
+  item: CouponListItem;
   index: number;
 }
 
@@ -76,10 +63,10 @@ export function WalletClient({
   initialItems,
   initialTab = 'active',
 }: {
-  initialItems: WalletCouponItem[];
+  initialItems: CouponListItem[];
   initialTab?: CouponTab;
 }) {
-  const [items, setItems] = React.useState<WalletCouponItem[]>(initialItems);
+  const [items, setItems] = React.useState<CouponListItem[]>(initialItems);
   const [tab, setTab] = React.useState<CouponTab>(initialTab);
   const [query, setQuery] = React.useState('');
   const [selectedCategory, setSelectedCategory] = React.useState<string>('ALL');
@@ -97,7 +84,7 @@ export function WalletClient({
 
   const undoTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const itemsRef = React.useRef<WalletCouponItem[]>(items);
+  const itemsRef = React.useRef<CouponListItem[]>(items);
   const busyIdRef = React.useRef<string | null>(busyId);
   const revealingIdRef = React.useRef<string | null>(revealingId);
 
@@ -848,7 +835,7 @@ const CouponCard = React.memo(function CouponCard({
   onMarkUsed,
   onSaveExpiry,
 }: {
-  item: WalletCouponItem;
+  item: CouponListItem;
   busy: boolean;
   revealed: RevealedCode | null;
   revealing: boolean;
