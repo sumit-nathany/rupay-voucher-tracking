@@ -169,11 +169,12 @@ export async function listCards(ctx: Ctx, input?: unknown) {
     .orderBy(asc(cards.displayName));
 
   return rows.map((r) => {
+    const { paymentDetailsEncrypted, ...rest } = r;
     let paymentSummary = null;
     let paymentDetailsCorrupted = false;
-    if (r.paymentDetailsEncrypted) {
+    if (paymentDetailsEncrypted) {
       try {
-        const decrypted = decryptPaymentDetails(r.paymentDetailsEncrypted, r.id);
+        const decrypted = decryptPaymentDetails(paymentDetailsEncrypted, r.id);
         paymentSummary = maskPaymentSummary(decrypted);
       } catch (err) {
         console.error(`[listCards] Failed to decrypt payment details for card ${r.id} (••${r.lastDigits}):`, err instanceof Error ? err.message : String(err));
@@ -181,7 +182,7 @@ export async function listCards(ctx: Ctx, input?: unknown) {
       }
     }
     return {
-      ...r,
+      ...rest,
       paymentSummary,
       paymentDetailsCorrupted,
     };
@@ -195,11 +196,12 @@ export async function getCard(ctx: Ctx, input: unknown) {
     .from(cards)
     .where(and(eq(cards.workspaceId, ctx.workspaceId), eq(cards.id, id)));
   if (!row) throw new NotFoundError('Card not found');
+  const { paymentDetailsEncrypted, ...rest } = row;
   let paymentSummary = null;
   let paymentDetailsCorrupted = false;
-  if (row.paymentDetailsEncrypted) {
+  if (paymentDetailsEncrypted) {
     try {
-      const decrypted = decryptPaymentDetails(row.paymentDetailsEncrypted, row.id);
+      const decrypted = decryptPaymentDetails(paymentDetailsEncrypted, row.id);
       paymentSummary = maskPaymentSummary(decrypted);
     } catch (err) {
       console.error(`[getCard] Failed to decrypt payment details for card ${row.id} (••${row.lastDigits}):`, err instanceof Error ? err.message : String(err));
@@ -207,7 +209,7 @@ export async function getCard(ctx: Ctx, input: unknown) {
     }
   }
   return {
-    ...row,
+    ...rest,
     paymentSummary,
     paymentDetailsCorrupted,
   };

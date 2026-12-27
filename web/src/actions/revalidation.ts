@@ -11,6 +11,8 @@ import { revalidatePath } from 'next/cache';
 const ROUTE_SCOPES = {
   /** Card CRUD — touches nearly every route. */
   cards: ['/', '/benefits', '/coupons', '/cards', '/holders', '/overrides', '/automation'],
+  /** Card automation toggle (narrow). */
+  cardAutomation: ['/cards', '/automation'],
   /** Override CRUD. */
   overrides: ['/overrides', '/cards'],
   /** Portal account mutations that cascade to multiple views. */

@@ -23,7 +23,8 @@ async function findMembership(db: Database, userId: string): Promise<Membership 
     .select({ workspaceId: workspaceMembers.workspaceId, role: workspaceMembers.role })
     .from(workspaceMembers)
     .where(eq(workspaceMembers.userId, userId));
-  return m ? { workspaceId: m.workspaceId, role: m.role as Membership['role'] } : null;
+  if (!m) return null;
+  return { workspaceId: m.workspaceId, role: m.role as Membership['role'] };
 }
 
 class LostRace extends Error {}
@@ -38,7 +39,7 @@ export async function provisionWorkspace(db: Database, userId: string): Promise<
   const existing = await findMembership(db, userId);
   if (existing) return existing;
   try {
-    return await db.transaction(async (tx) => {
+    const created = await db.transaction(async (tx) => {
       const [ws] = await tx.insert(workspaces).values({ name: 'My workspace' }).returning({ id: workspaces.id });
       const inserted = await tx
         .insert(workspaceMembers)
@@ -48,6 +49,7 @@ export async function provisionWorkspace(db: Database, userId: string): Promise<
       if (inserted.length === 0) throw new LostRace(); // roll back the orphan workspace
       return { workspaceId: ws.id, role: 'admin' as const };
     });
+    return created;
   } catch (e) {
     if (!(e instanceof LostRace)) throw e;
     const winner = await findMembership(db, userId);
@@ -193,11 +195,7 @@ export const getCtxAndUser = cache(async (): Promise<{ ctx: Ctx; user: SessionUs
   const user = await resolveSessionUser(supabase);
   assertEmailConfirmed(user);
   const { db } = await import('@/db');
-  // Resolve workspace membership and warm the React-cached system-admin check in parallel.
-  const [m] = await Promise.all([
-    resolveWorkspaceForUser(db, user),
-    isSystemAdmin(db, user.id),
-  ]);
+  const m = await resolveWorkspaceForUser(db, user);
   return {
     ctx: { userId: user.id, workspaceId: m.workspaceId, role: m.role, db, today: today() },
     user,

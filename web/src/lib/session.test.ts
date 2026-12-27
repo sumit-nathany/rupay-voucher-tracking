@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { JwtPayload, SupabaseClient } from '@supabase/supabase-js';
+import { eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
 import { systemAdmins, workspaceMembers, workspaces } from '@/db/schema';
 import { AuthzError, type Ctx, type Database } from '@/lib/context';
@@ -7,6 +8,7 @@ import {
   EMAIL_NOT_CONFIRMED_MESSAGE,
   EmailNotConfirmedError,
   assertEmailConfirmed,
+  isSystemAdmin,
   provisionWorkspace,
   requireSystemAdmin,
   resolveSessionUser,
@@ -226,5 +228,27 @@ describe('resolveSessionUser (getClaims fast path)', () => {
       ),
     ).rejects.toBeInstanceOf(EmailNotConfirmedError);
     expect(getUserUnconfirmed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('session authorization freshness', () => {
+  it('re-reads membership after the row is removed instead of using stale authorization', async () => {
+    const u = crypto.randomUUID();
+    const first = await provisionWorkspace(db, u);
+
+    await db.delete(workspaceMembers).where(eq(workspaceMembers.userId, u));
+
+    const replacement = await provisionWorkspace(db, u);
+    expect(replacement.workspaceId).not.toBe(first.workspaceId);
+  });
+
+  it('re-reads system-admin membership after revocation', async () => {
+    const admin = crypto.randomUUID();
+    await db.insert(systemAdmins).values({ userId: admin });
+    expect(await isSystemAdmin(db, admin)).toBe(true);
+
+    await db.delete(systemAdmins).where(eq(systemAdmins.userId, admin));
+
+    expect(await isSystemAdmin(db, admin)).toBe(false);
   });
 });

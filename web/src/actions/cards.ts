@@ -45,6 +45,6 @@ export async function deleteCard(input: unknown) {
 export async function toggleCardAutomationAction(input: { cardId: string; enabled: boolean }) {
   const ctx = await getCtx();
   const res = await d.updateCard(ctx, { id: input.cardId, automationEnabled: input.enabled });
-  revalidateRoutes('cards');
+  revalidateRoutes('cardAutomation');
   return res;
 }
