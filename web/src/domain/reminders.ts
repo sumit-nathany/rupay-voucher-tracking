@@ -846,24 +846,18 @@ export async function dispatchDueRemindersForWorkspace(
   }
 
   if (canEmail && senders.email) {
-    const emailEligibleItems = claimedItems.filter((item) => {
-      const hp = holderPrefById.get(item.holderId);
-      return hp?.emailEnabled !== false;
-    });
-    const emails = Array.from(
-      new Set([
-        ...emailEligibleItems.map((i) => i.holderEmail?.trim()).filter((e): e is string => Boolean(e)),
-        ...(options?.fallbackEmails ?? []).map((e) => e.trim()).filter(Boolean),
-      ]),
+    const emailEligibleItems = claimedItems;
+    const loginEmails = Array.from(
+      new Set((options?.fallbackEmails ?? []).map((e) => e.trim()).filter(Boolean)),
     );
-    if (emailEligibleItems.length > 0 && emails.length > 0) {
+    if (emailEligibleItems.length > 0 && loginEmails.length > 0) {
       const rawToken = await createUnsubscribeToken(ctx);
       const unsubscribeUrl = options?.appBaseUrl
         ? `${options.appBaseUrl.replace(/\/$/, '')}/api/notifications/unsubscribe?token=${rawToken}`
         : undefined;
       const copy = buildDigestCopy(ws.name, emailEligibleItems, unsubscribeUrl, dashboardUrl);
       const res = await senders.email.sendDigest({
-        to: emails,
+        to: loginEmails,
         subject: copy.subject,
         text: copy.text,
         html: copy.html,
@@ -907,6 +901,7 @@ export async function dispatchDueRemindersForAllWorkspaces(
   todayYmd: string,
   now: Date = new Date(),
   appBaseUrl?: string,
+  workspaceLoginEmails?: Map<string, string[]>,
 ): Promise<{ workspacesChecked: number; totalRemindersSent: number }> {
   const allWs = await db
     .select({ id: workspaces.id })
@@ -916,6 +911,7 @@ export async function dispatchDueRemindersForAllWorkspaces(
   let totalRemindersSent = 0;
   for (const ws of allWs) {
     try {
+      const fallbackEmails = workspaceLoginEmails?.get(ws.id) ?? [];
       const res = await dispatchDueRemindersForWorkspace(
         {
           userId: '00000000-0000-0000-0000-000000000000',
@@ -925,7 +921,7 @@ export async function dispatchDueRemindersForAllWorkspaces(
           today: todayYmd,
         },
         senders,
-        { now, appBaseUrl },
+        { now, appBaseUrl, fallbackEmails },
       );
       totalRemindersSent += res.sentCount;
     } catch (err) {

@@ -231,6 +231,30 @@ async function main() {
     // 6. Sweep proactive reminder digests across workspaces (skipped in --plan-only).
     if (!PLAN_ONLY) {
       try {
+        // Resolve each workspace admin's Supabase login email (send email digests
+        // to login email only — never to individual card-holder emails).
+        const workspaceLoginEmails = new Map<string, string[]>();
+        try {
+          const rows = await client<{ workspace_id: string; email: string }[]>`
+            SELECT wm.workspace_id, u.email
+            FROM app.workspace_members wm
+            JOIN auth.users u ON u.id = wm.user_id
+            WHERE wm.role = 'admin'
+              AND u.email IS NOT NULL
+              AND u.email_confirmed_at IS NOT NULL
+          `;
+          for (const r of rows) {
+            const list = workspaceLoginEmails.get(r.workspace_id) ?? [];
+            list.push(r.email);
+            workspaceLoginEmails.set(r.workspace_id, list);
+          }
+        } catch (lookupErr) {
+          console.warn(
+            '[worker] Could not resolve workspace login emails from auth.users:',
+            lookupErr instanceof Error ? lookupErr.message : String(lookupErr),
+          );
+        }
+
         const reminderSummary = await dispatchDueRemindersForAllWorkspaces(
           db,
           {
@@ -241,6 +265,7 @@ async function main() {
           todayInIST(),
           new Date(),
           process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL,
+          workspaceLoginEmails,
         );
         console.log('[worker] Reminder sweep complete:', reminderSummary);
       } catch (remErr) {

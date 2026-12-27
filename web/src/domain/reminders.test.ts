@@ -314,6 +314,7 @@ describe('proactive reminders domain (A-01)', () => {
 
     let sentTelegramCount = 0;
     let sentEmailCount = 0;
+    const emailRecipients: string[][] = [];
     const senders = {
       telegram: {
         sendMessage: async () => ({ success: true }),
@@ -332,17 +333,22 @@ describe('proactive reminders domain (A-01)', () => {
       },
       email: {
         provider: 'mock' as const,
-        sendDigest: async () => {
+        sendDigest: async (payload: { to: string[] }) => {
           sentEmailCount += 1;
+          emailRecipients.push(payload.to);
           return { success: true, provider: 'mock' as const };
         },
       },
     };
 
-    const firstRun = await dispatchDueRemindersForWorkspace(A, senders, { force: true });
+    const firstRun = await dispatchDueRemindersForWorkspace(A, senders, {
+      force: true,
+      fallbackEmails: ['owner@example.com'],
+    });
     expect(firstRun.sentCount).toBe(3);
     expect(sentTelegramCount).toBe(1);
     expect(sentEmailCount).toBe(1);
+    expect(emailRecipients).toEqual([['owner@example.com']]);
 
     const secondRun = await dispatchDueRemindersForWorkspace(A, senders, { force: true });
     expect(secondRun.sentCount).toBe(0);
