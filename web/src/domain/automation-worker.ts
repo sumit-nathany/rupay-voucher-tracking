@@ -547,6 +547,7 @@ export async function runAutomationJob({
     const processedAccountIds = new Set<string>();
 
     const workspaceIds = Array.from(new Set(accounts.map((a) => a.workspaceId)));
+    const globalQueueEmptyWorkspaces = new Set<string>();
     for (const wId of workspaceIds) {
       const globalNomination = await findCandidateFromGlobalQueue(db, wId, effectiveToday);
       if (globalNomination) {
@@ -555,11 +556,14 @@ export async function runAutomationJob({
           candidatePairs.push({ acc: matchingAcc, candidate: globalNomination.candidate });
           processedAccountIds.add(matchingAcc.id);
         }
+      } else {
+        globalQueueEmptyWorkspaces.add(wId);
       }
     }
 
     for (const acc of accounts) {
       if (processedAccountIds.has(acc.id)) continue;
+      if (globalQueueEmptyWorkspaces.has(acc.workspaceId)) continue;
       const candidate = await findCandidatesForAccount(db, acc.id, effectiveToday);
       if (candidate) {
         candidatePairs.push({ acc, candidate });

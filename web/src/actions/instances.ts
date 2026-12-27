@@ -64,17 +64,19 @@ export async function setCodeAction(input: Parameters<typeof d.setCode>[1]) {
   let next = res;
   if (input.code != null && res.expiryDate == null) {
     const woohooSession = getWoohooSessionFromEnv();
-    const filled = await tryFillExpiryForInstance(
-      ctx,
-      {
-        instanceId: res.id,
-        code: input.code,
-        merchant: res.benefitProvider ?? res.benefitName,
-      },
-      { woohooSession: woohooSession ?? undefined },
-    );
-    if (filled) {
-      next = { ...res, expiryDate: filled };
+    if (woohooSession) {
+      const filled = await tryFillExpiryForInstance(
+        ctx,
+        {
+          instanceId: res.id,
+          code: input.code,
+          merchant: res.benefitProvider ?? res.benefitName,
+        },
+        { woohooSession },
+      );
+      if (filled) {
+        next = { ...res, expiryDate: filled };
+      }
     }
   }
   invalidateAttentionCountsCache(ctx.db, ctx.workspaceId);

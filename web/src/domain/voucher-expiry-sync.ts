@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { benefitInstances } from '@/db/tables';
 import type { Ctx } from '@/lib/context';
 import { decryptCode } from '@/lib/crypto';
@@ -171,7 +171,8 @@ export async function syncMissingExpiriesFromWoohoo(
   const pendingUpdates = new Map<string, string>();
   const addedCards: Array<{ id: string; number: string }> = [];
 
-  for (const item of eligible) {
+  for (let i = 0; i < eligible.length; i++) {
+    const item = eligible[i];
     const match = walletByNumber.get(item.number);
     if (match) {
       if (match.expiryDateIst) {
@@ -187,9 +188,11 @@ export async function syncMissingExpiriesFromWoohoo(
       continue;
     }
 
+    let addSucceeded = false;
     try {
       const addRes = await addCardToWoohooWallet(session, item.number, item.pin, { fetchFn });
       if (addRes.ok) {
+        addSucceeded = true;
         result.added += 1;
         addedCards.push({ id: item.id, number: item.number });
       } else {
@@ -204,7 +207,7 @@ export async function syncMissingExpiriesFromWoohoo(
       result.addFailed += 1;
     }
 
-    if (delayMs > 0) await sleep(delayMs);
+    if (delayMs > 0 && addSucceeded && i < eligible.length - 1) await sleep(delayMs);
   }
 
   if (addedCards.length > 0 && !result.authRequired) {
@@ -227,34 +230,36 @@ export async function syncMissingExpiriesFromWoohoo(
 
   if (pendingUpdates.size === 0) return result;
 
-  // Fill-only DB update inside a transaction: re-assert `expiry_date IS NULL`
-  // and `workspace_id = ctx.workspaceId` so existing dates can never be overwritten.
-  const now = new Date();
-  const applied = await ctx.db.transaction(async (tx) => {
-    const entries: UpdatedExpiryEntry[] = [];
-    for (const [id, expiryDate] of pendingUpdates) {
-      const [row] = await tx
-        .update(benefitInstances)
-        .set({ expiryDate, updatedAt: now })
-        .where(
-          and(
-            eq(benefitInstances.id, id),
-            eq(benefitInstances.workspaceId, ctx.workspaceId),
-            eq(benefitInstances.archived, false),
-            isNull(benefitInstances.expiryDate),
-          ),
-        )
-        .returning({ id: benefitInstances.id, expiryDate: benefitInstances.expiryDate });
-      if (row && row.expiryDate) {
-        entries.push({
-          id: row.id,
-          expiryDate: row.expiryDate,
-          daysUntilExpiry: diffDaysIso(ctx.today, row.expiryDate),
-        });
-      }
+  // Fill-only batched DB update: re-assert `expiry_date IS NULL` and
+  // `workspace_id = ctx.workspaceId` so existing dates can never be overwritten.
+  const nowIso = new Date().toISOString();
+  const pendingEntries = Array.from(pendingUpdates.entries());
+  const valuesSql = sql.join(
+    pendingEntries.map(([id, expiryDate]) => sql`(${id}::uuid, ${expiryDate}::date)`),
+    sql`, `,
+  );
+  const rawRes = await ctx.db.execute(sql`
+    UPDATE app.benefit_instances AS bi
+       SET expiry_date = v.expiry_date::date,
+           updated_at = ${nowIso}::timestamptz
+      FROM (VALUES ${valuesSql}) AS v(id, expiry_date)
+     WHERE bi.id = v.id::uuid
+       AND bi.workspace_id = ${ctx.workspaceId}::uuid
+       AND bi.archived = false
+       AND bi.expiry_date IS NULL
+    RETURNING bi.id, bi.expiry_date::text AS expiry_date
+  `);
+  const rowsUpdated = (Array.isArray(rawRes) ? rawRes : (rawRes as { rows?: Array<{ id: string; expiry_date: string | null }> }).rows) ?? [];
+  const applied: UpdatedExpiryEntry[] = [];
+  for (const row of rowsUpdated) {
+    if (row && row.expiry_date) {
+      applied.push({
+        id: row.id,
+        expiryDate: row.expiry_date,
+        daysUntilExpiry: diffDaysIso(ctx.today, row.expiry_date),
+      });
     }
-    return entries;
-  });
+  }
 
   result.updated = applied.length;
   result.updatedItems = applied;
