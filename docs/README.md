@@ -18,6 +18,7 @@ Quick map of `docs/` so agents only read what is relevant and authoritative.
 |---|---|
 | [review-history.md](review-history.md) | `RH#N` rationale index behind subtle catalog/generation/isolation rules. |
 | [rupay-portal-api.md](rupay-portal-api.md) | Observed RuPay Select portal API endpoints and payloads (unofficial, Oct 2026). |
+| [woohoo-wallet-api.md](woohoo-wallet-api.md) | Observed Woohoo wallet GraphQL & OTP login endpoints (unofficial, Dec 2026). |
 | [whatsapp-templates.md](whatsapp-templates.md) | Meta utility template spec for `A-04` (gated on approval). |
 
 ## Planned / Future (not yet implemented)

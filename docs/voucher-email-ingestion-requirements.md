@@ -44,7 +44,7 @@ replacement for the RuPay portal.
    performs idempotent receipt before parsing.
 3. It resolves the recipient address to one active portal-account mailbox.
 4. It extracts only fields from supported templates: booking/reference ID,
-   voucher code/PIN, expiry date, merchant/provider, and card-last-four where
+   voucher code/PIN, merchant/provider, and card-last-four where
    present.
 5. It matches in this order: workspace-unique booking ID; then the receiving
    portal account and its current card mappings plus extracted facts.
@@ -53,7 +53,7 @@ replacement for the RuPay portal.
    instance change.
 
 An order confirmation may set `Ordered but Coupon not received`, order date,
-and booking ID. A voucher delivery may set encrypted code/PIN, expiry date,
+and booking ID. A voucher delivery may set encrypted code/PIN,
 and `Coupon Received`. Existing user-entered fields must never be silently
 overwritten when they conflict with parsed data; the conflict requires review.
 
