@@ -26,7 +26,7 @@ vi.mock('@/lib/session', () => ({
   isSystemAdmin: vi.fn(() => Promise.resolve(false)),
 }));
 
-import { listUnusedCouponsAction } from './wallet';
+import { listUnusedCouponsAction, syncWoohooExpiriesAction } from './wallet';
 
 describe('Wallet Server Actions', () => {
   beforeAll(async () => {
@@ -189,5 +189,12 @@ describe('Wallet Server Actions', () => {
     expect(resB.some((c) => c.id === couponAValidId || c.id === couponAExpiredId)).toBe(false);
     expect(resB[0].hasCode).toBe(true);
     expect(JSON.stringify(resB)).not.toContain('WS-B-SECRET-CODE');
+  });
+
+  it('syncWoohooExpiriesAction returns authRequired when pasted headers are incomplete', async () => {
+    const res = await syncWoohooExpiriesAction({ rawCurl: "curl 'https://wallet.woohoo.in'" });
+    expect(res.authRequired).toBe(true);
+    expect(res.updated).toBe(0);
+    expect(res.error).toContain('authorization');
   });
 });

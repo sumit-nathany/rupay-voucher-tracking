@@ -11,6 +11,7 @@ import {
   Copy,
   Eye,
   Loader2,
+  RefreshCw,
   RotateCcw,
   Search,
   Ticket,
@@ -21,8 +22,10 @@ import { formatDate, formatINR } from '@/components/dashboard/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { RevealedCode } from '@/domain/instances';
+import type { UpdatedExpiryEntry } from '@/domain/voucher-expiry-sync';
 import type { UnusedCouponItem } from '@/domain/wallet';
 import { cn } from '@/lib/utils';
+import { WoohooSyncDialog } from './woohoo-sync-dialog';
 
 const UNDO_TIMEOUT_MS = 8_000;
 const COPIED_TIMEOUT_MS = 2_000;
@@ -61,6 +64,8 @@ export function WalletClient({
   const [query, setQuery] = React.useState('');
   const [selectedCategory, setSelectedCategory] = React.useState<string>('ALL');
   const [selectedMerchant, setSelectedMerchant] = React.useState<string>('ALL');
+  const [onlyMissingExpiry, setOnlyMissingExpiry] = React.useState(false);
+  const [syncDialogOpen, setSyncDialogOpen] = React.useState(false);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [undoBusy, setUndoBusy] = React.useState(false);
   const [undoEntry, setUndoEntry] = React.useState<UndoEntry | null>(null);
@@ -127,6 +132,17 @@ export function WalletClient({
 
   const tabItems = tab === 'expired' ? expiredItems : activeItems;
 
+  const missingExpiryCount = React.useMemo(
+    () => activeItems.filter((i) => i.expiryDate == null).length,
+    [activeItems],
+  );
+
+  React.useEffect(() => {
+    if (tab !== 'active' || missingExpiryCount === 0) {
+      setOnlyMissingExpiry(false);
+    }
+  }, [tab, missingExpiryCount]);
+
   // Category chips computed from coupons in the active tab.
   const categories = React.useMemo(() => {
     const counts = new Map<string, number>();
@@ -172,12 +188,13 @@ export function WalletClient({
   const filteredItems = React.useMemo(() => {
     const q = normalize(query);
     return categoryItems.filter((item) => {
+      if (onlyMissingExpiry && item.expiryDate != null) return false;
       if (selectedMerchant !== 'ALL' && item.merchant !== selectedMerchant) return false;
       if (!q) return true;
       const hay = [item.merchant, item.benefitName, item.benefitType].join(' ').toLowerCase();
       return hay.includes(q);
     });
-  }, [categoryItems, selectedMerchant, query]);
+  }, [categoryItems, onlyMissingExpiry, selectedMerchant, query]);
 
   const totalValue = React.useMemo(
     () => filteredItems.reduce((sum, item) => sum + item.value, 0),
@@ -185,12 +202,32 @@ export function WalletClient({
   );
 
   const hasActiveFilter =
-    query.trim() !== '' || selectedCategory !== 'ALL' || selectedMerchant !== 'ALL';
+    query.trim() !== '' ||
+    selectedCategory !== 'ALL' ||
+    selectedMerchant !== 'ALL' ||
+    onlyMissingExpiry;
 
   function clearFilters() {
     setQuery('');
     setSelectedCategory('ALL');
     setSelectedMerchant('ALL');
+    setOnlyMissingExpiry(false);
+  }
+
+  function applySyncedExpiries(entries: UpdatedExpiryEntry[]) {
+    const byId = new Map(entries.map((e) => [e.id, e]));
+    setItems((prev) =>
+      prev.map((x) => {
+        const hit = byId.get(x.id);
+        if (!hit) return x;
+        return {
+          ...x,
+          expiryDate: hit.expiryDate,
+          daysUntilExpiry: hit.daysUntilExpiry,
+          couponExpired: hit.daysUntilExpiry < 0,
+        };
+      }),
+    );
   }
 
   async function revealCode(itemId: string) {
@@ -458,7 +495,7 @@ export function WalletClient({
         )}
 
         {/* Compact status strip */}
-        <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <div className="tabular-nums">
             <span className="font-semibold text-foreground">{filteredItems.length}</span>{' '}
             {filteredItems.length === 1 ? 'coupon' : 'coupons'}
@@ -470,15 +507,43 @@ export function WalletClient({
               </>
             )}
           </div>
-          {hasActiveFilter && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="font-medium text-primary hover:underline"
-            >
-              Clear filters
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {tab === 'active' && missingExpiryCount > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setOnlyMissingExpiry((v) => !v)}
+                  aria-pressed={onlyMissingExpiry}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors',
+                    onlyMissingExpiry
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  <span>Missing expiry</span>
+                  <span className="tabular-nums opacity-80">{missingExpiryCount}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSyncDialogOpen(true)}
+                  className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-background px-2.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+                >
+                  <RefreshCw className="h-3 w-3" aria-hidden />
+                  <span>Sync expiry</span>
+                </button>
+              </>
+            )}
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="font-medium text-primary hover:underline"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -595,6 +660,12 @@ export function WalletClient({
           </Button>
         </div>
       )}
+      <WoohooSyncDialog
+        open={syncDialogOpen}
+        onOpenChange={setSyncDialogOpen}
+        missingExpiryCount={missingExpiryCount}
+        onUpdated={applySyncedExpiries}
+      />
     </div>
   );
 }
@@ -723,7 +794,11 @@ function CouponCard({
     }
   }, [editingExpiry]);
 
-  const canEditExpiry = item.couponExpired || item.expiryDate != null;
+  const expiryActionLabel = item.couponExpired
+    ? 'Fix expiry'
+    : item.expiryDate == null
+      ? 'Set expiry'
+      : 'Edit expiry';
 
   function openExpiryEditor() {
     setDraftExpiry(item.expiryDate ?? '');
@@ -791,62 +866,60 @@ function CouponCard({
               <ExpiryMeta expiryDate={item.expiryDate} daysUntilExpiry={item.daysUntilExpiry} />
             )}
 
-            {canEditExpiry && (
-              <div className="flex shrink-0 items-center gap-1.5">
-                <Button
-                  type={editingExpiry ? 'submit' : 'button'}
-                  variant={editingExpiry ? 'default' : 'outline'}
-                  size="sm"
-                  disabled={savingExpiry || busy}
-                  onClick={(e) => {
-                    if (!editingExpiry) {
-                      e.preventDefault();
-                      openExpiryEditor();
-                    }
-                  }}
-                  className="h-8 gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
-                >
-                  {editingExpiry ? (
-                    <>
-                      {savingExpiry && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Save
-                    </>
-                  ) : (
-                    <>
-                      <CalendarCog className="h-3.5 w-3.5" aria-hidden />
-                      {item.couponExpired ? 'Fix expiry' : 'Edit expiry'}
-                    </>
-                  )}
-                </Button>
-
-                {editingExpiry && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button
+                type={editingExpiry ? 'submit' : 'button'}
+                variant={editingExpiry ? 'default' : 'outline'}
+                size="sm"
+                disabled={savingExpiry || busy}
+                onClick={(e) => {
+                  if (!editingExpiry) {
+                    e.preventDefault();
+                    openExpiryEditor();
+                  }
+                }}
+                className="h-8 gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
+              >
+                {editingExpiry ? (
                   <>
-                    {(item.expiryDate != null || draftExpiry !== '') && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={savingExpiry}
-                        onClick={() => void submitExpiry(null)}
-                        className="h-8 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
-                      >
-                        Clear date
-                      </Button>
-                    )}
+                    {savingExpiry && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Save
+                  </>
+                ) : (
+                  <>
+                    <CalendarCog className="h-3.5 w-3.5" aria-hidden />
+                    {expiryActionLabel}
+                  </>
+                )}
+              </Button>
+
+              {editingExpiry && (
+                <>
+                  {(item.expiryDate != null || draftExpiry !== '') && (
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
                       disabled={savingExpiry}
-                      onClick={cancelExpiryEditor}
+                      onClick={() => void submitExpiry(null)}
                       className="h-8 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
                     >
-                      Cancel
+                      Clear date
                     </Button>
-                  </>
-                )}
-              </div>
-            )}
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={savingExpiry}
+                    onClick={cancelExpiryEditor}
+                    className="h-8 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  >
+                    Cancel
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
 
           {expiryError && (
