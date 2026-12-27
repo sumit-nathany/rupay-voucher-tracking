@@ -7,6 +7,14 @@ import { ValidationError, type PortalAccountView } from './automation-types';
 
 const { orderingRules, portalAccounts, portalCardMappings } = automationTables;
 
+export function listActivePortalAccountOptions(ctx: Ctx) {
+  return ctx.db
+    .select({ id: portalAccounts.id, label: portalAccounts.label })
+    .from(portalAccounts)
+    .where(and(eq(portalAccounts.workspaceId, ctx.workspaceId), eq(portalAccounts.active, true)))
+    .orderBy(asc(portalAccounts.label));
+}
+
 export async function listPortalAccounts(ctx: Ctx): Promise<PortalAccountView[]> {
   const accounts = await ctx.db
     .select({

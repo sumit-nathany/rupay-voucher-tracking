@@ -32,6 +32,7 @@ import {
   getPortalStatusResolution,
   listAutomationAttempts,
 } from './automation';
+import { listActivePortalAccountOptions } from './automation-accounts';
 import { encryptPaymentDetails } from '@/lib/card-payment-details';
 
 const { cardBenefitOverrides, cardHolders, cards } = cardTables;
@@ -127,6 +128,22 @@ describe('automation domain', () => {
 
     await deletePortalAccount(ctx, acc.id);
     expect((await listPortalAccounts(ctx)).length).toBe(0);
+  });
+
+  it('lists only active portal account options for the current workspace in label order', async () => {
+    const [otherWorkspace] = await db.insert(workspaces).values({ name: 'Workspace B' }).returning();
+    const credentialsEncrypted = 'synthetic';
+    const [zulu, alpha] = await db.insert(portalAccounts).values([
+      { workspaceId, label: 'Zulu', credentialsEncrypted },
+      { workspaceId, label: 'Alpha', status: 'paused', credentialsEncrypted },
+      { workspaceId, label: 'Inactive', active: false, credentialsEncrypted },
+      { workspaceId: otherWorkspace.id, label: 'Other workspace', credentialsEncrypted },
+    ]).returning();
+
+    expect(await listActivePortalAccountOptions(ctx)).toEqual([
+      { id: alpha.id, label: alpha.label },
+      { id: zulu.id, label: zulu.label },
+    ]);
   });
 
   it('strictly enforces uniqueness of label, loginId, and phoneNumber across portal accounts in workspace', async () => {
