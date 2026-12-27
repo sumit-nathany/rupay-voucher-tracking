@@ -5,10 +5,10 @@ import { createTestDb } from '@/test/db';
 import { benefitInstances, cardTables, catalogTables, workspaces } from '@/db/tables';
 import type { Ctx } from '@/lib/context';
 import { encryptCode } from '@/lib/crypto';
-import { listUnusedCoupons } from './wallet';
+import { listCouponItems, listUnusedCoupons } from './wallet';
 
-const { cardHolders, cards } = cardTables;
-const { bankCardTypes, benefitCatalogVersions, benefits } = catalogTables;
+const { benefitValueOverrides, cardBenefitOverrides, cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefitOptions, benefits } = catalogTables;
 
 let db: Ctx['db'];
 let close: () => Promise<void>;
@@ -54,7 +54,10 @@ async function mkVersion(
 async function mkInstance(opts: {
   ws: Ctx;
   cardId: string;
-  ver: { benefitId: string; versionId: string };
+  ver?: { benefitId: string; versionId: string };
+  overrideId?: string;
+  chosenOptionId?: string;
+  cashValue?: string;
   status?: string;
   soldFor?: string | null;
   expiryDate?: string | null;
@@ -70,8 +73,11 @@ async function mkInstance(opts: {
     workspaceId: opts.ws.workspaceId,
     cardId: opts.cardId,
     bankCardTypeId: typeId,
-    benefitId: opts.ver.benefitId,
-    generatedFromVersion: opts.ver.versionId,
+    benefitId: opts.ver?.benefitId,
+    generatedFromVersion: opts.ver?.versionId,
+    overrideId: opts.overrideId,
+    chosenOptionId: opts.chosenOptionId,
+    cashValue: opts.cashValue,
     periodStart: '2026-07-01',
     periodEnd: '2026-09-30',
     periodLabel: '2026-Q3',
@@ -245,5 +251,83 @@ describe('listUnusedCoupons', () => {
 
     const after = await listUnusedCoupons(A);
     expect(after.some((r) => r.id === idNoExpiry)).toBe(false);
+  });
+});
+
+describe('listCouponItems', () => {
+  it('preserves the page fields, valuation, and ordering for the caller’s workspace', async () => {
+    const [option] = await db
+      .insert(benefitOptions)
+      .values({
+        versionId: foodVer.versionId,
+        provider: ' Bistro ',
+        offerName: 'Bistro gift card',
+        cashValue: '300.00',
+      })
+      .returning();
+    const [override] = await db
+      .insert(cardBenefitOverrides)
+      .values({
+        workspaceId: A.workspaceId,
+        cardId: cardA,
+        bankCardTypeId: typeId,
+        kind: 'add',
+        benefitType: 'Travel',
+        exactBenefit: 'Ride voucher',
+        frequency: 'Quarterly',
+        instanceCount: 1,
+        defaultCashValue: '200.00',
+      })
+      .returning();
+    await db.insert(benefitValueOverrides).values([
+      { workspaceId: A.workspaceId, benefitName: 'Bistro gift card', customValue: '275.00' },
+      { workspaceId: B.workspaceId, benefitName: 'Bistro gift card', customValue: '1.00' },
+    ]);
+
+    const chosenId = await mkInstance({
+      ws: A,
+      cardId: cardA,
+      ver: foodVer,
+      chosenOptionId: option.id,
+      expiryDate: '2026-07-04',
+    });
+    const addedId = await mkInstance({
+      ws: A,
+      cardId: cardA,
+      overrideId: override.id,
+      cashValue: '125.00',
+    });
+
+    const items = await listCouponItems(A);
+    const richItems = await listUnusedCoupons(A);
+    expect(items).toEqual(richItems.map(({
+      id, merchant, benefitName, benefitType, value, expiryDate, daysUntilExpiry, couponExpired, hasCode,
+    }) => ({
+      id, merchant, benefitName, benefitType, value, expiryDate, daysUntilExpiry, couponExpired, hasCode,
+    })));
+    expect(items[0]).toEqual({
+      id: chosenId,
+      merchant: 'Bistro',
+      benefitName: 'Bistro gift card',
+      benefitType: 'Food',
+      value: 275,
+      expiryDate: '2026-07-04',
+      daysUntilExpiry: -6,
+      couponExpired: true,
+      hasCode: false,
+    });
+    expect(items.at(-1)).toEqual({
+      id: addedId,
+      merchant: 'Ride voucher',
+      benefitName: 'Ride voucher',
+      benefitType: 'Travel',
+      value: 125,
+      expiryDate: null,
+      daysUntilExpiry: null,
+      couponExpired: false,
+      hasCode: false,
+    });
+    expect(items.slice(0, 4).map(({ id }) => id)).toEqual([chosenId, idSoonest, idLater, idNoCode]);
+    expect((await listCouponItems(B)).map(({ id }) => id)).toEqual([idWorkspaceB]);
   });
 });
