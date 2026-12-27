@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -10,13 +11,17 @@ import {
   Zap,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  OnboardingWizard,
-  isOnboardingDismissed,
-  type HolderOption,
-  type VariantOption,
+import { isOnboardingDismissed } from '@/components/onboarding/onboarding-state';
+import type {
+  HolderOption,
+  VariantOption,
 } from '@/components/onboarding/onboarding-wizard';
 import type { CardTypeOption } from '@/components/cards/card-type-combobox';
+
+const OnboardingWizard = dynamic(
+  () => import('@/components/onboarding/onboarding-wizard').then((m) => m.OnboardingWizard),
+  { ssr: false },
+);
 
 export interface WelcomeOnboardingCardProps {
   initialHolders?: HolderOption[];
@@ -120,13 +125,15 @@ export function WelcomeOnboardingCard({
       </div>
 
       {/* Onboarding Dialog */}
-      <OnboardingWizard
-        open={wizardOpen}
-        onOpenChange={setWizardOpen}
-        initialHolders={initialHolders}
-        types={types}
-        variants={variants}
-      />
+      {wizardOpen && (
+        <OnboardingWizard
+          open={wizardOpen}
+          onOpenChange={setWizardOpen}
+          initialHolders={initialHolders}
+          types={types}
+          variants={variants}
+        />
+      )}
     </>
   );
 }

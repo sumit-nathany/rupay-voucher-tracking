@@ -1,10 +1,15 @@
 'use client';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useCallback, useRef, useState, useTransition } from 'react';
-import { BenefitDrawer } from '@/components/benefit-detail/benefit-drawer';
 import { listItemToView } from '@/components/benefit-detail/helpers';
 import type { InstanceListItem } from '@/domain/instance-queries';
 import type { InstanceView } from '@/domain/instances';
+
+const BenefitDrawer = dynamic(
+  () => import('@/components/benefit-detail/benefit-drawer').then((m) => m.BenefitDrawer),
+  { ssr: false },
+);
 
 interface DrawerLabel {
   title: string;
@@ -60,7 +65,7 @@ export function useBenefitDrawer(options?: UseBenefitDrawerOptions) {
     [portalAccounts],
   );
 
-  const drawer = (
+  const drawer = id !== null ? (
     <BenefitDrawer
       instanceId={id}
       initialData={initialData}
@@ -70,7 +75,7 @@ export function useBenefitDrawer(options?: UseBenefitDrawerOptions) {
       onOpenChange={handleOpenChange}
       onChanged={onChanged}
     />
-  );
+  ) : null;
   return {
     open,
     drawer,

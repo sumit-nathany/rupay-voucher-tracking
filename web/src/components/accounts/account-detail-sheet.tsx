@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { Loader2, Pencil, Trash2 } from 'lucide-react';
 import {
   deletePortalAccountAction,
@@ -13,8 +14,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetFooter, SheetTrigger } from '@/components/ui/sheet';
 import { usePreserveScroll } from '@/components/ui/sheet-helpers';
-import { MappingDialog, type CardOption } from '@/components/automation/mapping-dialogs';
+import type { CardOption } from '@/components/automation/mapping-dialogs';
 import type { PortalAccountView, PortalCardMappingView } from '@/domain/automation';
+
+const MappingDialog = dynamic(
+  () => import('@/components/automation/mapping-dialogs').then((m) => m.MappingDialog),
+  { ssr: false },
+);
 import { useRunAction } from '../holders/form-kit';
 import { formatCooldown } from './account-detail-helpers';
 import { AccountSummaryTrigger } from './account-summary-trigger';
@@ -378,52 +384,54 @@ export function AccountDetailSheet({
         </SheetContent>
       </Sheet>
 
-      <MappingDialog
-        open={mapDialogOpen}
-        onOpenChange={setMapDialogOpen}
-        accounts={allAccounts}
-        cards={availableCards}
-        existing={editingMapping}
-        defaultAccountId={account.id}
-        mappings={localMappings}
-        onSuccess={(accId, newCardIds) => {
-          const newCardSet = new Set(newCardIds);
-          setLocalMappings((prev) => {
-            const otherAccounts = prev.filter((m) => m.portalAccountId !== accId);
-            const existingThisAcc = prev.filter((m) => m.portalAccountId === accId && newCardSet.has(m.cardId));
-            const existingCardIds = new Set(existingThisAcc.map((m) => m.cardId));
-            const newlyAdded = newCardIds
-              .filter((cid) => !existingCardIds.has(cid))
-              .map((cid) => {
-                const c = availableCards.find((card) => card.id === cid);
-                return {
-                  id: crypto.randomUUID(),
-                  workspaceId: account.workspaceId,
-                  portalAccountId: accId,
-                  cardId: cid,
-                  cardName: c?.name ?? 'Card',
-                  holderName: c?.holderName ?? 'Holder',
-                  last4: c?.lastDigits ?? null,
-                  portalCardId: null,
-                  portalCardbinId: null,
-                  portalCardLabel: null,
-                  paymentDetails: {
-                    mode: 'full' as const,
-                    hasCvv: true,
-                    maskedCardNumber: `•••• •••• •••• ${c?.lastDigits || '••••'}`,
-                    expirySummary: '••/••',
-                    nameOnCard: null,
-                  },
-                  active: true,
-                  createdAt: new Date().toISOString(),
-                  updatedAt: new Date().toISOString(),
-                };
-              });
-            return [...otherAccounts, ...existingThisAcc, ...newlyAdded];
-          });
-          setFeedback('Card mappings updated successfully.');
-        }}
-      />
+      {mapDialogOpen && (
+        <MappingDialog
+          open={mapDialogOpen}
+          onOpenChange={setMapDialogOpen}
+          accounts={allAccounts}
+          cards={availableCards}
+          existing={editingMapping}
+          defaultAccountId={account.id}
+          mappings={localMappings}
+          onSuccess={(accId, newCardIds) => {
+            const newCardSet = new Set(newCardIds);
+            setLocalMappings((prev) => {
+              const otherAccounts = prev.filter((m) => m.portalAccountId !== accId);
+              const existingThisAcc = prev.filter((m) => m.portalAccountId === accId && newCardSet.has(m.cardId));
+              const existingCardIds = new Set(existingThisAcc.map((m) => m.cardId));
+              const newlyAdded = newCardIds
+                .filter((cid) => !existingCardIds.has(cid))
+                .map((cid) => {
+                  const c = availableCards.find((card) => card.id === cid);
+                  return {
+                    id: crypto.randomUUID(),
+                    workspaceId: account.workspaceId,
+                    portalAccountId: accId,
+                    cardId: cid,
+                    cardName: c?.name ?? 'Card',
+                    holderName: c?.holderName ?? 'Holder',
+                    last4: c?.lastDigits ?? null,
+                    portalCardId: null,
+                    portalCardbinId: null,
+                    portalCardLabel: null,
+                    paymentDetails: {
+                      mode: 'full' as const,
+                      hasCvv: true,
+                      maskedCardNumber: `•••• •••• •••• ${c?.lastDigits || '••••'}`,
+                      expirySummary: '••/••',
+                      nameOnCard: null,
+                    },
+                    active: true,
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString(),
+                  };
+                });
+              return [...otherAccounts, ...existingThisAcc, ...newlyAdded];
+            });
+            setFeedback('Card mappings updated successfully.');
+          }}
+        />
+      )}
     </>
   );
 }

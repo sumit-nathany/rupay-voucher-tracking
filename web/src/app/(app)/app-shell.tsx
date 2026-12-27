@@ -25,11 +25,13 @@ export function AppShell({
   showAdmin,
   user,
   attentionCounts = null,
+  attentionBell,
   children,
 }: {
   showAdmin: boolean;
   user?: AppShellUser;
   attentionCounts?: AttentionBucketCounts | null;
+  attentionBell?: React.ReactNode;
   children: React.ReactNode;
 }) {
   // true = keep nav bar always (pinned desktop sidebar); false = hide nav bar
@@ -186,9 +188,7 @@ export function AppShell({
               </Button>
             )}
 
-            {user && (
-              <AttentionBell counts={attentionCounts} />
-            )}
+            {user && (attentionBell ?? <AttentionBell counts={attentionCounts} />)}
 
             {user && (
               <Link
