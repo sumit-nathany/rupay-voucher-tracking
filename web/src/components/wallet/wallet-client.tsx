@@ -7,46 +7,28 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Eye,
   Loader2,
   RotateCcw,
   Search,
   Ticket,
   X,
 } from 'lucide-react';
-import { setStatusAction } from '@/actions/instances';
-import { formatDate, formatINR } from '@/components/dashboard/format';
-import { Badge } from '@/components/ui/badge';
+import { revealCodeAction, setStatusAction } from '@/actions/instances';
+import { formatINR } from '@/components/dashboard/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import type { RevealedCode } from '@/domain/instances';
 import type { UnusedCouponItem } from '@/domain/wallet';
 import { cn } from '@/lib/utils';
 
 const UNDO_TIMEOUT_MS = 8_000;
 const COPIED_TIMEOUT_MS = 2_000;
+const CODE_MASK = '••••••••';
 
 interface UndoEntry {
   item: UnusedCouponItem;
   index: number;
-}
-
-function expiryMeta(item: UnusedCouponItem): {
-  label: string;
-  tone: 'danger' | 'warn' | 'muted';
-} | null {
-  if (!item.expiryDate || item.daysUntilExpiry == null) return null;
-  if (item.daysUntilExpiry < 0) {
-    return { label: `Expired ${Math.abs(item.daysUntilExpiry)}d ago`, tone: 'danger' };
-  }
-  if (item.daysUntilExpiry === 0) {
-    return { label: 'Expires today', tone: 'danger' };
-  }
-  if (item.daysUntilExpiry <= 7) {
-    return { label: `Exp in ${item.daysUntilExpiry}d`, tone: 'danger' };
-  }
-  if (item.daysUntilExpiry <= 14) {
-    return { label: `Exp in ${item.daysUntilExpiry}d`, tone: 'warn' };
-  }
-  return { label: `Exp ${formatDate(item.expiryDate)}`, tone: 'muted' };
 }
 
 function normalize(s: string): string {
@@ -63,6 +45,8 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
   const [undoEntry, setUndoEntry] = React.useState<UndoEntry | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
+  const [revealedById, setRevealedById] = React.useState<Record<string, RevealedCode>>({});
+  const [revealingId, setRevealingId] = React.useState<string | null>(null);
 
   const undoTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -122,16 +106,7 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
     return categoryItems.filter((item) => {
       if (selectedMerchant !== 'ALL' && item.merchant !== selectedMerchant) return false;
       if (!q) return true;
-      const hay = [
-        item.merchant,
-        item.benefitName,
-        item.benefitType,
-        item.cardName,
-        item.cardLastDigits ?? '',
-        item.holderName,
-      ]
-        .join(' ')
-        .toLowerCase();
+      const hay = [item.merchant, item.benefitName, item.benefitType].join(' ').toLowerCase();
       return hay.includes(q);
     });
   }, [categoryItems, selectedMerchant, query]);
@@ -148,6 +123,24 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
     setQuery('');
     setSelectedCategory('ALL');
     setSelectedMerchant('ALL');
+  }
+
+  async function revealCode(itemId: string) {
+    if (revealingId) return;
+    setActionError(null);
+    setRevealingId(itemId);
+    try {
+      const result = await revealCodeAction(itemId);
+      if (!result) {
+        setActionError('No code is stored for this coupon.');
+        return;
+      }
+      setRevealedById((prev) => ({ ...prev, [itemId]: result }));
+    } catch {
+      setActionError('Could not reveal the code. Please try again.');
+    } finally {
+      setRevealingId(null);
+    }
   }
 
   async function copyText(text: string, key: string) {
@@ -172,6 +165,13 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
 
     setActionError(null);
     setBusyId(item.id);
+    // Clear any revealed code in memory once marked used.
+    setRevealedById((prev) => {
+      if (!(item.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[item.id];
+      return next;
+    });
     // Optimistically hide the coupon immediately for fast counter UX.
     setItems((prev) => prev.filter((x) => x.id !== item.id));
 
@@ -232,7 +232,7 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search merchant, category, card..."
+            placeholder="Search merchant or category..."
             aria-label="Search unused coupons"
             autoComplete="off"
             autoCorrect="off"
@@ -374,7 +374,10 @@ export function WalletClient({ initialItems }: { initialItems: UnusedCouponItem[
               key={item.id}
               item={item}
               busy={busyId === item.id}
+              revealed={revealedById[item.id] ?? null}
+              revealing={revealingId === item.id}
               copiedKey={copiedKey}
+              onReveal={() => void revealCode(item.id)}
               onCopy={copyText}
               onMarkUsed={markUsed}
             />
@@ -460,99 +463,83 @@ function Chip({
 function CouponCard({
   item,
   busy,
+  revealed,
+  revealing,
   copiedKey,
+  onReveal,
   onCopy,
   onMarkUsed,
 }: {
   item: UnusedCouponItem;
   busy: boolean;
+  revealed: RevealedCode | null;
+  revealing: boolean;
   copiedKey: string | null;
+  onReveal: () => void;
   onCopy: (text: string, key: string) => void;
   onMarkUsed: (item: UnusedCouponItem) => void;
 }) {
-  const expiry = expiryMeta(item);
-  const showBenefitSub =
-    item.benefitName.trim() &&
-    item.benefitName.trim().toLowerCase() !== item.merchant.trim().toLowerCase();
-
   return (
     <article className="flex flex-col gap-3 rounded-2xl border border-border/90 bg-card p-4 shadow-xs">
       {/* Header: Merchant + Value */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <h2 className="text-base font-semibold leading-snug text-foreground">{item.merchant}</h2>
-            {item.offerKind === 'discount' && (
-              <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-medium">
-                Discount
-              </Badge>
-            )}
-          </div>
-          {showBenefitSub && (
-            <p className="line-clamp-1 text-xs text-muted-foreground">{item.benefitName}</p>
-          )}
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-            <span>{item.benefitType || 'Voucher'}</span>
-            <span aria-hidden>·</span>
-            <span>{item.holderName}</span>
-            <span aria-hidden>·</span>
-            <span>
-              {item.cardName}
-              {item.cardLastDigits ? ` ····${item.cardLastDigits}` : ''}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          {item.value > 0 && (
-            <span className="text-lg font-bold tabular-nums leading-none text-foreground">
-              {formatINR(item.value)}
-            </span>
-          )}
-          {expiry && (
-            <span
-              className={cn(
-                'rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums',
-                expiry.tone === 'danger' && 'bg-destructive/12 text-destructive',
-                expiry.tone === 'warn' && 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-                expiry.tone === 'muted' && 'bg-muted text-muted-foreground',
-              )}
-            >
-              {expiry.label}
-            </span>
-          )}
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="min-w-0 truncate text-base font-semibold leading-snug text-foreground">
+          {item.merchant}
+        </h2>
+        {item.value > 0 && (
+          <span className="shrink-0 text-lg font-bold tabular-nums leading-none text-foreground">
+            {formatINR(item.value)}
+          </span>
+        )}
       </div>
 
-      {/* Code block (always visible without reveal) */}
+      {/* Code block: masked with Reveal -> Copy after reveal */}
       {item.hasCode ? (
-        item.codeError ? (
-          <div className="flex items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>Code could not be decrypted.</span>
-          </div>
-        ) : item.number != null && item.pin != null ? (
-          <div className="grid gap-2">
+        revealed ? (
+          revealed.number != null && revealed.pin != null ? (
+            <div className="grid gap-2">
+              <CodeBox
+                label="Card Number"
+                value={revealed.number}
+                copied={copiedKey === `${item.id}:num`}
+                onCopy={() => onCopy(revealed.number!, `${item.id}:num`)}
+              />
+              <CodeBox
+                label="PIN"
+                value={revealed.pin}
+                copied={copiedKey === `${item.id}:pin`}
+                onCopy={() => onCopy(revealed.pin!, `${item.id}:pin`)}
+              />
+            </div>
+          ) : (
             <CodeBox
-              label="Card Number"
-              value={item.number}
-              copied={copiedKey === `${item.id}:num`}
-              onCopy={() => onCopy(item.number!, `${item.id}:num`)}
+              label="Code"
+              value={revealed.code}
+              copied={copiedKey === `${item.id}:code`}
+              onCopy={() => onCopy(revealed.code, `${item.id}:code`)}
             />
-            <CodeBox
-              label="PIN"
-              value={item.pin}
-              copied={copiedKey === `${item.id}:pin`}
-              onCopy={() => onCopy(item.pin!, `${item.id}:pin`)}
-            />
-          </div>
+          )
         ) : (
-          <CodeBox
-            label="Code"
-            value={item.code ?? ''}
-            copied={copiedKey === `${item.id}:code`}
-            onCopy={() => onCopy(item.code ?? '', `${item.id}:code`)}
-          />
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/35 px-3 py-2.5">
+            <span className="font-mono text-base tracking-widest text-muted-foreground">
+              {CODE_MASK}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={revealing}
+              onClick={onReveal}
+              className="h-10 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-semibold"
+            >
+              {revealing ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+              Reveal
+            </Button>
+          </div>
         )
       ) : (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-muted/25 px-3 py-2.5 text-xs text-muted-foreground">

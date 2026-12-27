@@ -24,7 +24,7 @@ export default async function WalletPage() {
       <PageHeader
         eyebrow="Quick redeem"
         title="Wallet"
-        description="All unused coupons ready to scan or copy at the billing counter."
+        description="All unused coupons ready to reveal, copy, and mark used at the billing counter."
         className="mb-4 sm:mb-6"
       />
       {errorMessage ? (

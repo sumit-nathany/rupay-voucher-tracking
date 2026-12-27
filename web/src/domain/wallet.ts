@@ -1,7 +1,6 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { benefitInstances, cardTables, catalogTables } from '@/db/tables';
 import type { Ctx } from '@/lib/context';
-import { decryptCode } from '@/lib/crypto';
 import { type OfferKind, resolveOfferKind } from './benefit-offer-kind';
 import { num, withValuationJoins } from './instance-query-shared';
 
@@ -10,8 +9,8 @@ const { benefitCatalogVersions, benefitOptions } = catalogTables;
 
 /**
  * One unused (received, unsold) coupon ready to spend at a billing counter.
- * Codes are decrypted server-side so the page renders them immediately without
- * an extra reveal click. Never log this object or expose ciphertext in errors.
+ * Ciphertext is never selected or returned here; callers reveal codes on demand
+ * via `revealCode(ctx, id)`.
  */
 export interface UnusedCouponItem {
   id: string;
@@ -29,13 +28,6 @@ export interface UnusedCouponItem {
   cardLastDigits: string | null;
   holderName: string;
   hasCode: boolean;
-  /** Decrypted full code when `hasCode && !codeError`. */
-  code: string | null;
-  /** Set when the decrypted code is exactly two whitespace-separated tokens. */
-  number: string | null;
-  pin: string | null;
-  /** True when a code exists in the DB but could not be decrypted. */
-  codeError: boolean;
 }
 
 function diffDaysIso(fromIso: string, toIso: string): number {
@@ -57,7 +49,7 @@ export async function listUnusedCoupons(ctx: Ctx): Promise<UnusedCouponItem[]> {
         periodLabel: benefitInstances.periodLabel,
         expiryDate: benefitInstances.expiryDate,
         cashValue: benefitInstances.cashValue,
-        codeEncrypted: benefitInstances.codeEncrypted,
+        hasCode: sql<boolean>`${benefitInstances.codeEncrypted} IS NOT NULL`,
         vType: benefitCatalogVersions.benefitType,
         vProvider: benefitCatalogVersions.benefitProvider,
         vName: benefitCatalogVersions.exactBenefit,
@@ -117,27 +109,6 @@ export async function listUnusedCoupons(ctx: Ctx): Promise<UnusedCouponItem[]> {
     const storedKind = (fromOverride ? r.oOfferKind : r.vOfferKind) as OfferKind | null;
     const offerKind = resolveOfferKind(storedKind, benefitType, provider, benefitName);
 
-    let code: string | null = null;
-    let number: string | null = null;
-    let pin: string | null = null;
-    let codeError = false;
-    const hasCode = r.codeEncrypted != null;
-
-    if (r.codeEncrypted != null) {
-      try {
-        const decrypted = decryptCode(r.codeEncrypted, r.id);
-        code = decrypted;
-        const tokens = decrypted.split(/\s+/).filter(Boolean);
-        if (tokens.length === 2) {
-          number = tokens[0];
-          pin = tokens[1];
-        }
-      } catch {
-        // Never leak ciphertext, plaintext, or crypto internals.
-        codeError = true;
-      }
-    }
-
     return {
       id: r.id,
       merchant,
@@ -151,11 +122,7 @@ export async function listUnusedCoupons(ctx: Ctx): Promise<UnusedCouponItem[]> {
       cardName: r.cardName,
       cardLastDigits: r.cardLastDigits,
       holderName: r.holderName,
-      hasCode,
-      code,
-      number,
-      pin,
-      codeError,
+      hasCode: Boolean(r.hasCode),
     };
   });
 }

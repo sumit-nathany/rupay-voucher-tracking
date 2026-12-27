@@ -25,7 +25,6 @@ let idSoonest: string;
 let idLater: string;
 let idNoExpiry: string;
 let idNoCode: string;
-let idBadCipher: string;
 let idWorkspaceB: string;
 
 const prevKey = process.env.VOUCHER_ENCRYPTION_KEY;
@@ -61,16 +60,10 @@ async function mkInstance(opts: {
   expiryDate?: string | null;
   archived?: boolean;
   plainCode?: string | null;
-  rawCipher?: string | null;
 }) {
   n += 1;
   const id = randomUUID();
-  const codeEncrypted =
-    opts.rawCipher !== undefined
-      ? opts.rawCipher
-      : opts.plainCode != null
-        ? encryptCode(opts.plainCode, id)
-        : null;
+  const codeEncrypted = opts.plainCode != null ? encryptCode(opts.plainCode, id) : null;
 
   await db.insert(benefitInstances).values({
     id,
@@ -139,7 +132,6 @@ beforeAll(async () => {
   cardA = cA.id;
   cardB = cB.id;
 
-  // Included in workspace A
   idSoonest = await mkInstance({
     ws: A,
     cardId: cardA,
@@ -167,13 +159,6 @@ beforeAll(async () => {
     ver: foodVer,
     expiryDate: '2026-09-01',
     plainCode: null,
-  });
-  idBadCipher = await mkInstance({
-    ws: A,
-    cardId: cardA,
-    ver: shopVer,
-    expiryDate: '2026-09-10',
-    rawCipher: 'not-valid-ciphertext',
   });
 
   // Excluded in workspace A
@@ -204,16 +189,10 @@ afterAll(async () => {
 describe('listUnusedCoupons', () => {
   it('returns only received, unsold, unarchived coupons for the workspace ordered by expiry', async () => {
     const res = await listUnusedCoupons(A);
-    expect(res.map((r) => r.id)).toEqual([
-      idSoonest,
-      idLater,
-      idNoCode,
-      idBadCipher,
-      idNoExpiry,
-    ]);
+    expect(res.map((r) => r.id)).toEqual([idSoonest, idLater, idNoCode, idNoExpiry]);
   });
 
-  it('decrypts single codes and splits two-token number/pin codes', async () => {
+  it('exposes hasCode without decrypting or returning plaintext/ciphertext', async () => {
     const res = await listUnusedCoupons(A);
     const soonest = res.find((r) => r.id === idSoonest)!;
     expect(soonest.merchant).toBe('Reliance Digital');
@@ -221,30 +200,11 @@ describe('listUnusedCoupons', () => {
     expect(soonest.value).toBe(500);
     expect(soonest.daysUntilExpiry).toBe(5);
     expect(soonest.hasCode).toBe(true);
-    expect(soonest.codeError).toBe(false);
-    expect(soonest.number).toBe('6000123456789012');
-    expect(soonest.pin).toBe('4321');
-    expect(soonest.code).toBe('6000123456789012 4321');
+    expect('code' in soonest).toBe(false);
+    expect('codeEncrypted' in soonest).toBe(false);
 
-    const later = res.find((r) => r.id === idLater)!;
-    expect(later.merchant).toBe('Zomato');
-    expect(later.number).toBeNull();
-    expect(later.pin).toBeNull();
-    expect(later.code).toBe('ZOMATO-SINGLE-CODE');
-    expect(later.daysUntilExpiry).toBe(41);
-  });
-
-  it('handles missing codes and undecryptable ciphertext safely without throwing', async () => {
-    const res = await listUnusedCoupons(A);
     const noCode = res.find((r) => r.id === idNoCode)!;
     expect(noCode.hasCode).toBe(false);
-    expect(noCode.code).toBeNull();
-    expect(noCode.codeError).toBe(false);
-
-    const bad = res.find((r) => r.id === idBadCipher)!;
-    expect(bad.hasCode).toBe(true);
-    expect(bad.codeError).toBe(true);
-    expect(bad.code).toBeNull();
   });
 
   it('enforces strict tenant isolation between workspaces', async () => {
@@ -253,7 +213,6 @@ describe('listUnusedCoupons', () => {
 
     expect(resA.some((r) => r.id === idWorkspaceB)).toBe(false);
     expect(resB.map((r) => r.id)).toEqual([idWorkspaceB]);
-    expect(resB[0].code).toBe('SECRET-WS-B-CODE');
   });
 
   it('drops coupon from wallet once marked redeemed', async () => {
