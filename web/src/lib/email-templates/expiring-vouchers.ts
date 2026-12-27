@@ -62,16 +62,26 @@ function formatDateReadable(iso: string): string {
   return `${day} ${month} ${year}`;
 }
 
+let INR_FORMATTER: Intl.NumberFormat | null = null;
+try {
+  INR_FORMATTER = new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  });
+} catch {
+  INR_FORMATTER = null;
+}
+
 function formatInr(amount: number): string {
-  try {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(amount);
-  } catch {
-    return `₹${amount}`;
+  if (INR_FORMATTER) {
+    try {
+      return INR_FORMATTER.format(amount);
+    } catch {
+      return `₹${amount}`;
+    }
   }
+  return `₹${amount}`;
 }
 
 function urgencyMeta(daysRemaining: number): {
