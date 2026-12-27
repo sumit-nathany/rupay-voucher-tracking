@@ -30,11 +30,12 @@ import {
   getNextEligibleRunTime,
   getPortalStatusExplanation,
   getPortalStatusResolution,
+  listAutomationAttempts,
 } from './automation';
 import { encryptPaymentDetails } from '@/lib/card-payment-details';
 
-const { cardHolders, cards } = cardTables;
-const { bankCardTypes, benefitCatalogVersions, benefits, cardVariants } = catalogTables;
+const { cardBenefitOverrides, cardHolders, cards } = cardTables;
+const { bankCardTypes, benefitCatalogVersions, benefitOptions, benefits, cardVariants } = catalogTables;
 const {
   automationSettings,
   orderingQueueItems,
@@ -1355,6 +1356,208 @@ describe('automation domain', () => {
     expect(nextRunAfterCooldown.reason).toBe('ready_now');
     expect(nextRunAfterCooldown.eligibleAccounts).toHaveLength(1);
     expect(nextRunAfterCooldown.eligibleAccounts?.[0].label).toBe('Account Beta');
+  });
+
+  it('listAutomationAttempts resolves chosen option, falls back to catalog placeholder, and respects overrides and workspace isolation', async () => {
+    const otherWorkspaceId = '22222222-2222-4222-a222-222222222222';
+    await db.insert(workspaces).values({ id: otherWorkspaceId, name: 'Other Workspace' });
+    const otherCtx: Ctx = { ...ctx, workspaceId: otherWorkspaceId };
+
+    const [variant] = await db.insert(cardVariants).values({ name: 'Select' }).returning();
+    const [cardType] = await db.insert(bankCardTypes).values({
+      bank: 'HDFC',
+      cardType: 'Tata Neu',
+      displayName: 'HDFC Tata Neu Select',
+      variantId: variant.id,
+    }).returning();
+
+    const [holder] = await db.insert(cardHolders).values({ workspaceId, name: 'Alice' }).returning();
+    const [card] = await db.insert(cards).values({
+      workspaceId,
+      holderId: holder.id,
+      bankCardTypeId: cardType.id,
+      displayName: 'HDFC Card',
+      lastDigits: '1234',
+    }).returning();
+
+    const [acc] = await db.insert(portalAccounts).values({
+      workspaceId,
+      label: 'Alice Portal',
+      credentialsEncrypted: 'enc',
+      status: 'connected',
+    }).returning();
+
+    const [ben] = await db.insert(benefits).values({ bankCardTypeId: cardType.id }).returning();
+    const [ver] = await db.insert(benefitCatalogVersions).values({
+      benefitId: ben.id,
+      benefitType: 'Spa Services',
+      benefitProvider: null,
+      exactBenefit: 'Any one of 2 offers',
+      defaultCashValue: '1500.00',
+      offerKind: 'voucher',
+      effectiveFrom: '2026-10-01',
+      frequency: 'Quarterly',
+    }).returning();
+    const [opt] = await db.insert(benefitOptions).values({
+      versionId: ver.id,
+      provider: 'Four Seasons',
+      offerName: '60 min Swedish Massage',
+      cashValue: '1500.00',
+      sortOrder: 0,
+    }).returning();
+
+    const [chosenInst] = await db.insert(benefitInstances).values({
+      workspaceId,
+      cardId: card.id,
+      bankCardTypeId: cardType.id,
+      benefitId: ben.id,
+      generatedFromVersion: ver.id,
+      chosenOptionId: opt.id,
+      periodStart: '2026-10-01',
+      periodEnd: '2026-12-31',
+      periodLabel: 'Q4 2026',
+      orderDeadline: '2026-12-31',
+      cashValue: '1500.00',
+      orderStatus: 'Ordered but Coupon not received',
+    }).returning();
+
+    const [unchosenInst] = await db.insert(benefitInstances).values({
+      workspaceId,
+      cardId: card.id,
+      bankCardTypeId: cardType.id,
+      benefitId: ben.id,
+      generatedFromVersion: ver.id,
+      chosenOptionId: null,
+      periodStart: '2026-10-01',
+      periodEnd: '2026-12-31',
+      periodLabel: 'Q4 2026',
+      instanceNumber: 2,
+      orderDeadline: '2026-12-31',
+      cashValue: '1500.00',
+      orderStatus: 'Not Ordered',
+    }).returning();
+
+    const [override] = await db.insert(cardBenefitOverrides).values({
+      workspaceId,
+      cardId: card.id,
+      bankCardTypeId: cardType.id,
+      kind: 'add',
+      benefitType: 'OTT',
+      benefitProvider: 'SonyLIV',
+      exactBenefit: 'SonyLIV 6M',
+      defaultCashValue: '599.00',
+      frequency: 'Quarterly',
+      instanceCount: 1,
+    }).returning();
+
+    const [overrideInst] = await db.insert(benefitInstances).values({
+      workspaceId,
+      cardId: card.id,
+      bankCardTypeId: cardType.id,
+      overrideId: override.id,
+      chosenOptionId: opt.id,
+      periodStart: '2026-10-01',
+      periodEnd: '2026-12-31',
+      periodLabel: 'Q4 2026',
+      orderDeadline: '2026-12-31',
+      cashValue: '599.00',
+      orderStatus: 'Not Ordered',
+    }).returning();
+
+    const [blankProviderOpt] = await db.insert(benefitOptions).values({
+      versionId: ver.id,
+      provider: '   ',
+      offerName: 'Mystery Spa Offer',
+      cashValue: '1000.00',
+      sortOrder: 1,
+    }).returning();
+
+    const [blankProviderInst] = await db.insert(benefitInstances).values({
+      workspaceId,
+      cardId: card.id,
+      bankCardTypeId: cardType.id,
+      benefitId: ben.id,
+      generatedFromVersion: ver.id,
+      chosenOptionId: blankProviderOpt.id,
+      periodStart: '2026-10-01',
+      periodEnd: '2026-12-31',
+      periodLabel: 'Q4 2026',
+      instanceNumber: 3,
+      orderDeadline: '2026-12-31',
+      cashValue: '1000.00',
+      orderStatus: 'Not Ordered',
+    }).returning();
+
+    const t0 = new Date('2026-11-01T10:00:00Z');
+    await db.insert(portalOrderAttempts).values([
+      {
+        workspaceId,
+        portalAccountId: acc.id,
+        instanceId: chosenInst.id,
+        state: 'confirmed',
+        reservedAt: new Date(t0.getTime() + 4000),
+      },
+      {
+        workspaceId,
+        portalAccountId: acc.id,
+        instanceId: unchosenInst.id,
+        state: 'failed_pre_submit',
+        reservedAt: new Date(t0.getTime() + 3000),
+      },
+      {
+        workspaceId,
+        portalAccountId: acc.id,
+        instanceId: overrideInst.id,
+        state: 'confirmed',
+        reservedAt: new Date(t0.getTime() + 2000),
+      },
+      {
+        workspaceId,
+        portalAccountId: acc.id,
+        instanceId: blankProviderInst.id,
+        state: 'confirmed',
+        reservedAt: new Date(t0.getTime() + 1000),
+      },
+    ]);
+
+    const attempts = await listAutomationAttempts(ctx);
+    expect(attempts).toHaveLength(4);
+
+    // 1. Chosen option overrides catalog placeholder
+    expect(attempts[0]).toMatchObject({
+      instanceId: chosenInst.id,
+      benefitType: 'Spa Services',
+      benefitProvider: 'Four Seasons',
+      exactBenefit: '60 min Swedish Massage',
+    });
+
+    // 2. No chosen option falls back to catalog placeholder
+    expect(attempts[1]).toMatchObject({
+      instanceId: unchosenInst.id,
+      benefitType: 'Spa Services',
+      benefitProvider: null,
+      exactBenefit: 'Any one of 2 offers',
+    });
+
+    // 3. Card override wins over chosen option
+    expect(attempts[2]).toMatchObject({
+      instanceId: overrideInst.id,
+      benefitType: 'OTT',
+      benefitProvider: 'SonyLIV',
+      exactBenefit: 'SonyLIV 6M',
+    });
+
+    // 4. Whitespace-only provider normalizes to null
+    expect(attempts[3]).toMatchObject({
+      instanceId: blankProviderInst.id,
+      benefitType: 'Spa Services',
+      benefitProvider: null,
+      exactBenefit: 'Mystery Spa Offer',
+    });
+
+    // Tenant isolation: other workspace sees nothing
+    const otherAttempts = await listAutomationAttempts(otherCtx);
+    expect(otherAttempts).toEqual([]);
   });
 });
 
