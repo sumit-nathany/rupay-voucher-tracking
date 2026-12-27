@@ -160,29 +160,42 @@ if [[ -n "${GITHUB_REPO:-}" ]]; then
 
   # The CI identity needs to push images and update the job — not read secrets.
   CI_SA="rupay-order-worker-ci"
+  CI_EMAIL="${CI_SA}@${GCP_PROJECT_ID}.iam.gserviceaccount.com"
+  PROJECT_NUMBER="$(gcloud projects describe "$GCP_PROJECT_ID" --format='value(projectNumber)')"
   run gcloud iam service-accounts create "$CI_SA" \
     --display-name="Ordering worker CI" \
     --project="$GCP_PROJECT_ID"
 
-  run gcloud iam service-accounts add-iam-policy-binding "$CI_SA" \
+  run gcloud iam service-accounts add-iam-policy-binding "$CI_EMAIL" \
     --role="roles/iam.workloadIdentityUser" \
-    --member="principalSet://iam.googleapis.com/projects/${GCP_PROJECT_ID}/locations/global/workloadIdentityPools/${WIF_POOL}/attribute.repository/${GITHUB_REPO}" \
+    --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${WIF_POOL}/attribute.repository/${GITHUB_REPO}" \
     --project="$GCP_PROJECT_ID"
 
   run gcloud artifacts repositories add-iam-policy-binding "$REPOSITORY" \
-    --member="serviceAccount:${CI_SA}@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
+    --location="$GCP_REGION" \
+    --member="serviceAccount:${CI_EMAIL}" \
     --role="roles/artifactregistry.writer" \
     --project="$GCP_PROJECT_ID"
 
-  run gcloud run jobs add-iam-policy-binding "$JOB_NAME" \
-    --member="serviceAccount:${CI_SA}@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-    --role="roles/run.jobUser" \
+  run gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
+    --member="serviceAccount:${CI_EMAIL}" \
+    --role="roles/run.developer" \
+    --condition=None
+
+  run gcloud iam service-accounts add-iam-policy-binding "${RUN_SA}@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
+    --member="serviceAccount:${CI_EMAIL}" \
+    --role="roles/iam.serviceAccountUser" \
     --project="$GCP_PROJECT_ID"
+
+  run gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
+    --member="serviceAccount:${CI_EMAIL}" \
+    --role="roles/secretmanager.viewer" \
+    --condition=None
 
   echo
   echo "Set these GitHub repository variables (Settings → Secrets and variables → Actions):"
   echo "  GCP_PROJECT_ID        = ${GCP_PROJECT_ID}"
   echo "  GCP_REGION            = ${GCP_REGION}"
-  echo "  WIF_PROVIDER          = projects/${GCP_PROJECT_ID}/locations/global/workloadIdentityPools/${WIF_POOL}/providers/${WIF_PROVIDER}"
-  echo "  WIF_SERVICE_ACCOUNT   = ${CI_SA}@${GCP_PROJECT_ID}.iam.gserviceaccount.com"
+  echo "  WIF_PROVIDER          = projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${WIF_POOL}/providers/${WIF_PROVIDER}"
+  echo "  WIF_SERVICE_ACCOUNT   = ${CI_EMAIL}"
 fi

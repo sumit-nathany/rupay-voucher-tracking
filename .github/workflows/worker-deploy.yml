@@ -88,7 +88,7 @@ jobs:
 
       - name: Export image reference
         run: |
-          echo "IMAGE=${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${REPOSITORY}/worker:${{ steps.meta.outputs.tag }}" >> "$GITHUB_OUTPUT"
+          echo "IMAGE=${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${REPOSITORY}/worker:${{ steps.meta.outputs.tag }}" >> "$GITHUB_ENV"
 
       - name: Resolve secret bindings
         id: bindings
@@ -97,7 +97,7 @@ jobs:
           # service, so it needs the service's shared key (RECAPTCHA_SOLVER_KEY).
           # AZCAPTCHA_API_KEY is used only by local-dev scripts, never by the
           # deployed job.
-          ARGS="WORKER_DATABASE_URL=WORKER_DATABASE_URL:latest,PORTAL_CREDENTIAL_ENCRYPTION_KEY=PORTAL_CREDENTIAL_ENCRYPTION_KEY:latest,RECAPTCHA_SOLVER_KEY=RECAPTCHA_SOLVER_KEY:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest"
+          ARGS="WORKER_DATABASE_URL=WORKER_DATABASE_URL:latest,PORTAL_CREDENTIAL_ENCRYPTION_KEY=PORTAL_CREDENTIAL_ENCRYPTION_KEY:latest,RECAPTCHA_SOLVER_KEY=RECAPTCHA_SOLVER_KEY:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest,TELEGRAM_BOT_TOKEN=TELEGRAM_BOT_TOKEN:latest"
           # The keyring is optional — it holds rotated encryption keys and is
           # only needed when a stored portal credential uses a key that is no longer
           # the primary one.
@@ -118,9 +118,11 @@ jobs:
             --project="${GCP_PROJECT_ID}" \
             --region="${GCP_REGION}" \
             --image="${IMAGE}" \
+            --cpu=1 \
+            --memory=2Gi \
             --parallelism=1 \
             --tasks=1 \
             --task-timeout=1800s \
             --service-account="rupay-order-worker-run@${GCP_PROJECT_ID}.iam.gserviceaccount.com" \
-            --set-env-vars="HEADLESS=true,USE_BROWSER_RUNNER=true,WORKER_PROFILE_DIR=/tmp/rupay-worker-profiles,CAPTCHA_PROVIDER=service,CAPTCHA_SERVICE_URL=https://recaptcha-solver-3mm5ybafoq-el.a.run.app" \
+            --set-env-vars="HEADLESS=true,USE_BROWSER_RUNNER=true,WORKER_PROFILE_DIR=/tmp/rupay-worker-profiles,CAPTCHA_PROVIDER=service,CAPTCHA_SERVICE_URL=https://recaptcha-solver-377870700428.asia-south1.run.app,NEXT_PUBLIC_TELEGRAM_BOT_USERNAME=rupay_tracker_bot" \
             --set-secrets="${{ steps.bindings.outputs.args }}"
