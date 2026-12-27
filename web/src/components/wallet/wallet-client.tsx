@@ -16,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import { revealCodeAction, setStatusAction } from '@/actions/instances';
-import { formatPeriodHeading } from '@/components/benefits/group';
 import { formatDate, formatINR } from '@/components/dashboard/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -527,8 +526,8 @@ function CouponCard({
 }) {
   return (
     <article className="flex flex-col gap-3 rounded-2xl border border-border/90 bg-card p-4 shadow-xs">
-      {/* Header: Merchant + Value + Period & Expiry */}
-      <div className="space-y-1.5">
+      {/* Header: Merchant + Value + Expiry */}
+      <div className="space-y-1">
         <div className="flex items-center justify-between gap-3">
           <h2 className="min-w-0 truncate text-base font-semibold leading-snug text-foreground">
             {item.merchant}
@@ -539,14 +538,7 @@ function CouponCard({
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {item.periodLabel && (
-            <span className="inline-flex shrink-0 items-center rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-              {formatPeriodHeading({ periodLabel: item.periodLabel, frequency: 'Annual' })}
-            </span>
-          )}
-          <ExpiryMeta expiryDate={item.expiryDate} daysUntilExpiry={item.daysUntilExpiry} />
-        </div>
+        <ExpiryMeta expiryDate={item.expiryDate} daysUntilExpiry={item.daysUntilExpiry} />
       </div>
 
       {/* Code block: masked with Reveal -> Copy after reveal */}
