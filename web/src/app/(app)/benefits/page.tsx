@@ -7,7 +7,6 @@ import {
   listMerchantFilterOptionsAction,
 } from '@/actions/instance-queries';
 import { listHolders } from '@/actions/holders';
-import { listPortalAccountsAction } from '@/actions/automation';
 import { AttentionBar } from '@/components/benefits/attention-bar';
 import { BenefitsContent, type BenefitFilters } from '@/components/benefits/benefits-content';
 import { Filters, type FilterOption } from '@/components/benefits/filters';
@@ -17,9 +16,11 @@ import { isLifetimeScope, parseView, viewLabel } from '@/components/dashboard/vi
 import { ContentStage } from '@/components/layout/content-stage';
 import { PageHeader } from '@/components/layout/page-header';
 import { BenefitsLoadingProvider } from '@/components/benefits/benefits-loading-provider';
+import { listActivePortalAccountOptions } from '@/domain/automation-accounts';
 import { formatCardLabel } from '@/domain/card-label';
 import { ORDER_STATUSES } from '@/domain/instances';
 import { today as istToday } from '@/lib/periods';
+import { getCtx } from '@/lib/session';
 
 type Raw = string | string[] | undefined;
 const first = (v: Raw) => (Array.isArray(v) ? v[0] : v) || undefined;
@@ -50,12 +51,12 @@ async function loadOptions(holderIds?: string[], cardIds?: string[]): Promise<{
       holderIds: holderIds && holderIds.length > 0 ? holderIds : undefined,
       cardIds: cardIds && cardIds.length > 0 ? cardIds : undefined,
     };
-    const [h, c, categories, merchants, accounts] = await Promise.all([
+    const [h, c, categories, merchants, portalAccounts] = await Promise.all([
       listHolders(),
       listCardLabels(),
       listCategoryFilterOptionsAction(filterInput),
       listMerchantFilterOptionsAction(filterInput),
-      listPortalAccountsAction(),
+      getCtx().then(listActivePortalAccountOptions),
     ]);
     const holderById = new Map(h.map((x) => [x.id, x.name]));
     return {
@@ -71,7 +72,7 @@ async function loadOptions(holderIds?: string[], cardIds?: string[]): Promise<{
       })),
       categories,
       merchants,
-      portalAccounts: accounts.filter((a) => a.active).map((a) => ({ id: a.id, label: a.label })),
+      portalAccounts,
       loadFailed: false,
     };
   } catch (e) {
