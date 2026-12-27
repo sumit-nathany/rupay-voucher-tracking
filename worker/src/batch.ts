@@ -36,12 +36,12 @@ import * as schema from '../../web/src/db/schema';
 import type { Database } from '../../web/src/lib/context';
 import { today as todayInIST } from '../../web/src/lib/periods';
 import { recoverExpiredAttempts } from '../../web/src/domain/automation-worker';
+import { syncGlobalOrderingQueue } from '../../web/src/domain/ordering-queue';
 import { dispatchDueRemindersForAllWorkspaces } from '../../web/src/domain/reminders';
 import { getEmailClient } from '../../web/src/lib/email-client';
 import { getTelegramClient } from '../../web/src/lib/telegram-client';
 import { getWhatsAppClient } from '../../web/src/lib/whatsapp-client';
 import { installLogRedaction } from './lib/redact';
-import { runBrowserTest } from './browser-runner';
 import { isSolverServiceConfigured } from './captcha-service-client';
 import { selectCandidateForAccount } from './candidate-selection';
 
@@ -143,6 +143,27 @@ async function main() {
 
     const today = todayInIST();
 
+    // 3.5 Sync the global ordering queue once per active workspace before the
+    // account loop, then pass `skipSync: true` to per-account selection so
+    // multi-account workspaces do not re-sync and re-decrypt on every account.
+    for (const wId of workspaceIds) {
+      if (pausedWorkspaces.has(wId)) continue;
+      try {
+        await syncGlobalOrderingQueue({
+          userId: 'system',
+          workspaceId: wId,
+          role: 'admin',
+          db,
+          today,
+        });
+      } catch (err) {
+        console.warn(
+          `[worker] syncGlobalOrderingQueue warning for workspace ${wId}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    }
+
     for (const account of accounts) {
       if (pausedWorkspaces.has(account.workspaceId)) {
         console.log(
@@ -156,7 +177,9 @@ async function main() {
         // workspace's automation switch, so it is the eligibility check. It
         // uses the same selection the runner uses, so the plan-only preview
         // below is exactly what a live run would do.
-        const candidate = await selectCandidateForAccount(db, account, today);
+        const candidate = await selectCandidateForAccount(db, account, today, {
+          skipSync: true,
+        });
 
         if (!candidate) {
           const inCooldown =
@@ -179,7 +202,10 @@ async function main() {
           continue;
         }
 
-        // 4. The runner places at most one order for this account.
+        // 4. Lazy-load the browser runner only when placing a live order so
+        // idle, cooldown, and plan-only runs avoid loading playwright-extra,
+        // stealth plugins, and LLM modules.
+        const { runBrowserTest } = await import('./browser-runner');
         const result = await runBrowserTest({
           portalAccountId: account.id,
           headless: HEADLESS,
@@ -243,32 +269,34 @@ async function main() {
               FROM app.workspace_members
               WHERE role = 'admin'
             `;
+            const uniqueUserIds = Array.from(new Set(memberRows.map((m) => m.user_id)));
             const emailCache = new Map<string, string | null>();
-            for (const m of memberRows) {
-              if (!emailCache.has(m.user_id)) {
-                try {
-                  const uRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${m.user_id}`, {
-                    headers: {
-                      apikey: serviceKey,
-                      Authorization: `Bearer ${serviceKey}`,
-                    },
-                  });
-                  if (uRes.ok) {
-                    const u = (await uRes.json()) as {
-                      email?: string;
-                      email_confirmed_at?: string | null;
-                    };
-                    emailCache.set(
-                      m.user_id,
-                      u.email && u.email_confirmed_at ? u.email.trim() : null,
-                    );
-                  } else {
-                    emailCache.set(m.user_id, null);
-                  }
-                } catch {
-                  emailCache.set(m.user_id, null);
-                }
+            const lookups = await Promise.allSettled(
+              uniqueUserIds.map(async (userId) => {
+                const uRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${userId}`, {
+                  headers: {
+                    apikey: serviceKey,
+                    Authorization: `Bearer ${serviceKey}`,
+                  },
+                  signal: AbortSignal.timeout(5000),
+                });
+                if (!uRes.ok) return { userId, email: null };
+                const u = (await uRes.json()) as {
+                  email?: string;
+                  email_confirmed_at?: string | null;
+                };
+                return {
+                  userId,
+                  email: u.email && u.email_confirmed_at ? u.email.trim() : null,
+                };
+              }),
+            );
+            for (const res of lookups) {
+              if (res.status === 'fulfilled') {
+                emailCache.set(res.value.userId, res.value.email);
               }
+            }
+            for (const m of memberRows) {
               const email = emailCache.get(m.user_id);
               if (email) {
                 const list = workspaceLoginEmails.get(m.workspace_id) ?? [];

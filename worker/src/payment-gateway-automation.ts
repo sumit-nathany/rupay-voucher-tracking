@@ -1045,8 +1045,9 @@ export async function promptForOtpAndSubmit(
     promptTerminal();
 
     // Background watcher: checks Telegram/WhatsApp DB challenge AND browser navigation
+    let isPolling = false;
     pollInterval = setInterval(async () => {
-      if (resolved || isSubmitting) {
+      if (resolved || isSubmitting || isPolling) {
         if (resolved && pollInterval) {
           clearInterval(pollInterval);
           pollInterval = null;
@@ -1054,38 +1055,43 @@ export async function promptForOtpAndSubmit(
         return;
       }
 
-      // 1. Check if Telegram/WhatsApp Webhook populated the OTP in database
-      if (challengeId && contextOptions?.db) {
-        try {
-          const [ch] = await contextOptions.db
-            .select()
-            .from(schema.portalOrderOtpChallenges)
-            .where(eq(schema.portalOrderOtpChallenges.id, challengeId));
+      isPolling = true;
+      try {
+        // 1. Check if Telegram/WhatsApp Webhook populated the OTP in database
+        if (challengeId && contextOptions?.db) {
+          try {
+            const [ch] = await contextOptions.db
+              .select()
+              .from(schema.portalOrderOtpChallenges)
+              .where(eq(schema.portalOrderOtpChallenges.id, challengeId));
 
-          if (ch && ch.status === 'received' && ch.otpCode && ch.otpCode !== lastProcessedOtp) {
-            const channelName = ch.channel === 'telegram' ? 'Telegram' : ch.channel === 'whatsapp' ? 'WhatsApp' : 'Webhook';
-            console.log(`\n🎉 Received OTP "${ch.otpCode}" via ${channelName}!`);
-            lastProcessedOtp = ch.otpCode;
-            await handleOtpSubmission(ch.otpCode, channelName);
-            return;
+            if (ch && ch.status === 'received' && ch.otpCode && ch.otpCode !== lastProcessedOtp) {
+              const channelName = ch.channel === 'telegram' ? 'Telegram' : ch.channel === 'whatsapp' ? 'WhatsApp' : 'Webhook';
+              console.log(`\n🎉 Received OTP "${ch.otpCode}" via ${channelName}!`);
+              lastProcessedOtp = ch.otpCode;
+              await handleOtpSubmission(ch.otpCode, channelName);
+              return;
+            }
+          } catch (err) {
+            // Ignore transient db poll errors
           }
-        } catch (err) {
-          // Ignore transient db poll errors
         }
-      }
 
-      // 2. Check if user typed and submitted directly in the browser window
-      const currUrl = resolvePage(page).url().toLowerCase();
-      const isPostPaymentSuccess =
-        currUrl.includes('success') ||
-        currUrl.includes('confirm') ||
-        currUrl.includes('truztee.com/#/myaccount') ||
-        currUrl.includes('truztee.com/#/view-redeemed-offers');
+        // 2. Check if user typed and submitted directly in the browser window
+        const currUrl = resolvePage(page).url().toLowerCase();
+        const isPostPaymentSuccess =
+          currUrl.includes('success') ||
+          currUrl.includes('confirm') ||
+          currUrl.includes('truztee.com/#/myaccount') ||
+          currUrl.includes('truztee.com/#/view-redeemed-offers');
 
-      if (isPostPaymentSuccess) {
-        console.log(`\n✓ Detected gateway completion in browser! (URL: ${currUrl})`);
-        cleanup();
-        resolve(true);
+        if (isPostPaymentSuccess) {
+          console.log(`\n✓ Detected gateway completion in browser! (URL: ${currUrl})`);
+          cleanup();
+          resolve(true);
+        }
+      } finally {
+        isPolling = false;
       }
     }, 1000);
 

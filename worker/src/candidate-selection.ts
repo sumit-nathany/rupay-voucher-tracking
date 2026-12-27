@@ -22,13 +22,14 @@ export async function selectCandidateForAccount(
   db: Database,
   account: PortalAccountRef,
   today: string,
-  options?: { ignoreCooldown?: boolean },
+  options?: { ignoreCooldown?: boolean; skipSync?: boolean },
 ): Promise<Awaited<ReturnType<typeof findCandidatesForAccount>>> {
   const ignoreCooldown = options?.ignoreCooldown ?? false;
 
   const scoped = await findCandidateFromGlobalQueue(db, account.workspaceId, today, {
     portalAccountId: account.id,
     ignoreCooldown,
+    skipSync: options?.skipSync,
   });
   if (scoped?.candidate) return scoped.candidate;
 

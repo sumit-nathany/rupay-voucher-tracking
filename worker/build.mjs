@@ -23,7 +23,9 @@ const outfile = process.argv[3] ?? path.join(here, 'dist', 'worker.js');
 
 await build({
   entryPoints: [entry],
-  outfile,
+  outdir: path.dirname(outfile),
+  entryNames: path.basename(outfile, path.extname(outfile)),
+  splitting: true,
   bundle: true,
   platform: 'node',
   format: 'esm',
@@ -36,7 +38,7 @@ await build({
   },
   tsconfig: path.join(here, 'tsconfig.build.json'),
   sourcemap: true,
-  minify: false,
+  minify: true,
   // `require` is still reachable from CommonJS dependencies that esbuild leaves
   // external, so make it available inside the ESM output.
   banner: {

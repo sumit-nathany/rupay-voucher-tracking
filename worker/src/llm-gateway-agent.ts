@@ -466,7 +466,7 @@ Respond ONLY with a valid JSON object matching this schema:
                 { text: prompt },
                 {
                   inline_data: {
-                    mime_type: 'image/png',
+                    mime_type: 'image/jpeg',
                     data: screenshotBase64,
                   },
                 },
@@ -551,7 +551,7 @@ export async function resolveAndFillCvv(
   // 3. Fallback to Gemini Vision if API key is present
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (apiKey && candidates.length > 0) {
-    const screenshotBuf = await page.screenshot();
+    const screenshotBuf = await page.screenshot({ type: 'jpeg', quality: 50, scale: 'css', timeout: 5000 });
     const geminiDecision = await consultGeminiVision(
       screenshotBuf.toString('base64'),
       candidates,
@@ -622,7 +622,7 @@ export async function resolveAndClickPay(
   // 3. Fallback to Gemini Vision if available
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (apiKey && candidates.length > 0) {
-    const screenshotBuf = await page.screenshot();
+    const screenshotBuf = await page.screenshot({ type: 'jpeg', quality: 50, scale: 'css', timeout: 5000 });
     const geminiDecision = await consultGeminiVision(
       screenshotBuf.toString('base64'),
       candidates,
@@ -686,7 +686,7 @@ export async function resolveOtpInput(
   // 3. Fallback to Gemini Vision if available
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (apiKey && candidates.length > 0) {
-    const screenshotBuf = await page.screenshot();
+    const screenshotBuf = await page.screenshot({ type: 'jpeg', quality: 50, scale: 'css', timeout: 5000 });
     const geminiDecision = await consultGeminiVision(
       screenshotBuf.toString('base64'),
       candidates,
@@ -759,7 +759,7 @@ Respond in valid JSON only with this schema:
                 { text: prompt },
                 {
                   inlineData: {
-                    mimeType: 'image/png',
+                    mimeType: 'image/jpeg',
                     data: screenshotBase64,
                   },
                 },
@@ -808,13 +808,15 @@ export async function askLlmToAdvancePayment(
   apiKey: string,
   options?: { phoneNumber?: string | null; email?: string | null },
 ): Promise<LlmAdvancePaymentResult> {
-  const screenshotBuf = await page.screenshot({ timeout: 5000 }).catch(() => null);
+  const screenshotBuf = await page.screenshot({ type: 'jpeg', quality: 50, scale: 'css', timeout: 5000 }).catch(() => null);
   if (!screenshotBuf) {
     return { handled: false, reachedOtp: false, reachedSuccess: false, description: 'Screenshot capture failed' };
   }
-  try {
-    fs.writeFileSync(path.resolve(process.cwd(), 'payment-screen-current.png'), screenshotBuf);
-  } catch {}
+  if (process.env.DEBUG_SCREENSHOTS === 'true') {
+    try {
+      fs.writeFileSync(path.resolve(process.cwd(), 'payment-screen-current.png'), screenshotBuf);
+    } catch {}
+  }
 
   const candidates = await scanCandidates(page, 'advance_payment');
   const simplifiedCandidates = candidates.slice(0, 100).map((c, i) => ({
@@ -883,7 +885,7 @@ Respond ONLY in valid JSON matching this schema:
                 { text: prompt },
                 {
                   inline_data: {
-                    mime_type: 'image/png',
+                    mime_type: 'image/jpeg',
                     data: screenshotBuf.toString('base64'),
                   },
                 },
@@ -1241,6 +1243,7 @@ function logTrajectoryStep(s: TrajectoryStep): void {
 }
 
 function saveTrajectoryToDisk(trajectory: TrajectoryStep[], instanceId?: string): void {
+  if (process.env.DEBUG_SCREENSHOTS !== 'true') return;
   try {
     const filename = `/tmp/gateway-flow-trajectory-${instanceId || Date.now()}.json`;
     fs.writeFileSync(filename, JSON.stringify(trajectory, null, 2));
@@ -1570,7 +1573,7 @@ export async function verifyBankOtpScreenWithLLM(
   const deadline = Date.now() + maxWaitSec * 1000;
   while (Date.now() < deadline) {
     try {
-      const screenshotBuf = await page.screenshot();
+      const screenshotBuf = await page.screenshot({ type: 'jpeg', quality: 50, scale: 'css', timeout: 5000 });
       const analysis = await analyzeGatewayScreenWithLLM(screenshotBuf.toString('base64'), apiKey);
       if (analysis?.state === 'BANK_OTP_SCREEN') {
         console.log(`[gateway-llm] ✓ LLM Vision verified authentic Bank OTP screen: "${analysis.description}"`);
