@@ -606,4 +606,170 @@ describe('ordering-queue domain', () => {
     expect(attentionSuggestion!.status).toBe('needs_attention');
     expect(attentionSuggestion!.isEligible).toBe(false);
   });
+
+  it('skips DB DELETE and INSERT/UPDATE on steady-state syncGlobalOrderingQueue re-run', async () => {
+    const { syncGlobalOrderingQueue } = await import('./ordering-queue');
+    const W_S = '33333333-3333-4333-8333-333333333333';
+    const ctxS: Ctx = { userId: 'u-s', workspaceId: W_S, role: 'admin', db, today: TODAY };
+    await db.insert(schema.workspaces).values({ id: W_S, name: 'Steady WS' });
+    const [h] = await db.insert(schema.cardHolders).values({ workspaceId: W_S, name: 'H' }).returning();
+    const [ct] = await db.insert(schema.bankCardTypes).values({ bankName: 'TestBank', cardType: 'Steady', displayName: 'TestBank Steady' }).returning();
+    const [card] = await db.insert(schema.cards).values({ workspaceId: W_S, holderId: h.id, bankCardTypeId: ct.id, displayName: 'Steady Card', lastDigits: '1111', active: true }).returning();
+    const [b] = await db.insert(schema.benefits).values({ bankCardTypeId: ct.id }).returning();
+    const [v] = await db.insert(schema.benefitCatalogVersions).values({
+      benefitId: b.id, benefitType: 'Food Delivery', benefitProvider: 'Swiggy', exactBenefit: 'One',
+      frequency: 'Quarterly', defaultCashValue: '250.00', offerKind: 'voucher', effectiveFrom: '2026-01-01',
+    }).returning();
+    await db.insert(schema.benefitInstances).values({
+      workspaceId: W_S, cardId: card.id, bankCardTypeId: ct.id, benefitId: b.id, generatedFromVersion: v.id,
+      periodStart: '2026-10-01', periodEnd: '2026-12-31', periodLabel: 'Q4 2026', orderDeadline: '2026-10-31',
+      cashValue: '250.00', orderStatus: 'Not Ordered',
+    });
+
+    const first = await syncGlobalOrderingQueue(ctxS);
+    expect(first).toHaveLength(1);
+    const [rowBefore] = await db.select().from(schema.orderingQueueItems).where(eq(schema.orderingQueueItems.workspaceId, W_S));
+
+    await new Promise((r) => setTimeout(r, 15));
+
+    const origInsert = db.insert.bind(db);
+    const origDelete = db.delete.bind(db);
+    const origTx = db.transaction.bind(db);
+    let writeCalls = 0;
+    const spyDb = Object.assign(Object.create(db), {
+      insert: (...args: Parameters<typeof db.insert>) => { writeCalls++; return origInsert(...args); },
+      delete: (...args: Parameters<typeof db.delete>) => { writeCalls++; return origDelete(...args); },
+      transaction: (...args: Parameters<typeof db.transaction>) => { writeCalls++; return origTx(...args); },
+    });
+
+    const second = await syncGlobalOrderingQueue({ ...ctxS, db: spyDb });
+    expect(second).toHaveLength(1);
+    expect(writeCalls).toBe(0);
+
+    const [rowAfter] = await db.select().from(schema.orderingQueueItems).where(eq(schema.orderingQueueItems.workspaceId, W_S));
+    expect(rowAfter.updatedAt?.getTime()).toBe(rowBefore.updatedAt?.getTime());
+  });
+
+  it('handles simultaneous drift (adds + removes) while preserving order and contiguity', async () => {
+    const { syncGlobalOrderingQueue } = await import('./ordering-queue');
+    const W_D = '44444444-4444-4444-8444-444444444444';
+    const ctxD: Ctx = { userId: 'u-d', workspaceId: W_D, role: 'admin', db, today: TODAY };
+    await db.insert(schema.workspaces).values({ id: W_D, name: 'Drift WS' });
+    const [h] = await db.insert(schema.cardHolders).values({ workspaceId: W_D, name: 'H' }).returning();
+    const [ct] = await db.insert(schema.bankCardTypes).values({ bankName: 'TestBank', cardType: 'Drift', displayName: 'TestBank Drift' }).returning();
+    const [card] = await db.insert(schema.cards).values({ workspaceId: W_D, holderId: h.id, bankCardTypeId: ct.id, displayName: 'Drift Card', lastDigits: '2222', active: true }).returning();
+    const bens = await db.insert(schema.benefits).values([
+      { bankCardTypeId: ct.id },
+      { bankCardTypeId: ct.id },
+      { bankCardTypeId: ct.id },
+    ]).returning();
+    const vers = await db.insert(schema.benefitCatalogVersions).values(
+      bens.map((b, i) => ({
+        benefitId: b.id, benefitType: 'Food Delivery', benefitProvider: `Prov${i}`, exactBenefit: `E${i}`,
+        frequency: 'Quarterly', defaultCashValue: String(100 * (i + 1)), offerKind: 'voucher', effectiveFrom: '2026-01-01',
+      })),
+    ).returning();
+    const [i0, i1] = await db.insert(schema.benefitInstances).values([0, 1].map((idx) => ({
+      workspaceId: W_D, cardId: card.id, bankCardTypeId: ct.id, benefitId: bens[idx].id, generatedFromVersion: vers[idx].id,
+      periodStart: '2026-10-01', periodEnd: '2026-12-31', periodLabel: 'Q4 2026', orderDeadline: `2026-10-2${idx}`,
+      cashValue: String(100 * (idx + 1)), orderStatus: 'Not Ordered',
+    }))).returning();
+
+    const initial = await syncGlobalOrderingQueue(ctxD);
+    expect(initial.map((q) => q.instanceId)).toEqual([i0.id, i1.id]);
+
+    // Remove i0 (mark ordered) and add i2 simultaneously
+    await db.update(schema.benefitInstances).set({ orderStatus: 'Ordered but Coupon not received' }).where(eq(schema.benefitInstances.id, i0.id));
+    const [i2] = await db.insert(schema.benefitInstances).values({
+      workspaceId: W_D, cardId: card.id, bankCardTypeId: ct.id, benefitId: bens[2].id, generatedFromVersion: vers[2].id,
+      periodStart: '2026-10-01', periodEnd: '2026-12-31', periodLabel: 'Q4 2026', orderDeadline: '2026-10-15',
+      cashValue: '300.00', orderStatus: 'Not Ordered',
+    }).returning();
+
+    const drifted = await syncGlobalOrderingQueue(ctxD);
+    expect(drifted.map((q) => [q.instanceId, q.position])).toEqual([
+      [i1.id, 1],
+      [i2.id, 2],
+    ]);
+
+    const stored = await db.select().from(schema.orderingQueueItems).where(eq(schema.orderingQueueItems.workspaceId, W_D));
+    expect(stored.map((r) => r.instanceId).sort()).toEqual([i1.id, i2.id].sort());
+  });
+
+  it('handles empty queue cleanly (both already-empty and clearing stale rows)', async () => {
+    const { syncGlobalOrderingQueue } = await import('./ordering-queue');
+    const W_E = '55555555-5555-4555-8555-555555555555';
+    const ctxE: Ctx = { userId: 'u-e', workspaceId: W_E, role: 'admin', db, today: TODAY };
+    await db.insert(schema.workspaces).values({ id: W_E, name: 'Empty WS' });
+
+    expect(await syncGlobalOrderingQueue(ctxE)).toEqual([]);
+
+    // Seed 1 row, sync, then mark it ordered so queue becomes empty again
+    const [h] = await db.insert(schema.cardHolders).values({ workspaceId: W_E, name: 'H' }).returning();
+    const [ct] = await db.insert(schema.bankCardTypes).values({ bankName: 'TestBank', cardType: 'Empty', displayName: 'TestBank Empty' }).returning();
+    const [card] = await db.insert(schema.cards).values({ workspaceId: W_E, holderId: h.id, bankCardTypeId: ct.id, displayName: 'Empty Card', lastDigits: '3333', active: true }).returning();
+    const [b] = await db.insert(schema.benefits).values({ bankCardTypeId: ct.id }).returning();
+    const [v] = await db.insert(schema.benefitCatalogVersions).values({
+      benefitId: b.id, benefitType: 'Food Delivery', benefitProvider: 'Swiggy', exactBenefit: 'E',
+      frequency: 'Quarterly', defaultCashValue: '100.00', offerKind: 'voucher', effectiveFrom: '2026-01-01',
+    }).returning();
+    const [inst] = await db.insert(schema.benefitInstances).values({
+      workspaceId: W_E, cardId: card.id, bankCardTypeId: ct.id, benefitId: b.id, generatedFromVersion: v.id,
+      periodStart: '2026-10-01', periodEnd: '2026-12-31', periodLabel: 'Q4 2026', orderDeadline: '2026-10-31',
+      cashValue: '100.00', orderStatus: 'Not Ordered',
+    }).returning();
+
+    expect(await syncGlobalOrderingQueue(ctxE)).toHaveLength(1);
+    await db.update(schema.benefitInstances).set({ orderStatus: 'Skipped' }).where(eq(schema.benefitInstances.id, inst.id));
+    expect(await syncGlobalOrderingQueue(ctxE)).toEqual([]);
+
+    const remaining = await db.select().from(schema.orderingQueueItems).where(eq(schema.orderingQueueItems.workspaceId, W_E));
+    expect(remaining).toHaveLength(0);
+  });
+
+  it('chunks >400 item upserts atomically and rolls back if a later chunk fails', async () => {
+    const { syncGlobalOrderingQueue, reorderQueue } = await import('./ordering-queue');
+    const W_C = '66666666-6666-4666-8666-666666666666';
+    const ctxC: Ctx = { userId: 'u-c', workspaceId: W_C, role: 'admin', db, today: TODAY };
+    await db.insert(schema.workspaces).values({ id: W_C, name: 'Chunk WS' });
+    const [h] = await db.insert(schema.cardHolders).values({ workspaceId: W_C, name: 'H' }).returning();
+    const [ct] = await db.insert(schema.bankCardTypes).values({ bankName: 'TestBank', cardType: 'Chunk', displayName: 'TestBank Chunk' }).returning();
+    const [card] = await db.insert(schema.cards).values({ workspaceId: W_C, holderId: h.id, bankCardTypeId: ct.id, displayName: 'Chunk Card', lastDigits: '4444', active: true }).returning();
+    const [b] = await db.insert(schema.benefits).values({ bankCardTypeId: ct.id }).returning();
+    const [v] = await db.insert(schema.benefitCatalogVersions).values({
+      benefitId: b.id, benefitType: 'Food Delivery', benefitProvider: 'Swiggy', exactBenefit: 'Bulk',
+      frequency: 'Quarterly', defaultCashValue: '100.00', offerKind: 'voucher', effectiveFrom: '2026-01-01',
+    }).returning();
+
+    // 450 items forces 2 chunks (400 + 50)
+    const count = 450;
+    const rows = Array.from({ length: count }, (_, i) => ({
+      workspaceId: W_C, cardId: card.id, bankCardTypeId: ct.id, benefitId: b.id, generatedFromVersion: v.id,
+      periodStart: '2026-10-01', periodEnd: '2026-12-31', periodLabel: 'Q4 2026', instanceNumber: i + 1,
+      orderDeadline: '2026-10-31', cashValue: String(100 + (i % 50)), orderStatus: 'Not Ordered',
+    }));
+    await db.insert(schema.benefitInstances).values(rows.slice(0, 400));
+    await db.insert(schema.benefitInstances).values(rows.slice(400));
+
+    const synced = await syncGlobalOrderingQueue(ctxC);
+    expect(synced).toHaveLength(count);
+    expect(synced[0].position).toBe(1);
+    expect(synced[count - 1].position).toBe(count);
+
+    // populateAndSortQueue also chunks cleanly across 450 rows
+    const sorted = await populateAndSortQueue(ctxC, 'highest_value');
+    expect(sorted).toHaveLength(count);
+    expect(sorted[0].cashValue).toBeGreaterThanOrEqual(sorted[count - 1].cashValue);
+
+    // Atomicity: reorderQueue with a nonexistent instanceId in chunk 2 (>400) must roll back chunk 1
+    const origOrder = sorted.map((s) => s.instanceId);
+    const reversedWithBadTail = [...origOrder].reverse();
+    reversedWithBadTail[420] = '99999999-9999-4999-8999-999999999999';
+    await expect(reorderQueue(ctxC, reversedWithBadTail)).rejects.toThrow();
+
+    const afterRollback = await db.select().from(schema.orderingQueueItems).where(eq(schema.orderingQueueItems.workspaceId, W_C));
+    const posById = new Map(afterRollback.map((r) => [r.instanceId, r.position]));
+    expect(posById.get(origOrder[0])).toBe(1);
+    expect(posById.get(origOrder[count - 1])).toBe(count);
+  });
 });

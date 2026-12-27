@@ -397,4 +397,52 @@ describe('scoping and boundaries', () => {
     // A unaffected
     expect((await rows(a.cardId)).every((r) => r.orderStatus === 'Not Ordered')).toBe(true);
   });
+
+  it('merged single-UPDATE sweep transitions both Not Ordered->Withdrawn and Withdrawn->Not Ordered in one pass', async () => {
+    const { wsId, holderId } = await mkWorkspace();
+    const typeId = await mkType();
+    const bWithdraw = await mkBenefit(typeId);
+    const bRestore = await mkBenefit(typeId);
+    const bStay = await mkBenefit(typeId);
+    const cardId = await mkCard(wsId, holderId, typeId);
+    const ctx = ctxFor(wsId, '2026-08-15');
+
+    await ensureInstances(ctx, Q(2026, 3));
+    const all = await rows(cardId);
+    const byBen = new Map(all.map((r) => [r.benefitId, r]));
+
+    // Suppress bWithdraw (currently Not Ordered -> should become Withdrawn)
+    await suppress(wsId, cardId, typeId, bWithdraw.benefitId);
+    // Mark bRestore as Withdrawn even though it is eligible (-> should become Not Ordered)
+    await db.update(benefitInstances).set({ orderStatus: 'Withdrawn' }).where(eq(benefitInstances.id, byBen.get(bRestore.benefitId)!.id));
+    // Mark bStay as Ordered (should remain untouched)
+    await db.update(benefitInstances).set({ orderStatus: 'Ordered but Coupon not received' }).where(eq(benefitInstances.id, byBen.get(bStay.benefitId)!.id));
+
+    const res = await ensureInstances(ctx, Q(2026, 3));
+    expect(res).toEqual({ inserted: 0, withdrawn: 1, restored: 1 });
+
+    const after = new Map((await rows(cardId)).map((r) => [r.benefitId, r.orderStatus]));
+    expect(after.get(bWithdraw.benefitId)).toBe('Withdrawn');
+    expect(after.get(bRestore.benefitId)).toBe('Not Ordered');
+    expect(after.get(bStay.benefitId)).toBe('Ordered but Coupon not received');
+  });
+
+  it('chunks large cold batch inserts (>400 instances) safely inside ensureInstances', async () => {
+    const { wsId, holderId } = await mkWorkspace();
+    const typeId = await mkType();
+    // 10 benefits x 50 instances/card = 500 instances (> 400 chunk size)
+    for (let i = 0; i < 10; i++) {
+      await mkBenefit(typeId, { frequency: 'Quarterly', count: 50 });
+    }
+    const cardId = await mkCard(wsId, holderId, typeId);
+    const res = await ensureInstances(ctxFor(wsId, '2026-08-15'), Q(2026, 3));
+    expect(res).toEqual({ inserted: 500, withdrawn: 0, restored: 0 });
+    expect(await rows(cardId)).toHaveLength(500);
+    // Idempotent second run
+    expect(await ensureInstances(ctxFor(wsId, '2026-08-15'), Q(2026, 3))).toEqual({
+      inserted: 0,
+      withdrawn: 0,
+      restored: 0,
+    });
+  });
 });

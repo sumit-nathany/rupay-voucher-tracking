@@ -60,15 +60,19 @@ export interface QueueFilter {
 export type QueueSortStrategy = 'nearest_expiring' | 'highest_value';
 
 const INSERT_CHUNK_SIZE = 400;
+const DELETE_CHUNK_SIZE = 5000;
+
+type DbOrTx = Pick<Ctx['db'], 'insert' | 'delete'>;
 
 async function upsertQueueItemsChunked(
-  ctx: Ctx,
+  dbOrTx: DbOrTx,
   rows: Array<typeof schema.orderingQueueItems.$inferInsert>,
   updatedAt: Date,
 ): Promise<void> {
+  if (rows.length === 0) return;
   for (let i = 0; i < rows.length; i += INSERT_CHUNK_SIZE) {
     const chunk = rows.slice(i, i + INSERT_CHUNK_SIZE);
-    await ctx.db
+    await dbOrTx
       .insert(schema.orderingQueueItems)
       .values(chunk)
       .onConflictDoUpdate({
@@ -78,6 +82,26 @@ async function upsertQueueItemsChunked(
           updatedAt,
         },
       });
+  }
+}
+
+async function deleteStaleQueueItemsChunked(
+  dbOrTx: DbOrTx,
+  workspaceId: string,
+  staleIds: string[],
+): Promise<void> {
+  if (staleIds.length === 0) return;
+  for (let i = 0; i < staleIds.length; i += DELETE_CHUNK_SIZE) {
+    const chunk = staleIds.slice(i, i + DELETE_CHUNK_SIZE);
+    const staleArrayLiteral = toUuidArrayLiteral(chunk);
+    await dbOrTx
+      .delete(schema.orderingQueueItems)
+      .where(
+        and(
+          eq(schema.orderingQueueItems.workspaceId, workspaceId),
+          sql`${schema.orderingQueueItems.instanceId} = ANY(${staleArrayLiteral}::uuid[])`,
+        ),
+      );
   }
 }
 
@@ -621,18 +645,6 @@ export async function syncGlobalOrderingQueue(ctx: Ctx): Promise<QueueItemView[]
     .map((r) => r.instanceId)
     .filter((id) => !validInstanceIdSet.has(id));
 
-  if (staleInstanceIds.length > 0) {
-    const staleArrayLiteral = toUuidArrayLiteral(staleInstanceIds);
-    await ctx.db
-      .delete(schema.orderingQueueItems)
-      .where(
-        and(
-          eq(schema.orderingQueueItems.workspaceId, ctx.workspaceId),
-          sql`${schema.orderingQueueItems.instanceId} = ANY(${staleArrayLiteral}::uuid[])`,
-        ),
-      );
-  }
-
   // 2. Separate into existing items (with user-defined / stored position) and new items
   const existing = candidates.filter((c) => c.hasStoredPosition);
   const newItems = candidates.filter((c) => !c.hasStoredPosition);
@@ -660,7 +672,7 @@ export async function syncGlobalOrderingQueue(ctx: Ctx): Promise<QueueItemView[]
     allOrdered = [...existing, ...newItems];
   }
 
-  // 3. Assign sequential positions 1..N and persist changed rows in chunks
+  // 3. Assign sequential positions 1..N and persist changed rows atomically
   const now = new Date();
   const result: QueueItemView[] = [];
   const toUpsert: Array<typeof schema.orderingQueueItems.$inferInsert> = [];
@@ -687,8 +699,11 @@ export async function syncGlobalOrderingQueue(ctx: Ctx): Promise<QueueItemView[]
     result.push(c.item);
   }
 
-  if (toUpsert.length > 0) {
-    await upsertQueueItemsChunked(ctx, toUpsert, now);
+  if (staleInstanceIds.length > 0 || toUpsert.length > 0) {
+    await ctx.db.transaction(async (tx) => {
+      await deleteStaleQueueItemsChunked(tx, ctx.workspaceId, staleInstanceIds);
+      await upsertQueueItemsChunked(tx, toUpsert, now);
+    });
   }
 
   return result;
@@ -775,7 +790,9 @@ export async function populateAndSortQueue(
     };
   });
 
-  await upsertQueueItemsChunked(ctx, upsertRows, now);
+  await ctx.db.transaction(async (tx) => {
+    await upsertQueueItemsChunked(tx, upsertRows, now);
+  });
 
   if (!filter || (!filter.cardId && !filter.portalAccountId && !filter.category)) {
     return all;
@@ -913,7 +930,9 @@ export async function reorderQueue(
     updatedAt: now,
   }));
 
-  await upsertQueueItemsChunked(ctx, values, now);
+  await ctx.db.transaction(async (tx) => {
+    await upsertQueueItemsChunked(tx, values, now);
+  });
 }
 
 /**

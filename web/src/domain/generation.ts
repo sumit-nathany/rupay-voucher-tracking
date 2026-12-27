@@ -225,15 +225,17 @@ export async function ensureInstances(ctx: Ctx, view: ViewedPeriod): Promise<Ens
       }
     }
 
-    // (c) insert, racing-safe
+    // (c) insert in bounded chunks (stays well under Postgres's 65,535 bind-param limit), racing-safe
     let inserted = 0;
-    if (values.length > 0) {
+    const INSERT_CHUNK_SIZE = 400;
+    for (let i = 0; i < values.length; i += INSERT_CHUNK_SIZE) {
+      const chunk = values.slice(i, i + INSERT_CHUNK_SIZE);
       const res = await tx
         .insert(benefitInstances)
-        .values(values)
+        .values(chunk)
         .onConflictDoNothing()
         .returning({ id: benefitInstances.id });
-      inserted = res.length;
+      inserted += res.length;
     }
 
     // (d) stateless eligibility sweep, same transaction
@@ -268,6 +270,11 @@ function extractRows<T>(res: unknown): T[] {
   return (Array.isArray(res) ? res : (res as { rows: T[] }).rows) ?? [];
 }
 
+// Single-pass merge of (Not Ordered -> Withdrawn) and (Withdrawn -> Not Ordered).
+// The two branches are strictly disjoint (order_status cannot equal both values
+// and ELIGIBLE is a pure predicate evaluated on the same snapshot), so this is
+// mathematically equivalent to two sequential UPDATEs while halving Seq Scans
+// and saving one DB round trip.
 async function sweep(tx: Tx, workspaceId: string, todayStr: string) {
   const now = new Date().toISOString();
   const res = await tx.execute(sql`
