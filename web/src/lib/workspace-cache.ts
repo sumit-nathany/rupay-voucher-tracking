@@ -21,6 +21,7 @@ const dbWorkspaceStore = new WeakMap<object, Map<string, CacheEntry<unknown>>>()
 const DEFAULT_ENSURE_COOLDOWN_MS = 60 * 1000; // 60 seconds
 const DEFAULT_DESK_EMPTY_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const DEFAULT_ATTENTION_TTL_MS = 15 * 1000; // 15 seconds
+const DEFAULT_FILTER_OPTIONS_TTL_MS = 60 * 1000; // 60 seconds
 const MAX_ENTRIES = 500;
 const SWEEP_THRESHOLD = 256;
 
@@ -105,8 +106,18 @@ export async function getOrSetAttentionCountsCache<T>(
   compute: () => Promise<T>,
   ttlMs: number = DEFAULT_ATTENTION_TTL_MS,
 ): Promise<T> {
+  return getOrSetWorkspaceCache(db, workspaceId, 'attention', compute, ttlMs);
+}
+
+export async function getOrSetWorkspaceCache<T>(
+  db: Database,
+  workspaceId: string,
+  key: string,
+  compute: () => Promise<T>,
+  ttlMs: number = DEFAULT_FILTER_OPTIONS_TTL_MS,
+): Promise<T> {
   const map = getOrCreateStore(db);
-  const cacheKey = `attention:${workspaceId}`;
+  const cacheKey = `${key}:${workspaceId}`;
   const now = Date.now();
   const cached = map.get(cacheKey) as CacheEntry<T> | undefined;
   if (cached && cached.expiresAt > now) {
@@ -168,8 +179,29 @@ export function invalidateAttentionCountsCache(db?: Database, workspaceId?: stri
   map.delete(`attention:${workspaceId}`);
 }
 
+export function invalidateFilterOptionsCache(db?: Database, workspaceId?: string): void {
+  if (!db) return;
+  const map = dbWorkspaceStore.get(db as object);
+  if (!map) return;
+  if (!workspaceId) {
+    for (const key of map.keys()) {
+      if (key.startsWith('filterOptions:')) {
+        map.delete(key);
+      }
+    }
+    return;
+  }
+  const suffix = `:${workspaceId}`;
+  for (const key of map.keys()) {
+    if (key.startsWith('filterOptions:') && key.endsWith(suffix)) {
+      map.delete(key);
+    }
+  }
+}
+
 export function invalidateWorkspaceCache(db?: Database, workspaceId?: string): void {
   invalidateEnsureCooldown(db, workspaceId);
   invalidateDeskEmptyCache(db, workspaceId);
   invalidateAttentionCountsCache(db, workspaceId);
+  invalidateFilterOptionsCache(db, workspaceId);
 }

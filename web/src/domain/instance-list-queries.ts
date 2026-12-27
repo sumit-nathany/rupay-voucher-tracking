@@ -17,6 +17,7 @@ import {
   type AttentionBucketCounts,
   type BenefitFilterOption,
   type CategoryFilterOption,
+  type InstanceFilterOptions,
   type InstanceListItem,
   type InstanceListPage,
   type ListInstancesInput,
@@ -516,4 +517,97 @@ export async function listMerchantFilterOptions(
   return [...byKey.values()]
     .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
     .map((m) => ({ id: m, label: m }));
+}
+
+/**
+ * Fetches distinct categories, merchants, and benefits in a single SQL scan
+ * of `benefit_instances` instead of 2–3 separate full table scans.
+ */
+export async function listInstanceFilterOptions(
+  ctx: Ctx,
+  input?: { holderId?: string; holderIds?: string[]; cardId?: string; cardIds?: string[] },
+): Promise<InstanceFilterOptions> {
+  const f = parse(benefitOptsSchema, input ?? {});
+  const holderIds = mergeFilterValues(f.holderId, f.holderIds);
+  const cardIds = mergeFilterValues(f.cardId, f.cardIds);
+
+  const conds: SQL[] = [eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false)];
+  if (cardIds.length === 1) conds.push(eq(benefitInstances.cardId, cardIds[0]));
+  else if (cardIds.length > 1) conds.push(inArray(benefitInstances.cardId, cardIds));
+
+  let qb = ctx.db
+    .selectDistinct({
+      benefitId: benefitInstances.benefitId,
+      overrideId: benefitInstances.overrideId,
+      vType: benefitCatalogVersions.benefitType,
+      vProvider: benefitCatalogVersions.benefitProvider,
+      vName: benefitCatalogVersions.exactBenefit,
+      oType: cardBenefitOverrides.benefitType,
+      oProvider: cardBenefitOverrides.benefitProvider,
+      oName: cardBenefitOverrides.exactBenefit,
+      cProvider: benefitOptions.provider,
+      cName: benefitOptions.offerName,
+    })
+    .from(benefitInstances)
+    .$dynamic();
+
+  if (holderIds.length > 0) {
+    if (holderIds.length === 1) conds.push(eq(cards.holderId, holderIds[0]));
+    else conds.push(inArray(cards.holderId, holderIds));
+    qb = qb.innerJoin(
+      cards,
+      and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)),
+    );
+  }
+
+  const rows = await qb
+    .leftJoin(
+      benefitCatalogVersions,
+      eq(benefitCatalogVersions.id, benefitInstances.generatedFromVersion),
+    )
+    .leftJoin(benefitOptions, eq(benefitOptions.id, benefitInstances.chosenOptionId))
+    .leftJoin(
+      cardBenefitOverrides,
+      and(
+        eq(cardBenefitOverrides.id, benefitInstances.overrideId),
+        eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
+      ),
+    )
+    .where(and(...conds));
+
+  const categorySet = new Set<string>();
+  const merchantByKey = new Map<string, string>();
+  const benefitById = new Map<string, BenefitFilterOption>();
+
+  for (const r of rows) {
+    const cat = (r.oType ?? r.vType)?.trim();
+    if (cat) categorySet.add(cat);
+
+    const fromOverride = r.overrideId != null;
+    const chosen = !fromOverride && r.cName != null;
+    const merchant = (chosen ? r.cProvider : fromOverride ? r.oProvider : r.vProvider)?.trim();
+    if (merchant) {
+      const mKey = merchant.toLowerCase();
+      if (!merchantByKey.has(mKey)) merchantByKey.set(mKey, merchant);
+    }
+
+    const id = (fromOverride ? r.overrideId : r.benefitId) as string | null;
+    if (id && !benefitById.has(id)) {
+      benefitById.set(id, {
+        id,
+        label: benefitOptionLabel(
+          fromOverride ? r.oType : r.vType,
+          fromOverride ? r.oProvider : r.vProvider,
+          fromOverride ? r.oName : r.vName,
+        ),
+      });
+    }
+  }
+
+  const byLabel = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+  return {
+    categories: [...categorySet].sort(byLabel).map((c) => ({ id: c, label: c })),
+    merchants: [...merchantByKey.values()].sort(byLabel).map((m) => ({ id: m, label: m })),
+    benefits: [...benefitById.values()].sort((a, b) => byLabel(a.label, b.label)),
+  };
 }
