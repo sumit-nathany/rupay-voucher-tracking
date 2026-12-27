@@ -21,6 +21,33 @@ const dbWorkspaceStore = new WeakMap<object, Map<string, CacheEntry<unknown>>>()
 const DEFAULT_ENSURE_COOLDOWN_MS = 60 * 1000; // 60 seconds
 const DEFAULT_DESK_EMPTY_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const DEFAULT_ATTENTION_TTL_MS = 15 * 1000; // 15 seconds
+const MAX_ENTRIES = 500;
+const SWEEP_THRESHOLD = 256;
+
+function setBoundedEntry(
+  map: Map<string, CacheEntry<unknown>>,
+  key: string,
+  value: unknown,
+  expiresAt: number,
+  now: number,
+): void {
+  if (map.size >= SWEEP_THRESHOLD) {
+    for (const [k, v] of map) {
+      if (v.expiresAt <= now) {
+        map.delete(k);
+      }
+    }
+  }
+  map.delete(key);
+  map.set(key, { value, expiresAt });
+  if (map.size > MAX_ENTRIES) {
+    let overflow = map.size - MAX_ENTRIES;
+    for (const k of map.keys()) {
+      map.delete(k);
+      if (--overflow <= 0) break;
+    }
+  }
+}
 
 function getOrCreateStore(db: Database): Map<string, CacheEntry<unknown>> {
   const key = db as object;
@@ -49,7 +76,7 @@ export async function getOrRunEnsureWithCooldown<T>(
   }
 
   const result = await run();
-  map.set(cacheKey, { value: result, expiresAt: now + ttlMs });
+  setBoundedEntry(map, cacheKey, result, now + ttlMs, now);
   return result;
 }
 
@@ -68,7 +95,7 @@ export async function getOrSetDeskEmptyCache(
   }
 
   const result = await compute();
-  map.set(cacheKey, { value: result, expiresAt: now + ttlMs });
+  setBoundedEntry(map, cacheKey, result, now + ttlMs, now);
   return result;
 }
 
@@ -87,7 +114,7 @@ export async function getOrSetAttentionCountsCache<T>(
   }
 
   const result = await compute();
-  map.set(cacheKey, { value: result, expiresAt: now + ttlMs });
+  setBoundedEntry(map, cacheKey, result, now + ttlMs, now);
   return result;
 }
 

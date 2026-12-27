@@ -11,6 +11,26 @@ export interface KeyEntry {
   fingerprint: string;
 }
 
+const KEYRING_FALLBACK_ENV_VARS = [
+  'VOUCHER_ENCRYPTION_KEY',
+  'PORTAL_CREDENTIAL_ENCRYPTION_KEY',
+  'PROD_VOUCHER_ENCRYPTION_KEY',
+  'PREPROD_VOUCHER_ENCRYPTION_KEY',
+] as const;
+
+interface CachedPrimaryKey {
+  envSig: string;
+  entry: KeyEntry;
+}
+
+interface CachedKeyring {
+  envSig: string;
+  entries: KeyEntry[];
+}
+
+const primaryKeyCache = new Map<string, CachedPrimaryKey>();
+const keyringCache = new Map<string, CachedKeyring>();
+
 /**
  * Normalizes a base64 key string into a 32-byte Buffer.
  * Returns null if the string is empty or not exactly 32 bytes.
@@ -40,49 +60,68 @@ export function getKeyFingerprint(key: Buffer): string {
  * Falls back to VOUCHER_ENCRYPTION_KEY if the primary name is not set.
  */
 export function getPrimaryKey(primaryEnvVar: string): KeyEntry {
-  const raw = process.env[primaryEnvVar] || process.env.VOUCHER_ENCRYPTION_KEY;
+  const primaryRaw = process.env[primaryEnvVar];
+  const fallbackRaw = process.env.VOUCHER_ENCRYPTION_KEY;
+  const raw = primaryRaw || fallbackRaw;
   if (!raw) {
     throw new Error(`${primaryEnvVar} is not set`);
   }
+
+  const envSig = `${primaryRaw ?? ''}\0${fallbackRaw ?? ''}`;
+  const cached = primaryKeyCache.get(primaryEnvVar);
+  if (cached && cached.envSig === envSig) {
+    return cached.entry;
+  }
+
   const buf = parseKeyBuffer(raw);
   if (!buf) {
     throw new Error(
       `${primaryEnvVar} must be 32 bytes, base64-encoded`,
     );
   }
-  return {
+  const entry: KeyEntry = {
     key: buf,
-    name: process.env[primaryEnvVar] ? primaryEnvVar : 'VOUCHER_ENCRYPTION_KEY',
+    name: primaryRaw ? primaryEnvVar : 'VOUCHER_ENCRYPTION_KEY',
     fingerprint: getKeyFingerprint(buf),
   };
+  primaryKeyCache.set(primaryEnvVar, { envSig, entry });
+  return entry;
 }
 
 /**
  * Resolves all candidate keys (primary + cross-domain fallbacks + ENCRYPTION_KEYRING).
- * Deduplicated by key fingerprint.
+ * Deduplicated by key fingerprint and memoized by the concatenated raw env var values
+ * so rotations/test changes automatically invalidate the cache.
  */
 export function getKeyring(primaryEnvVar: string): KeyEntry[] {
+  const primaryRaw = process.env[primaryEnvVar];
+  const keyringEnv = process.env.ENCRYPTION_KEYRING;
+  const envSig = [
+    primaryRaw ?? '',
+    ...KEYRING_FALLBACK_ENV_VARS.map((envName) => process.env[envName] ?? ''),
+    keyringEnv ?? '',
+  ].join('\0');
+
+  const cached = keyringCache.get(primaryEnvVar);
+  if (cached && cached.envSig === envSig) {
+    return cached.entries;
+  }
+
   const candidates: Array<{ raw: string | undefined; name: string }> = [];
 
   // 1. Primary requested key
-  if (process.env[primaryEnvVar]) {
-    candidates.push({ raw: process.env[primaryEnvVar], name: primaryEnvVar });
+  if (primaryRaw) {
+    candidates.push({ raw: primaryRaw, name: primaryEnvVar });
   }
 
   // 2. Standard cross-domain keys
-  for (const envName of [
-    'VOUCHER_ENCRYPTION_KEY',
-    'PORTAL_CREDENTIAL_ENCRYPTION_KEY',
-    'PROD_VOUCHER_ENCRYPTION_KEY',
-    'PREPROD_VOUCHER_ENCRYPTION_KEY',
-  ]) {
+  for (const envName of KEYRING_FALLBACK_ENV_VARS) {
     if (envName !== primaryEnvVar && process.env[envName]) {
       candidates.push({ raw: process.env[envName], name: envName });
     }
   }
 
   // 3. Fallback keyring list (comma or space separated)
-  const keyringEnv = process.env.ENCRYPTION_KEYRING;
   if (keyringEnv) {
     const items = keyringEnv.split(/[\s,]+/).filter(Boolean);
     items.forEach((item, idx) => {
@@ -109,6 +148,7 @@ export function getKeyring(primaryEnvVar: string): KeyEntry[] {
     );
   }
 
+  keyringCache.set(primaryEnvVar, { envSig, entries: result });
   return result;
 }
 
@@ -172,14 +212,16 @@ export function decryptEnvelope(
 
   const keyring = getKeyring(primaryEnvVar);
 
-  // If ciphertext specifies a fingerprint, prioritize the key matching it
-  const prioritizedKeys = [...keyring].sort((a, b) => {
-    if (targetFingerprint) {
-      if (a.fingerprint === targetFingerprint) return -1;
-      if (b.fingerprint === targetFingerprint) return 1;
-    }
-    return 0;
-  });
+  // If ciphertext specifies a fingerprint (v2.), prioritize the key matching it.
+  // Skip copy/sort on v1. ciphertexts where targetFingerprint is null.
+  const prioritizedKeys =
+    targetFingerprint && keyring.length > 1
+      ? [...keyring].sort((a, b) => {
+          if (a.fingerprint === targetFingerprint) return -1;
+          if (b.fingerprint === targetFingerprint) return 1;
+          return 0;
+        })
+      : keyring;
 
   for (const { key } of prioritizedKeys) {
     try {

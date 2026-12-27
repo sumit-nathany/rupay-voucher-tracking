@@ -19,6 +19,33 @@ interface CacheEntry<T> {
 const dbCacheStore = new WeakMap<object, Map<string, CacheEntry<unknown>>>();
 
 const DEFAULT_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const MAX_ENTRIES = 500;
+const SWEEP_THRESHOLD = 256;
+
+function setBoundedEntry(
+  map: Map<string, CacheEntry<unknown>>,
+  key: string,
+  value: unknown,
+  expiresAt: number,
+  now: number,
+): void {
+  if (map.size >= SWEEP_THRESHOLD) {
+    for (const [k, v] of map) {
+      if (v.expiresAt <= now) {
+        map.delete(k);
+      }
+    }
+  }
+  map.delete(key);
+  map.set(key, { value, expiresAt });
+  if (map.size > MAX_ENTRIES) {
+    let overflow = map.size - MAX_ENTRIES;
+    for (const k of map.keys()) {
+      map.delete(k);
+      if (--overflow <= 0) break;
+    }
+  }
+}
 
 export async function getOrSetCatalogCache<T>(
   db: Database,
@@ -40,7 +67,7 @@ export async function getOrSetCatalogCache<T>(
   }
 
   const value = await compute();
-  map.set(key, { value, expiresAt: now + ttlMs });
+  setBoundedEntry(map, key, value, now + ttlMs, now);
   return value;
 }
 
