@@ -1,4 +1,4 @@
-import { and, asc, eq, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { PgSelect } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { benefitInstances, cardTables, catalogTables, portalAccounts } from '@/db/tables';
@@ -367,7 +367,6 @@ const selection = {
   cProvider: benefitOptions.provider,
   cName: benefitOptions.offerName,
   cValue: benefitOptions.cashValue,
-  bvoValue: benefitValueOverrides.customValue,
   cardId: cards.id,
   cardName: cards.displayName,
   cardLastDigits: cards.lastDigits,
@@ -532,19 +531,30 @@ function buildBaseQueryJoins<T extends PgSelect>(qb: T, workspaceId: string) {
   );
 }
 
-export function buildFilteredQueryJoins<T extends PgSelect>(qb: T, workspaceId: string) {
-  return buildBaseQueryJoins(qb, workspaceId).leftJoin(
-    benefitValueOverrides,
-    and(
-      eq(benefitValueOverrides.workspaceId, workspaceId),
-      sql`lower(trim(${benefitValueOverrides.benefitName})) = lower(trim(coalesce(${benefitOptions.offerName}, ${cardBenefitOverrides.exactBenefit}, ${benefitCatalogVersions.exactBenefit})))`,
-    ),
-  );
+function listOverrideValue(ctx: Ctx, benefitName: SQL): SQL<string | null> {
+  // The raw-name unique constraint allows case variants. Prefer the most
+  // recently edited match and break ties by ID so each instance has one value.
+  const match = ctx.db
+    .select({ value: benefitValueOverrides.customValue })
+    .from(benefitValueOverrides)
+    .where(and(
+      eq(benefitValueOverrides.workspaceId, ctx.workspaceId),
+      sql`lower(trim(${benefitValueOverrides.benefitName})) = lower(trim(${benefitName}))`,
+    ))
+    .orderBy(
+      desc(sql`coalesce(${benefitValueOverrides.updatedAt}, ${benefitValueOverrides.createdAt})`),
+      asc(benefitValueOverrides.id),
+    )
+    .limit(1);
+  return sql<string | null>`(${match})`;
 }
 
 function buildInstanceSelectQuery(ctx: Ctx, where: SQL | undefined) {
-  return buildFilteredQueryJoins(
-    ctx.db.select(selection).from(benefitInstances).$dynamic(),
+  return buildBaseQueryJoins(
+    ctx.db.select({
+      ...selection,
+      bvoValue: listOverrideValue(ctx, sql`coalesce(${benefitOptions.offerName}, ${cardBenefitOverrides.exactBenefit}, ${benefitCatalogVersions.exactBenefit})`),
+    }).from(benefitInstances).$dynamic(),
     ctx.workspaceId,
   )
     .where(and(eq(benefitInstances.workspaceId, ctx.workspaceId), eq(benefitInstances.archived, false), where))
@@ -564,8 +574,7 @@ export async function queryWithTotal(
   where: SQL | undefined,
   opts: { limit: number; offset: number },
 ): Promise<{ items: InstanceListItem[]; total: number }> {
-  // Defer the benefit_value_overrides join (lower(trim(coalesce(...)))) until
-  // after LIMIT/OFFSET because bvo is never referenced in WHERE or ORDER BY.
+  // Look up valuation overrides only for rows selected by LIMIT/OFFSET.
   const paged = ctx.db.$with('paged').as(
     buildBaseQueryJoins(
       ctx.db
@@ -590,7 +599,7 @@ export async function queryWithTotal(
           pRefusal: sql<string | null>`${benefitInstances.portalRefusal}`.as('p_refusal'),
           pRefusalSource: sql<string | null>`${benefitInstances.portalRefusalSource}`.as('p_refusal_source'),
           pRefusalDetail: sql<string | null>`${benefitInstances.portalRefusalDetail}`.as('p_refusal_detail'),
-          pRefusalAt: sql<Date | null>`${benefitInstances.portalRefusalAt}`.as('p_refusal_at'),
+          pRefusalAt: sql`${benefitInstances.portalRefusalAt}`.mapWith(benefitInstances.portalRefusalAt).as('p_refusal_at'),
           hasCode: sql<boolean>`${benefitInstances.codeEncrypted} IS NOT NULL`.as('has_code'),
           vType: sql<string | null>`${benefitCatalogVersions.benefitType}`.as('v_type'),
           vProvider: sql<string | null>`${benefitCatalogVersions.benefitProvider}`.as('v_provider'),
@@ -609,7 +618,7 @@ export async function queryWithTotal(
           cValue: sql<string | null>`${benefitOptions.cashValue}`.as('c_value'),
           cardId: sql<string>`${cards.id}`.as('card_id'),
           cardName: sql<string>`${cards.displayName}`.as('card_name'),
-          cardLastDigits: sql<string | null>`${cards.lastDigits}`.as('card_last_digits'),
+          cardLastDigits: sql<string>`${cards.lastDigits}`.as('card_last_digits'),
           cardTypeName: sql<string>`${bankCardTypes.displayName}`.as('card_type_name'),
           portalAccountId: sql<string | null>`${benefitInstances.portalAccountId}`.as('portal_account_id'),
           portalAccountLabel: sql<string | null>`${portalAccounts.label}`.as('portal_account_label'),
@@ -675,7 +684,7 @@ export async function queryWithTotal(
       cProvider: paged.cProvider,
       cName: paged.cName,
       cValue: paged.cValue,
-      bvoValue: benefitValueOverrides.customValue,
+      bvoValue: listOverrideValue(ctx, sql`coalesce(${paged.cName}, ${paged.oName}, ${paged.vName})`),
       cardId: paged.cardId,
       cardName: paged.cardName,
       cardLastDigits: paged.cardLastDigits,
@@ -687,13 +696,6 @@ export async function queryWithTotal(
       totalCount: paged.totalCount,
     })
     .from(paged)
-    .leftJoin(
-      benefitValueOverrides,
-      and(
-        eq(benefitValueOverrides.workspaceId, ctx.workspaceId),
-        sql`lower(trim(${benefitValueOverrides.benefitName})) = lower(trim(coalesce(${paged.cName}, ${paged.oName}, ${paged.vName})))`,
-      ),
-    )
     .orderBy(
       asc(paged.periodEnd),
       sql`lower(coalesce(${paged.vType}, ${paged.oType}, ''))`,
@@ -705,7 +707,7 @@ export async function queryWithTotal(
     );
 
   return {
-    items: rows.map((r) => toItem(r as SelRow, ctx.today)),
+    items: rows.map((r) => toItem(r, ctx.today)),
     total: rows.length > 0 ? Number(rows[0].totalCount) : 0,
   };
 }

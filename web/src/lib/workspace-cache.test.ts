@@ -178,4 +178,20 @@ describe('workspace-cache', () => {
     await getOrSetWorkspaceCache(fakeDb, 'ws-2', 'filterOptions::', compute, 5000);
     expect(compute).toHaveBeenCalledTimes(4);
   });
+
+  it('does not repopulate invalidated filter options when an older read completes', async () => {
+    const fakeDb = {} as unknown as Database;
+    const { promise, resolve } = Promise.withResolvers<string>();
+    const key = 'filterOptions::';
+    const older = getOrSetWorkspaceCache(fakeDb, 'ws-1', key, () => promise);
+
+    invalidateFilterOptionsCache(fakeDb, 'ws-1');
+    const compute = vi.fn().mockResolvedValue('new merchant');
+    await expect(getOrSetWorkspaceCache(fakeDb, 'ws-1', key, compute)).resolves.toBe('new merchant');
+    resolve('old merchant');
+    await older;
+
+    await expect(getOrSetWorkspaceCache(fakeDb, 'ws-1', key, compute)).resolves.toBe('new merchant');
+    expect(compute).toHaveBeenCalledOnce();
+  });
 });

@@ -119,14 +119,20 @@ export async function getOrSetWorkspaceCache<T>(
   const map = getOrCreateStore(db);
   const cacheKey = `${key}:${workspaceId}`;
   const now = Date.now();
-  const cached = map.get(cacheKey) as CacheEntry<T> | undefined;
+  const cached = map.get(cacheKey) as CacheEntry<Promise<T>> | undefined;
   if (cached && cached.expiresAt > now) {
     return cached.value;
   }
 
-  const result = await compute();
+  // Store the in-flight read so invalidation can discard it before it completes.
+  const result = compute();
   setBoundedEntry(map, cacheKey, result, now + ttlMs, now);
-  return result;
+  try {
+    return await result;
+  } catch (error) {
+    if (map.get(cacheKey)?.value === result) map.delete(cacheKey);
+    throw error;
+  }
 }
 
 export function invalidateEnsureCooldown(db?: Database, workspaceId?: string): void {

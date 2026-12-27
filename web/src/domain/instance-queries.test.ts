@@ -1103,26 +1103,40 @@ describe('discount coupons', () => {
       expect(cross).toEqual({ categories: [], merchants: [], benefits: [] });
     });
 
-    it('listInstancesPage applies benefitValueOverrides identically after LIMIT/OFFSET', async () => {
-      const [ov] = await db.insert(benefitValueOverrides).values({
-        workspaceId: A.workspaceId,
-        benefitName: 'Alpha Spa',
-        customValue: '375.00',
-      }).returning();
+    it('paginates instances once with case-variant valuations and preserves refusal timestamps', async () => {
+      const input = { view: Q3, scope: 'lifetime', offerFilter: 'all', benefitId: alpha.benefitId } as const;
+      const { total } = await listInstancesPage(A, input);
+      const refusedAt = new Date('2026-07-03T06:30:00Z');
+      const overrides = await db.insert(benefitValueOverrides).values([
+        { workspaceId: A.workspaceId, benefitName: 'Alpha Spa', customValue: '350.00', updatedAt: new Date('2026-07-01T00:00:00Z') },
+        { workspaceId: A.workspaceId, benefitName: 'alpha spa', customValue: '375.00', updatedAt: new Date('2026-07-02T00:00:00Z') },
+      ]).returning({ id: benefitValueOverrides.id });
       try {
-        const full = await listInstances(A, { view: Q3, scope: 'lifetime', offerFilter: 'all' });
-        const page = await listInstancesPage(A, {
-          view: Q3,
-          scope: 'lifetime',
-          offerFilter: 'all',
-          limit: full.length,
-          offset: 0,
+        await db.update(benefitInstances).set({
+          portalRefusal: 'benefit_unavailable',
+          portalRefusalSource: 'rupay_portal',
+          portalRefusalAt: refusedAt,
+        }).where(eq(benefitInstances.id, idQ3Alpha));
+        const full = await listInstances(A, input);
+        expect(full).toHaveLength(total);
+        expect(full.find((row) => row.id === idQ3Alpha)).toMatchObject({
+          customDefaultValue: 375,
+          portalRefusalAt: refusedAt,
         });
-        expect(page.total).toBe(full.length);
-        expect(page.items).toEqual(full);
-        expect(page.items.some((x) => x.benefitName === 'Alpha Spa' && x.customDefaultValue === 375)).toBe(true);
+        for (const [offset, row] of full.entries()) {
+          const page = await listInstancesPage(A, { ...input, limit: 1, offset });
+          expect(page.total).toBe(total);
+          expect(page.items).toEqual([row]);
+        }
+        const pastEnd = await listInstancesPage(A, { ...input, limit: 1, offset: total });
+        expect(pastEnd).toMatchObject({ total, items: [] });
       } finally {
-        await db.delete(benefitValueOverrides).where(eq(benefitValueOverrides.id, ov.id));
+        await db.delete(benefitValueOverrides).where(inArray(benefitValueOverrides.id, overrides.map(({ id }) => id)));
+        await db.update(benefitInstances).set({
+          portalRefusal: null,
+          portalRefusalSource: null,
+          portalRefusalAt: null,
+        }).where(eq(benefitInstances.id, idQ3Alpha));
       }
     });
   });
