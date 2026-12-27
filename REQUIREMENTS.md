@@ -32,13 +32,14 @@ Replace the Excel-based RuPay benefit tracker with a web app that:
 ### In scope (v1)
 - RuPay Benefits program tracking only — not a general card/rewards tracker.
 - Multi-tenant architecture, **signup gated to invite-only for v1** (see §4) — the full public-signup experience is not turned on until the shared catalog realistically covers enough cards that a stranger isn't met with an empty, broken-feeling first run.
-- A shared **reference catalog** of bank + card type → benefits (type, provider, frequency), maintained centrally, not per user.
-- Manual entry/correction of a user's own benefits is allowed where the shared catalog is wrong or incomplete — both adding a missing benefit and suppressing one the catalog wrongly claims applies (see §5).
-- Quarter-aware status tracking per benefit instance, with correct carry-forward logic for half-yearly/annual benefits.
+- A shared **reference catalog** of bank + card type → benefits (type, provider, frequency), maintained centrally by system admins via `/admin/catalog`, not per user. Users can request missing card types from the app.
+- Manual entry/correction of a user's own benefits is allowed where the shared catalog is wrong or incomplete — both adding a missing benefit and suppressing one the catalog wrongly claims applies (see §5). Redundant `add` overrides are surfaced once the shared catalog catches up.
+- Quarter-aware status tracking per benefit instance, with correct carry-forward logic for half-yearly/annual benefits, server-side pagination/filtering, bulk status updates, and saved "Needs attention" views.
+- **Mobile-friendly Wallet (`/wallet`):** a streamlined billing-counter view listing all unused (`Coupon Received`, unsold) coupons with instant category/merchant chips and search. Cards intentionally show only merchant name, value, a masked code with on-demand **Reveal** (swapping to **Copy** after reveal), and a one-tap **Mark as used** action (with undo).
+- **Proactive reminders & attention centre:** expiry, order-lapse, and stale-order reminders (with Telegram/email channels and user preferences in `/profile`; WhatsApp gated behind `CHANNELS_ENABLED` / Meta template approval), plus the in-app attention bell.
 - RuPay portal accounts and their card mappings may be configured for the optional ordering-automation subsystem; its detailed requirements live in [docs/automated-rupay-ordering-requirements.md](docs/automated-rupay-ordering-requirements.md).
 
 ### Deferred (not v1)
-- Reminders (expiry, order-lapse, stale order).
 - Voucher-delivery email ingestion. The approved design direction and its account/email-verification requirements are in [docs/voucher-email-ingestion-requirements.md](docs/voucher-email-ingestion-requirements.md); it is not yet implemented.
 - Multi-user accounts per family (see §4 — a user manages their whole family's cards under one login via labels, not via separate sign-ins).
 - Turning public signup fully open (currently invite-only — see above).
@@ -131,16 +132,16 @@ The app must let a user answer, at a glance:
 
 ## 9. Later phases (explicitly deferred, not forgotten)
 
-- Reminders: coupon-expiry warning (use it before it expires), order-lapse warning (order it before the deadline), stale-order warning (RH#11). — **Tracked and scheduled in [docs/backlog.md](docs/backlog.md) (items A-01 … A-06); the `notification_preferences` / `reminder_log` schema already exists in `web/src/db/schema.ts` but is unwired.**
 - Voucher-delivery email ingestion after the dedicated requirements and implementation plan are approved.
+- WhatsApp reminder digest delivery (implemented in code, currently gated behind `CHANNELS_ENABLED` pending Meta template approval).
 - Anything related to the 24-hours-per-account ordering limit (e.g. suggestions on sequencing orders across holders) — not required; users handle this themselves today.
 
 ---
 
 ## 10. Open questions
 
-- Who curates and maintains the shared bank/card-type → benefit catalog as banks change their offers? (Manual curation assumed for v1 — by the **system admin** (the person who built this, distinct from any individual workspace owner — every signed-up user "owns" their own workspace, which is a different thing), via direct access, not a built UI — see PLAN.md.)
+- Who curates and maintains the shared bank/card-type → benefit catalog as banks change their offers? (Maintained by the **system admin** — distinct from any individual workspace owner — via the built `/admin/catalog` and `/admin/catalog/edit` UI, including approving user-submitted card-type requests.)
 - ~~When a user overrides a shared catalog entry for their own card, does that override persist across years, or only for the year it was made?~~ **Decided:** persists indefinitely for v1 (on/off only). Year/quarter-scoped overrides are a possible later refinement, not built now.
 - Historical Excel data import is explicitly **not required** for v1 — confirm nothing downstream assumes it exists. **Catalog seeding is a different matter and is required** — Phase 3/4c features that let a user "add a card by picking from the shared catalog" need the catalog to actually have rows in it, whether those come from an Excel-derived seed, hand-entry, or both (see PLAN.md Build phases).
 - ~~Is public signup fully open, or gated?~~ **Decided:** invite-only for v1 (see §3/§4), via Supabase Auth's built-in admin-invite-by-email — not a custom invite-code system. Revisit once the catalog realistically covers enough cards.
-- **Inviting someone whose card isn't in the catalog yet:** since only the system admin can create a new `bank_card_types` row, inviting a friend whose bank/card combination has never been seen requires the system admin to first create that row (as `uncurated`) before or when sending the invite — otherwise the new user has nothing to attach their card to. This is a real step in the invite process, not an edge case to ignore; the new user can then use `add` overrides to describe their own benefits against that uncurated row.
+- **Inviting someone whose card isn't in the catalog yet:** users can submit a missing card-type request from the app, which a system admin reviews and approves in `/admin/catalog` (creating the `bank_card_types` row). In the meantime, an `uncurated` row can also be created and paired with `add` overrides.

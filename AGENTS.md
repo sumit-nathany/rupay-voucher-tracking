@@ -20,7 +20,7 @@ Read before any non-trivial change:
 | `worker/` | Standalone Node worker for automated RuPay ordering. Imports web's `src/db/schema.ts` and `src/domain/` via relative paths — shared code, not a separate package. `worker/src/batch.ts` is the Cloud Run Job entry point; `worker/infra/` holds the gcloud deploy scripts; `worker/build.mjs` bundles it with esbuild. |
 | `web/src/domain/` | Core business logic. Pure functions over a `Ctx`, no session/env reads. |
 | `web/src/actions/` | Server Actions — the only write path for the UI. |
-| `web/src/app/(app)/` | Authenticated pages (dashboard, benefits, cards, holders, overrides, admin, automation). |
+| `web/src/app/(app)/` | Authenticated pages (dashboard, benefits, wallet, cards, accounts, holders, overrides, automation, profile, admin). |
 | `web/src/lib/` | Session/context, crypto, periods, portal client, Supabase client. |
 | `web/scripts/` | One-off ops scripts run with `npx tsx scripts/<name>/run.ts` (seed-catalog, portal-import, excel-import, data fixes). |
 | `catalog-lists/` | Reference lists used when curating the shared catalog. |
@@ -146,8 +146,8 @@ Never committed (`.env*` is gitignored; `.env.local` exists at root and in `web/
 - **Auto-commit & push:** Whenever you make changes that are backward compatible, do not change the database/schema, and do not risk data loss (and after relevant tests/lint/typecheck pass), feel free to commit and push them to `main` automatically without asking first. Always stage only the files you changed.
 - **Spec updates:** product decisions land in REQUIREMENTS.md/PLAN.md. External review rounds are **summarised, not archived**: every finding is reconciled into the spec, and the surviving "why" for each rule is kept as a row in `docs/review-history.md`, which PLAN.md and REQUIREMENTS.md cite as `RH#N`. The original round-by-round files are deleted once reconciled — git history has them. The reusable review harness is `docs/REVIEW_PROMPT.md`.
 - **Feature docs:** new features get a requirements + implementation-plan pair under `docs/` before building (see `docs/automated-rupay-ordering-*.md`).
-- **Backlog:** `docs/backlog.md` holds the prioritized, self-contained improvement items (reminders, work-queue triage, onboarding, resilience, a11y). Each item is written to be pickable by a single agent — read the item's "Acceptance criteria" and "Files to touch" before starting, and strike the item off when it lands.
-- **In flight:** the `feat/automated-rupay-ordering` branch is building the automated ordering feature (worker, portal client, stored portal credentials) per `docs/automated-rupay-ordering-*.md`.
+- **Backlog:** `docs/backlog.md` tracks prioritized improvement items (v1 items `A-01`–`D-12` — reminders, work-queue triage, onboarding, resilience, a11y — are complete). Read an open item's "Acceptance criteria" and "Files to touch" before starting, and strike the item off when it lands.
+- **Automated ordering:** merged on `main` (worker, portal client, stored portal credentials, Cloud Run Job deploy workflow) per `docs/automated-rupay-ordering-*.md` and `docs/worker-hosting-runbook.md`.
 
 ## RuPay Portal Order Lifecycle & 20-Min Cooldown Invariant
 
