@@ -40,6 +40,7 @@ export interface PaymentAutomationResult {
  * Detects the active payment gateway from URL and page structure.
  */
 export function detectGateway(url: string, page?: Page): string {
+  if (url.includes('zagglepropel.com') || url.includes('zaggle.in')) return 'Zaggle';
   if (url.includes('ccavenue.com')) return 'CCAvenue';
   if (url.includes('razorpay.com')) return 'Razorpay';
   if (url.includes('payu.in')) return 'PayU';
@@ -58,16 +59,49 @@ function resolvePage(target: Page | Frame): Page {
 }
 export { handleContactDetailsIfPresent } from './llm-gateway-agent';
 
+const CARD_FORM_READY_SELECTORS = [
+  '#green_edge_payment_cardNumber',
+  '#cno',
+  'input[name="card_number"]',
+  'input[name="cno"]',
+  'input[autocomplete*="cc-number" i]',
+  'input[placeholder*="Card Number" i]',
+  'input[placeholder*="16 digit" i]',
+  'input[placeholder*="652500"]',
+  '#card_number',
+];
+
+async function isCardFormAlreadyVisible(target: Page | Frame): Promise<boolean> {
+  const targets = getAllTargets(target);
+  for (const t of targets) {
+    for (const sel of CARD_FORM_READY_SELECTORS) {
+      try {
+        if (await t.locator(sel).first().isVisible({ timeout: 250 }).catch(() => false)) {
+          return true;
+        }
+      } catch {}
+    }
+  }
+  return false;
+}
+
 /**
  * Ensures the "Card" payment method tab is selected if the gateway presents multiple payment options.
+ * Skips clicking anything if card input fields are already visible, and avoids broad div selectors
+ * that can match a page/form wrapper and accidentally click child buttons (e.g. Cancel Payment).
  */
 export async function ensureCardTabSelected(target: Page | Frame): Promise<void> {
+  if (await isCardFormAlreadyVisible(target)) {
+    console.log('[gateway] Card input form already visible; skipping tab selection.');
+    return;
+  }
+
   const cardTabSelectors = [
     'a:has-text("Credit / Debit Card")',
+    '[role="tab"]:has-text("Card"):not(:has-text("Gift Card"))',
     'button:has-text("Cards")',
     'a:has-text("Cards")',
-    'button:has-text("Card"):not(:has-text("Gift Card"))',
-    'div:has-text("Card"):not(:has-text("Gift Card"))',
+    'button:has-text("Card"):not(:has-text("Gift Card")):not(:has-text("Cancel"))',
     'a:has-text("Debit Card")',
     'a:has-text("Credit Card")',
     'label:has-text("Cards")',
