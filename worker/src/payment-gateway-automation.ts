@@ -342,24 +342,25 @@ export async function fillCardDetailsOnGateway(
       '.cvv-input',
     ];
 
-    const cvvCombinedSelector = cvvSelectors.join(', ');
-
     let cvvFilled = false;
     for (let attempt = 0; attempt < 8; attempt++) {
       const freshTargets = getAllTargets(target);
       for (const t of freshTargets) {
-        try {
-          const input = t.locator(cvvCombinedSelector).first();
-          if (await input.isVisible({ timeout: 400 })) {
-            console.log('[gateway] Found CVV field via combined selector. Typing CVV with human keystroke delays...');
-            await humanType(input, details.cvv, { minCharDelayMs: 120, maxCharDelayMs: 240 });
-            console.log(`[gateway] CVV entered successfully.`);
-            filledCount++;
-            cvvFilled = true;
-            await humanHesitate(800, 1500);
-            break;
-          }
-        } catch {}
+        for (const sel of cvvSelectors) {
+          try {
+            const input = t.locator(sel).first();
+            if (await input.isVisible({ timeout: 400 })) {
+              console.log(`[gateway] Found CVV field via "${sel}". Typing CVV with human keystroke delays...`);
+              await humanType(input, details.cvv, { minCharDelayMs: 120, maxCharDelayMs: 240 });
+              console.log(`[gateway] CVV entered successfully.`);
+              filledCount++;
+              cvvFilled = true;
+              await humanHesitate(800, 1500);
+              break;
+            }
+          } catch {}
+        }
+        if (cvvFilled) break;
       }
       if (cvvFilled) break;
       await page.waitForTimeout(600);
@@ -488,25 +489,27 @@ export async function findOtpInput(
     'input[aria-label*="otp" i]',
   ];
 
-  const otpCombinedSelector = otpSelectors.join(', ');
-
   // Check frames first (bank 3DS ACS pages are almost always embedded in an iframe)
   for (const frame of page.frames()) {
-    try {
-      const loc = frame.locator(otpCombinedSelector).first();
-      if (await loc.isVisible({ timeout: 800 })) {
-        return { target: frame, locator: loc };
-      }
-    } catch {}
+    for (const sel of otpSelectors) {
+      try {
+        const loc = frame.locator(sel).first();
+        if (await loc.isVisible({ timeout: 800 })) {
+          return { target: frame, locator: loc };
+        }
+      } catch {}
+    }
   }
 
   // Check main page
-  try {
-    const loc = page.locator(otpCombinedSelector).first();
-    if (await loc.isVisible({ timeout: 800 })) {
-      return { target: page, locator: loc };
-    }
-  } catch {}
+  for (const sel of otpSelectors) {
+    try {
+      const loc = page.locator(sel).first();
+      if (await loc.isVisible({ timeout: 800 })) {
+        return { target: page, locator: loc };
+      }
+    } catch {}
+  }
 
   if (opts?.allowAdaptiveFallback === false) {
     return null;
@@ -852,28 +855,30 @@ export async function promptForOtpAndSubmit(
         }
       }
 
-      const bankSubmitCombinedSelector = bankSubmitSelectors.join(', ');
       let clicked = false;
       for (const t of candidateTargets) {
-        try {
-          const elements = await t.locator(bankSubmitCombinedSelector).all();
-          for (const el of elements) {
-            if (await el.isVisible({ timeout: 1500 })) {
-              // Ensure button is not Cancel, Resend, or Back
-              const btnText = (await el.innerText().catch(() => '')) || (await el.getAttribute('value').catch(() => '')) || '';
-              const lower = btnText.toLowerCase();
-              if (lower.includes('cancel') || lower.includes('resend') || lower.includes('back')) {
-                continue;
-              }
+        for (const sel of bankSubmitSelectors) {
+          try {
+            const elements = await t.locator(sel).all();
+            for (const el of elements) {
+              if (await el.isVisible({ timeout: 1500 })) {
+                // Ensure button is not Cancel, Resend, or Back
+                const btnText = (await el.innerText().catch(() => '')) || (await el.getAttribute('value').catch(() => '')) || '';
+                const lower = btnText.toLowerCase();
+                if (lower.includes('cancel') || lower.includes('resend') || lower.includes('back')) {
+                  continue;
+                }
 
-              await el.click({ timeout: 3000, force: true });
-              await el.evaluate((b: HTMLElement) => b.click()).catch(() => {});
-              console.log('[gateway] Clicked visible bank OTP submit via combined selector.');
-              clicked = true;
-              break;
+                await el.click({ timeout: 3000, force: true });
+                await el.evaluate((b: HTMLElement) => b.click()).catch(() => {});
+                console.log(`[gateway] Clicked visible bank OTP submit via "${sel}".`);
+                clicked = true;
+                break;
+              }
             }
-          }
-        } catch {}
+          } catch {}
+          if (clicked) break;
+        }
         if (clicked) break;
       }
 

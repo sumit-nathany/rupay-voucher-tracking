@@ -118,7 +118,6 @@ export async function handleContactDetailsIfPresent(
   const email = options?.email || '';
 
   for (let attempt = 0; attempt < 3; attempt++) {
-    let foundVisiblePhoneInput = false;
     const targets = getAllTargets(target);
     for (const t of targets) {
       try {
@@ -128,7 +127,6 @@ export async function handleContactDetailsIfPresent(
           )
           .first();
         if (await phoneInput.isVisible({ timeout: 400 }).catch(() => false)) {
-          foundVisiblePhoneInput = true;
           const isCardOrOtpField = await phoneInput.evaluate((el: HTMLInputElement) => {
             const str = (el.name + ' ' + el.id + ' ' + el.placeholder + ' ' + (el.getAttribute('autocomplete') || '')).toLowerCase();
             return str.includes('card') || str.includes('cno') || str.includes('cc-') || str.includes('cvv') || str.includes('exp') || str.includes('otp') || str.includes('passcode');
@@ -170,9 +168,6 @@ export async function handleContactDetailsIfPresent(
           }
         }
       } catch {}
-    }
-    if (attempt === 0 && !foundVisiblePhoneInput) {
-      return false;
     }
     await page.waitForTimeout(300);
   }
