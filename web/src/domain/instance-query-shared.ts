@@ -1,4 +1,4 @@
-import { and, asc, eq, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, or, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { PgSelect } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { benefitInstances, cardTables, catalogTables, portalAccounts } from '@/db/tables';
@@ -439,23 +439,25 @@ function toItem(r: SelRow, todayStr: string): InstanceListItem {
   };
 }
 
-export function sqlOfferIsDiscountExpr(): SQL {
+export function sqlOfferIsDiscountExpr(
+  overrideIdCol: AnyColumn | SQL = benefitInstances.overrideId,
+): SQL {
   const effType = sql`case
-    when ${benefitInstances.overrideId} is not null then coalesce(${cardBenefitOverrides.benefitType}, '')
+    when ${overrideIdCol} is not null then coalesce(${cardBenefitOverrides.benefitType}, '')
     else coalesce(${benefitCatalogVersions.benefitType}, '')
   end`;
   const effProvider = sql`case
-    when ${benefitInstances.overrideId} is not null then coalesce(${cardBenefitOverrides.benefitProvider}, '')
+    when ${overrideIdCol} is not null then coalesce(${cardBenefitOverrides.benefitProvider}, '')
     when ${benefitOptions.offerName} is not null then coalesce(${benefitOptions.provider}, '')
     else coalesce(${benefitCatalogVersions.benefitProvider}, '')
   end`;
   const effName = sql`case
-    when ${benefitInstances.overrideId} is not null then coalesce(${cardBenefitOverrides.exactBenefit}, '')
+    when ${overrideIdCol} is not null then coalesce(${cardBenefitOverrides.exactBenefit}, '')
     when ${benefitOptions.offerName} is not null then ${benefitOptions.offerName}
     else coalesce(${benefitCatalogVersions.exactBenefit}, '')
   end`;
   const hay = sql`lower(${effProvider} || ' ' || ${effName} || ' ' || ${effType})`;
-  const stored = sql`case when ${benefitInstances.overrideId} is not null then ${cardBenefitOverrides.offerKind} else ${benefitCatalogVersions.offerKind} end`;
+  const stored = sql`case when ${overrideIdCol} is not null then ${cardBenefitOverrides.offerKind} else ${benefitCatalogVersions.offerKind} end`;
   const isCab = sql`(strpos(${hay}, 'cab') > 0 or strpos(${hay}, 'uber') > 0 or strpos(${hay}, 'ola') > 0)`;
   const isGolf = sql`strpos(${hay}, 'golf') > 0`;
   const isInferredDiscount = sql`(

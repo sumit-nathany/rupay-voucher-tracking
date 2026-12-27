@@ -208,7 +208,7 @@ export default async function OverridesPage({
                           </div>
                         </div>
                         <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/40">
-                          <BenefitValueFormSheet override={v} distinctBenefits={distinctBenefits} isSystemAdmin={isSuperAdmin} />
+                          <BenefitValueFormSheet override={v} isSystemAdmin={isSuperAdmin} />
                           <DeleteBenefitValueButton id={v.id} name={v.benefitName} />
                         </div>
                       </CardContent>
@@ -277,7 +277,6 @@ export default async function OverridesPage({
                           <OverrideToggle id={o.id} active={o.active} label={title} />
                           {isAdd && (
                             <OverrideFormSheet
-                              cards={cardOptions}
                               override={{
                                 id: o.id,
                                 kind: o.kind,
