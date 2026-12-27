@@ -231,27 +231,60 @@ async function main() {
     // 6. Sweep proactive reminder digests across workspaces (skipped in --plan-only).
     if (!PLAN_ONLY) {
       try {
-        // Resolve each workspace admin's Supabase login email (send email digests
-        // to login email only — never to individual card-holder emails).
+        // Resolve each workspace admin's confirmed Supabase login email via the
+        // Supabase Admin API (the worker DB role cannot read schema `auth`).
         const workspaceLoginEmails = new Map<string, string[]>();
-        try {
-          const rows = await client<{ workspace_id: string; email: string }[]>`
-            SELECT wm.workspace_id, u.email
-            FROM app.workspace_members wm
-            JOIN auth.users u ON u.id = wm.user_id
-            WHERE wm.role = 'admin'
-              AND u.email IS NOT NULL
-              AND u.email_confirmed_at IS NOT NULL
-          `;
-          for (const r of rows) {
-            const list = workspaceLoginEmails.get(r.workspace_id) ?? [];
-            list.push(r.email);
-            workspaceLoginEmails.set(r.workspace_id, list);
+        const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, '');
+        const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+        if (supabaseUrl && serviceKey) {
+          try {
+            const memberRows = await client<{ workspace_id: string; user_id: string }[]>`
+              SELECT workspace_id, user_id
+              FROM app.workspace_members
+              WHERE role = 'admin'
+            `;
+            const emailCache = new Map<string, string | null>();
+            for (const m of memberRows) {
+              if (!emailCache.has(m.user_id)) {
+                try {
+                  const uRes = await fetch(`${supabaseUrl}/auth/v1/admin/users/${m.user_id}`, {
+                    headers: {
+                      apikey: serviceKey,
+                      Authorization: `Bearer ${serviceKey}`,
+                    },
+                  });
+                  if (uRes.ok) {
+                    const u = (await uRes.json()) as {
+                      email?: string;
+                      email_confirmed_at?: string | null;
+                    };
+                    emailCache.set(
+                      m.user_id,
+                      u.email && u.email_confirmed_at ? u.email.trim() : null,
+                    );
+                  } else {
+                    emailCache.set(m.user_id, null);
+                  }
+                } catch {
+                  emailCache.set(m.user_id, null);
+                }
+              }
+              const email = emailCache.get(m.user_id);
+              if (email) {
+                const list = workspaceLoginEmails.get(m.workspace_id) ?? [];
+                if (!list.includes(email)) list.push(email);
+                workspaceLoginEmails.set(m.workspace_id, list);
+              }
+            }
+          } catch (lookupErr) {
+            console.warn(
+              '[worker] Could not resolve workspace login emails:',
+              lookupErr instanceof Error ? lookupErr.message : String(lookupErr),
+            );
           }
-        } catch (lookupErr) {
+        } else {
           console.warn(
-            '[worker] Could not resolve workspace login emails from auth.users:',
-            lookupErr instanceof Error ? lookupErr.message : String(lookupErr),
+            '[worker] Skipping email reminders: NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not set.',
           );
         }
 
