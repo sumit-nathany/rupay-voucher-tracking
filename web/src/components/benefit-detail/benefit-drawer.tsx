@@ -106,11 +106,11 @@ export function BenefitDrawer({ instanceId, open, onOpenChange, onChanged, title
             >
               <Gift className="h-5 w-5" />
             </div>
-            <div className="min-w-0 flex-1 pr-6">
+            <div className="min-w-0 flex-1">
               <SheetTitle className="text-base font-bold leading-snug truncate">
                 {title ?? 'Benefit details'}
               </SheetTitle>
-              <SheetDescription id="benefit-drawer-desc" className="text-xs truncate text-muted-foreground mt-0.5">
+              <SheetDescription id="benefit-drawer-desc" className="text-xs leading-snug break-words text-muted-foreground mt-0.5">
                 {inst
                   ? `${subtitle ? `${subtitle} · ` : ''}${inst.periodLabel}${
                       inst.instanceNumber > 1 ? ` · #${inst.instanceNumber}` : ''
