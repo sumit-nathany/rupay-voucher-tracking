@@ -48,6 +48,13 @@ describe('parseCodeAndPin', () => {
     });
   });
 
+  it('parses two-token code with 4-digit numeric PIN (e.g. Decathlon)', () => {
+    expect(parseCodeAndPin('1234567890123456 4321')).toEqual({
+      number: '1234567890123456',
+      pin: '4321',
+    });
+  });
+
   it('handles extra whitespace between tokens', () => {
     expect(parseCodeAndPin('  1234567890123456\t\n 001122  ')).toEqual({
       number: '1234567890123456',
@@ -55,9 +62,10 @@ describe('parseCodeAndPin', () => {
     });
   });
 
-  it('returns null for code-only or non-6-digit PINs', () => {
+  it('returns null for code-only or non-4-to-6-digit PINs', () => {
     expect(parseCodeAndPin('ONLYCODE123')).toBeNull();
-    expect(parseCodeAndPin('1234567890123456 1234')).toBeNull();
+    expect(parseCodeAndPin('1234567890123456 123')).toBeNull();
+    expect(parseCodeAndPin('1234567890123456 1234567')).toBeNull();
     expect(parseCodeAndPin('1234567890123456 ABCDEF')).toBeNull();
     expect(parseCodeAndPin('A B C')).toBeNull();
   });

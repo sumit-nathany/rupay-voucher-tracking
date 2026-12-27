@@ -238,7 +238,7 @@ async function main() {
     const parsed = parseCodeAndPin(plaintext);
     if (!parsed) {
       out.status = 'skipped_no_pin';
-      out.note = 'No 6-digit PIN (not eligible for Woohoo wallet)';
+      out.note = 'No 4-6 digit numeric PIN (not eligible for Woohoo wallet)';
       counts.skipped_no_pin++;
       csvRows.push(out);
       continue;

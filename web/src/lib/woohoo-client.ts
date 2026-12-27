@@ -93,13 +93,14 @@ export interface AddCardToWalletResult {
 
 /**
  * Splits a decrypted voucher string into `{ number, pin }` only when it is
- * exactly two whitespace-separated tokens and the second token is a 6-digit PIN.
+ * exactly two whitespace-separated tokens and the second token is a 4–6 digit
+ * numeric PIN (e.g. 6 digits for most brands, 4 digits for Decathlon).
  */
 export function parseCodeAndPin(plaintext: string): { number: string; pin: string } | null {
   const parts = plaintext.trim().split(/\s+/);
   if (parts.length !== 2) return null;
   const [number, pin] = parts;
-  if (!number || !pin || !/^\d{6}$/.test(pin)) return null;
+  if (!number || !pin || !/^\d{4,6}$/.test(pin)) return null;
   return { number, pin };
 }
 
