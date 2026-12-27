@@ -516,9 +516,13 @@ export class MockTelegramClient implements TelegramClient {
   }
 }
 
+let searchedEnvFiles = false;
+
 export function getTelegramToken(): string | null {
   if (process.env.TELEGRAM_BOT_TOKEN) return process.env.TELEGRAM_BOT_TOKEN;
   if (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') return null;
+  if (searchedEnvFiles) return null;
+  searchedEnvFiles = true;
   try {
     for (const p of [
       path.resolve(process.cwd(), 'web/.env.prod'),

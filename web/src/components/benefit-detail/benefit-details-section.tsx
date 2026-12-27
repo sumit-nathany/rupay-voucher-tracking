@@ -95,7 +95,6 @@ export function DetailsSection({ inst, editable, applied, reload }: DetailsSecti
       setForm(toForm(v));
       setEditing(false);
       applied(v);
-      void reload();
       restore();
     } catch (err) {
       setServerError(errorMessage(err));

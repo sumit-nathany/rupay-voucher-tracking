@@ -58,7 +58,20 @@ export function CatalogAdmin({
   const tabs = variants;
   const [selected, setSelected] = React.useState(tabs[0]?.id ?? '');
   const current = tabs.find((v) => v.id === selected) ?? tabs[0];
-  const countFor = (id: string) => types.filter((t) => t.variantId === id).length;
+  const typesByVariant = React.useMemo(() => {
+    const map = new Map<string, TypeRow[]>();
+    for (const t of types) {
+      if (!t.variantId) continue;
+      let list = map.get(t.variantId);
+      if (!list) {
+        list = [];
+        map.set(t.variantId, list);
+      }
+      list.push(t);
+    }
+    return map;
+  }, [types]);
+  const countFor = (id: string) => typesByVariant.get(id)?.length ?? 0;
 
   return (
     <div className="flex flex-col gap-6">
@@ -88,7 +101,7 @@ export function CatalogAdmin({
           mode={mode}
           variant={current}
           variants={variants}
-          types={types.filter((t) => t.variantId === current.id)}
+          types={typesByVariant.get(current.id) ?? []}
           benefitCountByTypeId={benefitCountByTypeId}
         />
       )}

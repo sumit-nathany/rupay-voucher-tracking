@@ -7,6 +7,13 @@ import { EmptyState } from '@/components/layout/empty-state';
 import type { AttemptView } from '@/domain/automation';
 import { ResolveUncertainDialog } from './resolve-uncertain-dialog';
 
+const ATTEMPT_DATE_FORMAT = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
 export function AttemptsHistorySection({ attempts }: { attempts: AttemptView[] }) {
   const [resolvingAttempt, setResolvingAttempt] = useState<AttemptView | null>(null);
 
@@ -52,12 +59,7 @@ export function AttemptsHistorySection({ attempts }: { attempts: AttemptView[] }
               </thead>
               <tbody className="divide-y divide-border/40">
                 {attempts.map((att) => {
-                  const dateStr = new Date(att.reservedAt).toLocaleString('en-IN', {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  });
+                  const dateStr = ATTEMPT_DATE_FORMAT.format(new Date(att.reservedAt));
 
                   return (
                     <tr key={att.id} className="hover:bg-muted/20 transition-colors">

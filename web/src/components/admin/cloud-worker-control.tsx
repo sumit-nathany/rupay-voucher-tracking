@@ -28,6 +28,19 @@ import {
   toggleAdminWorkspaceAutomationAction,
 } from '@/actions/admin-worker';
 
+const IST_TIME_FORMAT = new Intl.DateTimeFormat('en-IN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: true,
+  timeZone: 'Asia/Kolkata',
+});
+
+const IST_DATE_FORMAT = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'Asia/Kolkata',
+});
+
 function formatIST(isoString?: string | null): string {
   if (!isoString) return '—';
   try {
@@ -40,18 +53,8 @@ function formatIST(isoString?: string | null): string {
     tomorrow.setDate(tomorrow.getDate() + 1);
     const isTomorrow = d.toDateString() === tomorrow.toDateString();
 
-    const timeStr = d.toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-      timeZone: 'Asia/Kolkata',
-    });
-
-    const dateStr = d.toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      timeZone: 'Asia/Kolkata',
-    });
+    const timeStr = IST_TIME_FORMAT.format(d);
+    const dateStr = IST_DATE_FORMAT.format(d);
 
     const prefix = isToday ? 'Today' : isTomorrow ? 'Tomorrow' : dateStr;
     return `${prefix} at ${timeStr} IST`;

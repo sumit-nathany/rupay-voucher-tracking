@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, createContext, useContext, useEffect, useState, useTransition } from 'react';
+import React, { Suspense, createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 interface NavigationProgressContextValue {
@@ -49,21 +49,29 @@ export function NavigationProgressProvider({ children }: { children: React.React
     return () => clearTimeout(timer);
   }, [navigatingHref]);
 
-  const startNavigation = (href: string) => {
-    if (href === pathname) {
-      // Already on this page
-      return;
-    }
-    setNavigatingHref(href);
-    startTransition(() => {
-      router.push(href);
-    });
-  };
+  const startNavigation = useCallback(
+    (href: string) => {
+      if (href === pathname) {
+        // Already on this page
+        return;
+      }
+      setNavigatingHref(href);
+      startTransition(() => {
+        router.push(href);
+      });
+    },
+    [pathname, router],
+  );
 
   const isNavigating = Boolean(navigatingHref || isPending);
 
+  const value = useMemo(
+    () => ({ navigatingHref, isNavigating, startNavigation }),
+    [navigatingHref, isNavigating, startNavigation],
+  );
+
   return (
-    <NavigationProgressContext.Provider value={{ navigatingHref, isNavigating, startNavigation }}>
+    <NavigationProgressContext.Provider value={value}>
       <Suspense fallback={null}>
         <SearchParamsNavigationReset onReset={clearNavigating} />
       </Suspense>

@@ -15,6 +15,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
+const IN_DATE_FORMAT = new Intl.DateTimeFormat('en-IN');
+
 export interface ReminderOverviewData {
   settings: WorkspaceNotificationSettingsView;
   holders: HolderNotificationPreferenceView[];
@@ -230,7 +232,7 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
                     {l.reminderType} ({l.daysBefore ?? 0}d) · {l.channel ?? 'in_app'}
                   </span>
                   <span className="font-mono text-[11px]">
-                    {l.sentAt ? new Date(l.sentAt).toLocaleDateString('en-IN') : ''}
+                    {l.sentAt ? IN_DATE_FORMAT.format(new Date(l.sentAt)) : ''}
                   </span>
                 </li>
               ))}

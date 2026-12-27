@@ -36,9 +36,7 @@ export function calendarQuarterForDate(todayStr: string): ViewedPeriod & { kind:
 
 /** Current calendar date in Asia/Kolkata as 'YYYY-MM-DD'. `now` is injectable for tests. */
 export function today(now: Date = new Date()): string {
-  const parts = IST_DATE.formatToParts(now);
-  const get = (t: string) => parts.find((p) => p.type === t)!.value;
-  return `${get('year')}-${get('month')}-${get('day')}`;
+  return IST_DATE.format(now);
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
