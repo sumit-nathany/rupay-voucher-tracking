@@ -123,4 +123,38 @@ describe('workspace-cache', () => {
     await getOrSetDeskEmptyCache(dbB, 'ws-1', compute, 5000);
     expect(compute).toHaveBeenCalledTimes(2);
   });
+
+  it('evicts oldest entries once MAX_ENTRIES (500) is exceeded', async () => {
+    const fakeDb = { id: 'db-bounded' } as unknown as Database;
+    const compute = vi.fn().mockResolvedValue(true);
+
+    for (let i = 0; i < 550; i++) {
+      await getOrSetDeskEmptyCache(fakeDb, `ws-${i}`, compute, 60_000);
+    }
+    expect(compute).toHaveBeenCalledTimes(550);
+
+    // Newest entry (ws-549) must still be cached
+    await getOrSetDeskEmptyCache(fakeDb, 'ws-549', compute, 60_000);
+    expect(compute).toHaveBeenCalledTimes(550);
+
+    // Oldest entry (ws-0) must have been evicted and recomputed
+    await getOrSetDeskEmptyCache(fakeDb, 'ws-0', compute, 60_000);
+    expect(compute).toHaveBeenCalledTimes(551);
+  });
+
+  it('sweeps expired entries lazily without retaining them indefinitely', async () => {
+    const fakeDb = { id: 'db-sweep' } as unknown as Database;
+    const compute = vi.fn().mockResolvedValue(false);
+
+    // Seed one live entry, then insert > SWEEP_THRESHOLD expired entries
+    await getOrSetDeskEmptyCache(fakeDb, 'ws-live', compute, 60_000);
+    for (let i = 0; i < 400; i++) {
+      await getOrSetDeskEmptyCache(fakeDb, `ws-exp-${i}`, compute, -1);
+    }
+
+    // Live entry must remain cached after sweep
+    const callsBefore = compute.mock.calls.length;
+    await getOrSetDeskEmptyCache(fakeDb, 'ws-live', compute, 60_000);
+    expect(compute).toHaveBeenCalledTimes(callsBefore);
+  });
 });

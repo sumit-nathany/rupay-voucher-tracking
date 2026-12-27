@@ -105,4 +105,31 @@ describe('crypto-keyring', () => {
       ),
     ).toThrow('Failed to decrypt');
   });
+
+  it('memoizes parsed keys and invalidates immediately when env vars change', () => {
+    process.env.VOUCHER_ENCRYPTION_KEY = key1;
+    const primary1a = getPrimaryKey('VOUCHER_ENCRYPTION_KEY');
+    const primary1b = getPrimaryKey('VOUCHER_ENCRYPTION_KEY');
+    const ring1a = getKeyring('VOUCHER_ENCRYPTION_KEY');
+    const ring1b = getKeyring('VOUCHER_ENCRYPTION_KEY');
+    expect(primary1b).toBe(primary1a);
+    expect(ring1b).toBe(ring1a);
+    expect(primary1a.fingerprint).toBe(getKeyFingerprint(parseKeyBuffer(key1)!));
+
+    // Rotating VOUCHER_ENCRYPTION_KEY must immediately invalidate both caches
+    process.env.VOUCHER_ENCRYPTION_KEY = key2;
+    const primary2 = getPrimaryKey('VOUCHER_ENCRYPTION_KEY');
+    const ring2 = getKeyring('VOUCHER_ENCRYPTION_KEY');
+    expect(primary2).not.toBe(primary1a);
+    expect(primary2.fingerprint).toBe(getKeyFingerprint(parseKeyBuffer(key2)!));
+    expect(ring2).not.toBe(ring1a);
+    expect(ring2.map((k) => k.fingerprint)).toEqual([primary2.fingerprint]);
+
+    // Adding a fallback key to ENCRYPTION_KEYRING must invalidate keyring cache
+    process.env.ENCRYPTION_KEYRING = key3;
+    const ring3 = getKeyring('VOUCHER_ENCRYPTION_KEY');
+    expect(ring3).not.toBe(ring2);
+    expect(ring3.length).toBe(2);
+    expect(ring3[1].fingerprint).toBe(getKeyFingerprint(parseKeyBuffer(key3)!));
+  });
 });

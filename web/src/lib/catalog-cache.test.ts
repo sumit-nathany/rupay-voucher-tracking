@@ -62,4 +62,36 @@ describe('catalog in-memory caching (catalog-cache)', () => {
     expect(res2).toBe(2);
     expect(computeFn).toHaveBeenCalledTimes(2);
   });
+
+  it('evicts oldest entries once MAX_ENTRIES (500) is exceeded', async () => {
+    const db = { id: 'db-bounded' } as unknown as Database;
+    const computeFn = vi.fn().mockImplementation(async () => 'val');
+
+    for (let i = 0; i < 550; i++) {
+      await getOrSetCatalogCache(db, `k-${i}`, computeFn, 60_000);
+    }
+    expect(computeFn).toHaveBeenCalledTimes(550);
+
+    // Newest entry (k-549) must still be cached
+    await getOrSetCatalogCache(db, 'k-549', computeFn, 60_000);
+    expect(computeFn).toHaveBeenCalledTimes(550);
+
+    // Oldest entry (k-0) must have been evicted and recomputed
+    await getOrSetCatalogCache(db, 'k-0', computeFn, 60_000);
+    expect(computeFn).toHaveBeenCalledTimes(551);
+  });
+
+  it('sweeps expired entries lazily while preserving live entries', async () => {
+    const db = { id: 'db-sweep' } as unknown as Database;
+    const computeFn = vi.fn().mockImplementation(async () => 'ok');
+
+    await getOrSetCatalogCache(db, 'live-key', computeFn, 60_000);
+    for (let i = 0; i < 400; i++) {
+      await getOrSetCatalogCache(db, `exp-${i}`, computeFn, -1);
+    }
+
+    const callsBefore = computeFn.mock.calls.length;
+    await getOrSetCatalogCache(db, 'live-key', computeFn, 60_000);
+    expect(computeFn).toHaveBeenCalledTimes(callsBefore);
+  });
 });
