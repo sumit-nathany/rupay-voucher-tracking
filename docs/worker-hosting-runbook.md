@@ -1,8 +1,7 @@
 # Worker Hosting Runbook — Google Cloud Run
 
-Operational guide for the automated ordering worker. The **decisions** behind
-it are in `docs/automated-rupay-ordering-requirements.md` §8 and
-`docs/automated-rupay-ordering-implementation-plan.md` §8; this file is the
+Operational guide for the automated ordering worker. The **architecture** behind
+it is in `docs/automated-rupay-ordering-architecture.md`; this file is the
 "how do I actually operate it" companion.
 
 > **Deploy with `worker/infra/` scripts, not by hand.** The scripts are
@@ -177,7 +176,7 @@ with, so a deploy can never interrupt an order in flight.
 ## 4. Validate before enabling the schedule
 
 **Do not skip this.** The rollout sequence in
-`docs/automated-rupay-ordering-implementation-plan.md` §11 requires the
+The deployment checklist requires the
 schedule to be created paused and validated first.
 
 ```bash

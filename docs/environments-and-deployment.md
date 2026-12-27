@@ -75,7 +75,7 @@ The automated ordering worker is **not** part of the Vercel deployment — it is
 | Pre-Production | Cloud Run Job `rupay-order-worker-preprod` in `asia-south1` | Cloud Scheduler, hourly | Supabase Pre-Prod (`:6543` pooler) |
 | Local | `npm run batch:local` / `npm run daemon:local` from `worker/` | Manual | Local `.env.local` database |
 
-Each execution is a batch: it orders whatever is eligible right now, records the outcome, and exits. It holds no state between runs. See `docs/automated-rupay-ordering-requirements.md` §8 for the hosting requirements and `docs/automated-rupay-ordering-implementation-plan.md` §8 for the deployment details.
+Each execution is a batch: it orders whatever is eligible right now, records the outcome, and exits. It holds no state between runs. See `docs/automated-rupay-ordering-architecture.md` and `docs/worker-hosting-runbook.md` for architecture and deployment details.
 
 ---
 
@@ -216,7 +216,7 @@ PASS: no app table is readable or insertable via PostgREST.
 
 ## 8. Ordering Worker Hosting (Google Cloud)
 
-The ordering worker runs as a **Google Cloud Run Job** in `asia-south1` (Mumbai), triggered **hourly** by Cloud Scheduler in `Asia/Kolkata`. Rationale and the full decision are in `docs/review-history.md` (RH#15); the requirements are in `docs/automated-rupay-ordering-requirements.md` §8 and the deployment detail in `docs/automated-rupay-ordering-implementation-plan.md` §8.
+The ordering worker runs as a **Google Cloud Run Job** in `asia-south1` (Mumbai), triggered **hourly** by Cloud Scheduler in `Asia/Kolkata`. Rationale and the full decision are in `docs/review-history.md` (RH#15); architecture and deployment details live in `docs/automated-rupay-ordering-architecture.md` and `docs/worker-hosting-runbook.md`.
 
 ### 8.1 Google Cloud project layout
 

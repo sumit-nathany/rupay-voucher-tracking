@@ -23,4 +23,5 @@ Scoped rules for the automated RuPay ordering worker (`worker/`). Global rules &
 - Required env vars: `WORKER_DATABASE_URL` (or `DATABASE_URL`), `PORTAL_CREDENTIAL_ENCRYPTION_KEY`, `CAPTCHA_SERVICE_URL` (external ReCaptcha Solver Cloud Run service — worker never solves CAPTCHAs itself), `RECAPTCHA_SOLVER_KEY`, `GEMINI_API_KEY`, `HEADLESS`, `USE_BROWSER_RUNNER`.
 - Portal credentials live encrypted in Postgres and are decrypted per account at runtime (no file-based sessions).
 - Deployment & ops: [../docs/worker-hosting-runbook.md](../docs/worker-hosting-runbook.md) and `.github/workflows/worker-deploy.yml`.
+- **GCP project boundary:** Deploy the worker to `rupay-order-worker-prod` — **never** into `rupay-solver-prod` (reserved exclusively for the external ReCaptcha Solver service).
 - Logs: `npm run logs` / `npm run logs:tail`. Never log OTPs, phone numbers, voucher codes, or booking IDs.

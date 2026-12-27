@@ -22,7 +22,7 @@ RuPay limits ordering to **1 benefit per portal account per 24h**, so users trac
 - Quarter-aware instance tracking with carry-forward for half-yearly/annual benefits, server-side pagination/filtering, bulk status updates, and "Needs attention" saved views.
 - Mobile-friendly **Wallet** (`/wallet`): unused (`Coupon Received`, unsold) coupons with category/merchant chips & search; shows merchant, value, masked code with on-demand **Reveal** → **Copy**, and one-tap **Mark as used** (with undo).
 - **Reminders & attention centre:** expiry, order-lapse, stale-order reminders; Telegram/email channels + `/profile` prefs + in-app attention bell.
-- Optional portal ordering automation (see [docs/automated-rupay-ordering-requirements.md](docs/automated-rupay-ordering-requirements.md)).
+- Optional portal ordering automation (see [docs/automated-rupay-ordering-architecture.md](docs/automated-rupay-ordering-architecture.md)).
 
 **Deferred / out of scope:**
 - Voucher-delivery email ingestion ([docs/voucher-email-ingestion-requirements.md](docs/voucher-email-ingestion-requirements.md)).

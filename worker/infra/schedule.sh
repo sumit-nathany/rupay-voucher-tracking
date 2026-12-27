@@ -4,7 +4,7 @@
 #
 # The schedule is created PAUSED. Enable it only after a manual run has been
 # validated (see the rollout sequence in
-# docs/automated-rupay-ordering-implementation-plan.md §11).
+# docs/worker-hosting-runbook.md).
 #
 # Usage:
 #   worker/infra/schedule.sh --dry-run

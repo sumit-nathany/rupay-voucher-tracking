@@ -30,11 +30,10 @@ Quick map of `docs/` so agents only read what is relevant and authoritative.
 | [scaling-and-public-launch-strategy.md](scaling-and-public-launch-strategy.md) | Roadmap for moving from invite-only to public SaaS. |
 | [scalability-and-10k-architecture-blueprint.md](scalability-and-10k-architecture-blueprint.md) | Target architecture for ~10K users. |
 
-## Historical / Reconciled / Point-in-time
+## Historical / Reference tools
 
 | File | Purpose |
 |---|---|
-| [automated-rupay-ordering-requirements.md](automated-rupay-ordering-requirements.md) | Original pre-build ordering requirements (ordering is now merged on `main`). |
-| [automated-rupay-ordering-implementation-plan.md](automated-rupay-ordering-implementation-plan.md) | Original pre-build ordering plan (36 KB; check code for live behavior). |
-| [worker-scheduler-not-deployed.md](worker-scheduler-not-deployed.md) | Point-in-time note (2026-10-23) on Cloud Scheduler status. |
 | [REVIEW_PROMPT.md](REVIEW_PROMPT.md) | Reusable external spec-review prompt harness. |
+
+*(Pre-build ordering proposals and the 2026-10-23 scheduler snapshot were pruned; retrieve from git history if needed.)*

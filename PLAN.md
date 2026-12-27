@@ -41,4 +41,3 @@ Dual DB environments (prod `kdtkvzbkppdqjjqzinbi` vs preprod `vxqexizifbzknsscic
 
 - **Inactive card / card-type stale `Not Ordered` instances:** currently skipped by generation and left as `Not Ordered` by the sweep (`RH#4`). Revisit if confusing.
 - **Missing-expiry nudge:** candidate 4th reminder type for `Coupon Received` instances with no expiry date.
-- **Worker scheduler state:** verify current status in [docs/worker-scheduler-not-deployed.md](docs/worker-scheduler-not-deployed.md).

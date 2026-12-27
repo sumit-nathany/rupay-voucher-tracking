@@ -4,7 +4,7 @@
 > existing portal-account automation model; it does not authorize a production
 > email receiver until its implementation plan and provider choice are approved.
 > **Depends on:** [REQUIREMENTS.md](../REQUIREMENTS.md) for tenancy and voucher
-> security, and [automated-rupay-ordering-requirements.md](./automated-rupay-ordering-requirements.md)
+> security, and [automated-rupay-ordering-architecture.md](./automated-rupay-ordering-architecture.md)
 > for portal-account semantics.
 
 ## 1. Goal

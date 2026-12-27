@@ -32,6 +32,8 @@ Multi-tenant RuPay card benefit tracker (Indian card network). Shared catalog of
 ## Commands
 
 ```bash
+./scripts/verify.sh [web|worker|all]   # run full verification loop
+
 # web/
 npm run dev | build | test | lint
 npm run db:generate            # after editing web/src/db/schema.ts

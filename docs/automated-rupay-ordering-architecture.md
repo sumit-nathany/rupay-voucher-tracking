@@ -1,6 +1,6 @@
 # Automated RuPay Ordering — Architecture & Operational Runbook
 
-> **Context:** Architectural specification, discovery findings, and operational guide for the automated RuPay voucher ordering subsystem. Supplements [automated-rupay-ordering-requirements.md](./automated-rupay-ordering-requirements.md) and [automated-rupay-ordering-implementation-plan.md](./automated-rupay-ordering-implementation-plan.md).
+> **Context:** Architectural specification, discovery findings, and operational guide for the automated RuPay voucher ordering subsystem. Companion runbook: [worker-hosting-runbook.md](./worker-hosting-runbook.md).
 
 ---
 
@@ -115,7 +115,7 @@ The web application header (`web/src/components/automation/automation-header.tsx
 
 ### 4.1 Per-Account Profile Isolation (local development only)
 
-The deployed job logs in fresh on every execution and keeps no browser profile, cookie jar, or session state between runs (see [implementation-plan.md §7.2](./automated-rupay-ordering-implementation-plan.md)). The per-account profile directory is therefore a **local development convenience only**, never written by the deployed job.
+The deployed job logs in fresh on every execution and keeps no browser profile, cookie jar, or session state between runs. The per-account profile directory is therefore a **local development convenience only**, never written by the deployed job.
 
 For local runs, to avoid re-solving Google reCAPTCHA every time:
 1. Each portal account uses an independent persistent user profile directory on disk:
