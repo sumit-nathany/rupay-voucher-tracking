@@ -89,7 +89,7 @@ async function runLoginHelper() {
   const page: Page = context.pages().length > 0 ? context.pages()[0] : await context.newPage();
 
   console.log('Navigating to RuPay Select portal...');
-  await page.goto('https://rupayselect.truztee.com/#/offers', { waitUntil: 'networkidle' });
+  await page.goto('https://rupayselect.truztee.com/#/offers', { waitUntil: 'domcontentloaded' });
 
   // Check if session is already active
   const cookies = await context.cookies();

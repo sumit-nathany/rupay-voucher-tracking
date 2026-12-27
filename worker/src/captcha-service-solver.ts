@@ -36,28 +36,35 @@ export const PORTAL_SITEKEY = '6Ldhf84rAAAAAFx1OwOS2HfC7cMutRGcBmi0WPCF';
  * We try each in turn. If all fail, we fall back to the portal's known sitekey.
  */
 async function extractSiteKey(page: Page): Promise<string | null> {
-  // Wait for the reCAPTCHA widget to appear on the page.
+  const readSiteKey = () =>
+    page.evaluate(() => {
+      const el = document.querySelector('[data-sitekey]') as HTMLElement | null;
+      if (el) return el.getAttribute('data-sitekey');
+
+      const iframe = document.querySelector(
+        'iframe[src*="google.com/recaptcha"]',
+      ) as HTMLIFrameElement | null;
+      const match = iframe?.src?.match(/[?&]k=([^&]+)/);
+      if (match) return match[1];
+
+      return null;
+    });
+
+  // Fast path: check DOM immediately (0ms wait) before waiting for selectors.
+  const immediate = await readSiteKey();
+  if (immediate) return immediate;
+
+  // Brief wait for the reCAPTCHA widget to attach before falling back to PORTAL_SITEKEY.
   try {
     await page.waitForSelector('.g-recaptcha, [data-sitekey], iframe[src*="google.com/recaptcha"]', {
       state: 'attached',
-      timeout: 15000,
+      timeout: 1500,
     });
   } catch {
     // Widget didn't appear within the timeout; fall through to known sitekey.
   }
 
-  return page.evaluate(() => {
-    const el = document.querySelector('[data-sitekey]') as HTMLElement | null;
-    if (el) return el.getAttribute('data-sitekey');
-
-    const iframe = document.querySelector(
-      'iframe[src*="google.com/recaptcha"]',
-    ) as HTMLIFrameElement | null;
-    const match = iframe?.src?.match(/[?&]k=([^&]+)/);
-    if (match) return match[1];
-
-    return null;
-  });
+  return readSiteKey();
 }
 
 /**
