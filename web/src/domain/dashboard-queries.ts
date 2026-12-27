@@ -33,7 +33,7 @@ async function queryPeriodSummaryGroups(ctx: Ctx, where: SQL | undefined) {
   const lapsedExpr = sql<boolean>`(${benefitInstances.orderStatus} = 'Not Ordered' AND ${benefitInstances.periodEnd} < ${ctx.today})`;
   const soldExpr = sql<boolean>`(${benefitInstances.soldFor} IS NOT NULL)`;
   const couponExpiredExpr = sql<boolean>`(${benefitInstances.orderStatus} = 'Coupon Received' AND ${benefitInstances.soldFor} IS NULL AND ${benefitInstances.expiryDate} IS NOT NULL AND ${benefitInstances.expiryDate} < ${ctx.today})`;
-  const hasPortalRefusalExpr = sql<boolean>`(${benefitInstances.portalRefusal} IS NOT NULL)`;
+  const hasPortalRefusalExpr = sql<boolean>`(${benefitInstances.portalRefusal} IS NOT NULL AND ${benefitInstances.portalRefusal} <> '')`;
 
   const inner = withValuationJoins(
     ctx.db

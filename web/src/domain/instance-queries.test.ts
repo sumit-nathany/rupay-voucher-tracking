@@ -914,6 +914,154 @@ describe('discount coupons', () => {
       expect(awaiting.every((x) => x.status === 'Ordered but Coupon not received' && x.orderDate != null)).toBe(true);
       expect(lapsed.every((x) => x.status === 'Not Ordered' && x.lapsed)).toBe(true);
     });
+
+    it('preserves SQL/JS parity for offer_kind=NULL, cab/golf overrides, chosen options, and override NULL provider', async () => {
+      const wsId = randomUUID();
+      await db.insert(workspaces).values({ id: wsId, name: 'Parity WS' });
+      const ctx: Ctx = { userId: randomUUID(), workspaceId: wsId, role: 'admin', db, today: '2026-07-10' };
+      const [h] = await db.insert(cardHolders).values({ workspaceId: wsId, name: 'Parity Holder' }).returning();
+      const [c] = await db
+        .insert(cards)
+        .values({ workspaceId: wsId, holderId: h.id, bankCardTypeId: typeId, displayName: 'Parity Card', lastDigits: '4242', trackingFrom: '2026-01-01' })
+        .returning();
+
+      const mkCat = async (type: string, provider: string | null, name: string, offerKind: 'voucher' | 'discount', value = '200.00') => {
+        const [b] = await db.insert(benefits).values({ bankCardTypeId: typeId }).returning();
+        const [v] = await db
+          .insert(benefitCatalogVersions)
+          .values({
+            benefitId: b.id,
+            benefitType: type,
+            benefitProvider: provider,
+            exactBenefit: name,
+            frequency: 'Quarterly',
+            defaultCashValue: value,
+            offerKind,
+            effectiveFrom: '2026-01-01',
+          })
+          .returning();
+        return { benefitId: b.id, versionId: v.id };
+      };
+
+      const catalogVoucher = await mkCat('Shopping', 'Myntra', 'Myntra Gift Card', 'voucher', '300.00');
+      const catalogDiscount = await mkCat('Movies', 'BookMyShow', 'Movie Offer', 'discount', '250.00');
+      const cabStoredDiscount = await mkCat('Cab', 'Uber', 'Uber Ride Voucher', 'discount', '100.00');
+      const golfStoredVoucher = await mkCat('Golf', 'Truztee Golf', 'Golf Lesson', 'voucher', '1000.00');
+      const pickOneParent = await mkCat('Shopping', 'Generic', 'Pick One Reward', 'voucher', '400.00');
+      const [optDiscount] = await db
+        .insert(catalogTables.benefitOptions)
+        .values({
+          versionId: pickOneParent.versionId,
+          provider: 'MakeMyTrip',
+          offerName: 'MMT Flight Offer',
+          cashValue: '600.00',
+        })
+        .returning();
+
+      const [ovNullProv] = await db
+        .insert(cardBenefitOverrides)
+        .values({
+          workspaceId: wsId,
+          cardId: c.id,
+          bankCardTypeId: typeId,
+          kind: 'add',
+          benefitType: 'Wellness',
+          benefitProvider: null,
+          exactBenefit: 'Spa Voucher 500',
+          frequency: 'Quarterly',
+          instanceCount: 1,
+          defaultCashValue: '500.00',
+          offerKind: 'voucher',
+        })
+        .returning();
+
+      const [ovNullDiscount] = await db
+        .insert(cardBenefitOverrides)
+        .values({
+          workspaceId: wsId,
+          cardId: c.id,
+          bankCardTypeId: typeId,
+          kind: 'add',
+          benefitType: 'Travel',
+          benefitProvider: 'EaseMyTrip',
+          exactBenefit: '15% Instant Discount on Flights',
+          frequency: 'Quarterly',
+          instanceCount: 1,
+          defaultCashValue: '500.00',
+          offerKind: 'discount',
+        })
+        .returning();
+
+      await db.insert(benefitInstances).values([
+        { workspaceId: wsId, cardId: c.id, bankCardTypeId: typeId, benefitId: catalogVoucher.benefitId, generatedFromVersion: catalogVoucher.versionId, periodStart: q3.start, periodEnd: q3.end, periodLabel: q3.label, orderDeadline: q3.end, orderStatus: 'Not Ordered', instanceNumber: 1 },
+        { workspaceId: wsId, cardId: c.id, bankCardTypeId: typeId, benefitId: catalogDiscount.benefitId, generatedFromVersion: catalogDiscount.versionId, periodStart: q3.start, periodEnd: q3.end, periodLabel: q3.label, orderDeadline: q3.end, orderStatus: 'Not Ordered', instanceNumber: 2 },
+        { workspaceId: wsId, cardId: c.id, bankCardTypeId: typeId, overrideId: ovNullDiscount.id, periodStart: q3.start, periodEnd: q3.end, periodLabel: q3.label, orderDeadline: q3.end, orderStatus: 'Not Ordered', instanceNumber: 3 },
+        { workspaceId: wsId, cardId: c.id, bankCardTypeId: typeId, benefitId: cabStoredDiscount.benefitId, generatedFromVersion: cabStoredDiscount.versionId, periodStart: q3.start, periodEnd: q3.end, periodLabel: q3.label, orderDeadline: q3.end, orderStatus: 'Ordered but Coupon not received', orderDate: '2026-07-01', instanceNumber: 4 },
+        { workspaceId: wsId, cardId: c.id, bankCardTypeId: typeId, benefitId: golfStoredVoucher.benefitId, generatedFromVersion: golfStoredVoucher.versionId, periodStart: q3.start, periodEnd: q3.end, periodLabel: q3.label, orderDeadline: q3.end, orderStatus: 'Not Ordered', instanceNumber: 5 },
+        { workspaceId: wsId, cardId: c.id, bankCardTypeId: typeId, benefitId: pickOneParent.benefitId, generatedFromVersion: pickOneParent.versionId, chosenOptionId: optDiscount.id, periodStart: q3.start, periodEnd: q3.end, periodLabel: q3.label, orderDeadline: q3.end, orderStatus: 'Not Ordered', instanceNumber: 6 },
+        { workspaceId: wsId, cardId: c.id, bankCardTypeId: typeId, overrideId: ovNullProv.id, periodStart: q3.start, periodEnd: q3.end, periodLabel: q3.label, orderDeadline: q3.end, orderStatus: 'Coupon Received', expiryDate: '2026-07-15', instanceNumber: 7 },
+        { workspaceId: wsId, cardId: c.id, bankCardTypeId: typeId, benefitId: catalogVoucher.benefitId, generatedFromVersion: catalogVoucher.versionId, periodStart: q2.start, periodEnd: q2.end, periodLabel: q2.label, orderDeadline: q2.end, orderStatus: 'Not Ordered', portalRefusal: 'benefit_unavailable', instanceNumber: 8 },
+        { workspaceId: wsId, cardId: c.id, bankCardTypeId: typeId, benefitId: catalogVoucher.benefitId, generatedFromVersion: catalogVoucher.versionId, periodStart: q3.start, periodEnd: q3.end, periodLabel: q3.label, orderDeadline: q3.end, orderStatus: 'Coupon Received', soldFor: '250.00', expiryDate: '2026-07-01', instanceNumber: 9 },
+        { workspaceId: wsId, cardId: c.id, bankCardTypeId: typeId, benefitId: catalogVoucher.benefitId, generatedFromVersion: catalogVoucher.versionId, periodStart: q3.start, periodEnd: q3.end, periodLabel: q3.label, orderDeadline: q3.end, orderStatus: 'Coupon Received', expiryDate: '2026-07-05', instanceNumber: 10 },
+      ]);
+
+      const [all, vouchers, discounts] = await Promise.all([
+        listInstances(ctx, { view: Q3, scope: 'lifetime', offerFilter: 'all' }),
+        listInstances(ctx, { view: Q3, scope: 'lifetime', offerFilter: 'voucher' }),
+        listInstances(ctx, { view: Q3, scope: 'lifetime', offerFilter: 'discount' }),
+      ]);
+
+      const expectedVoucherIds = all.filter((x) => x.offerKind !== 'discount').map((x) => x.id);
+      const expectedDiscountIds = all.filter((x) => x.offerKind === 'discount').map((x) => x.id);
+      expect(vouchers.map((x) => x.id)).toEqual(expectedVoucherIds);
+      expect(discounts.map((x) => x.id)).toEqual(expectedDiscountIds);
+      expect(vouchers.some((x) => x.benefitName === 'Myntra Gift Card')).toBe(true);
+      expect(vouchers.some((x) => x.benefitName === 'Spa Voucher 500')).toBe(true);
+      expect(vouchers.some((x) => x.benefitName === 'Uber Ride Voucher')).toBe(true);
+      expect(discounts.some((x) => x.benefitName === 'Movie Offer')).toBe(true);
+      expect(discounts.some((x) => x.benefitName === 'Golf Lesson')).toBe(true);
+      // Pick-one parent stores offerKind='voucher'; both SQL and JS honor stored kind unless cab/golf.
+      expect(vouchers.some((x) => x.benefitName === 'MMT Flight Offer')).toBe(true);
+
+      // Attention counts must strictly match bucket lists, including offer_kind=NULL vouchers.
+      const attCounts = await getAttentionBucketCounts(ctx);
+      const [attOrder, attExp, attAwait, attLapsed] = await Promise.all([
+        listInstances(ctx, { view: Q3, attentionBucket: 'order_now' }),
+        listInstances(ctx, { view: Q3, attentionBucket: 'expiring_soon' }),
+        listInstances(ctx, { view: Q3, attentionBucket: 'awaiting_coupon' }),
+        listInstances(ctx, { view: Q3, attentionBucket: 'lapsed' }),
+      ]);
+      expect(attCounts.order_now).toBe(attOrder.length);
+      expect(attCounts.expiring_soon).toBe(attExp.length);
+      expect(attCounts.awaiting_coupon).toBe(attAwait.length);
+      expect(attCounts.lapsed).toBe(attLapsed.length);
+      expect(attCounts.total).toBe(attOrder.length + attExp.length + attAwait.length + attLapsed.length);
+
+      // Dashboard SQL aggregation must match JS computation over listInstances(offerFilter: 'all').
+      const q3Items = await listInstances(ctx, { view: Q3, offerFilter: 'all' });
+      const summary = await getDashboardPeriodSummary(ctx, Q3);
+      expect(summary.isDeskEmpty).toBe(false);
+      expect(summary.totalCount).toBe(q3Items.filter((x) => x.status !== 'Skipped' && x.status !== 'Withdrawn').length);
+      expect(summary.soldValue).toBe(250);
+      expect(summary.expiredCouponCount).toBe(1);
+      expect(summary.actionValues.needOrderCount).toBe(
+        q3Items.filter((x) => x.offerKind !== 'discount' && x.status === 'Not Ordered' && !x.lapsed && !x.portalRefusal).length,
+      );
+
+      // Empty period with existing card has isDeskEmpty === false.
+      const emptyPeriod = await getDashboardPeriodSummary(ctx, { kind: 'quarter', year: 2024, quarter: 1 });
+      expect(emptyPeriod.totalCount).toBe(0);
+      expect(emptyPeriod.isDeskEmpty).toBe(false);
+
+      // listInstancesPage handles offset >= total, empty page 1, and special LIKE chars.
+      const pastEnd = await listInstancesPage(ctx, { view: Q3, scope: 'lifetime', offerFilter: 'all', limit: 5, offset: 50 });
+      expect(pastEnd.items).toEqual([]);
+      expect(pastEnd.total).toBe(all.length);
+
+      const noMatch = await listInstancesPage(ctx, { view: Q3, search: '100%_literal\\match', limit: 10, offset: 0 });
+      expect(noMatch.items).toEqual([]);
+      expect(noMatch.total).toBe(0);
+    });
   });
 });
 
