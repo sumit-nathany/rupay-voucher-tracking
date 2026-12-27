@@ -7,7 +7,7 @@
  */
 import { cache } from 'react';
 import { createServerClient } from '@supabase/ssr';
-import type { User } from '@supabase/supabase-js';
+import type { JwtPayload, SupabaseClient, User } from '@supabase/supabase-js';
 import { eq } from 'drizzle-orm';
 import { systemAdmins, workspaceMembers, workspaces } from '@/db/schema';
 import { AuthzError, type Ctx, type Database } from '@/lib/context';
@@ -102,9 +102,80 @@ export class EmailNotConfirmedError extends AuthzError {
   }
 }
 
+/** Minimal verified user identity derived from JWT claims (or authoritative getUser fallback). */
+export interface SessionUser {
+  id: string;
+  email?: string;
+  email_confirmed_at?: string;
+  user_metadata: Record<string, unknown>;
+  app_metadata: Record<string, unknown>;
+}
+
 /** Reject unconfirmed Supabase users before resolving or provisioning a workspace. */
 export function assertEmailConfirmed(user: Pick<User, 'email_confirmed_at'>): void {
   if (!user.email_confirmed_at) throw new EmailNotConfirmedError();
+}
+
+/** Construct a SessionUser from verified Supabase JWT claims returned by getClaims(). */
+export function sessionUserFromClaims(claims: JwtPayload): SessionUser {
+  const userMetadata =
+    claims.user_metadata && typeof claims.user_metadata === 'object'
+      ? (claims.user_metadata as Record<string, unknown>)
+      : {};
+  const appMetadata =
+    claims.app_metadata && typeof claims.app_metadata === 'object'
+      ? (claims.app_metadata as Record<string, unknown>)
+      : {};
+
+  let emailConfirmedAt: string | undefined;
+  if (typeof claims.email_confirmed_at === 'string' && claims.email_confirmed_at.length > 0) {
+    emailConfirmedAt = claims.email_confirmed_at;
+  } else if (userMetadata.email_verified === true) {
+    emailConfirmedAt =
+      typeof claims.iat === 'number' && Number.isFinite(claims.iat)
+        ? new Date(claims.iat * 1000).toISOString()
+        : 'verified';
+  }
+
+  return {
+    id: claims.sub,
+    email: typeof claims.email === 'string' ? claims.email : undefined,
+    email_confirmed_at: emailConfirmedAt,
+    user_metadata: userMetadata,
+    app_metadata: appMetadata,
+  };
+}
+
+/**
+ * Verify the request session locally via ES256 JWKS (`getClaims()`, ~0.8 ms cached).
+ * Falls back to authoritative `getUser()` only when the JWT omits `email_verified`
+ * and `email_confirmed_at` so confirmed users on legacy tokens are never locked out.
+ */
+export async function resolveSessionUser(
+  supabase: Pick<SupabaseClient, 'auth'>,
+): Promise<SessionUser> {
+  const { data, error } = await supabase.auth.getClaims();
+  if (error || !data?.claims?.sub) throw new AuthzError('Not authenticated');
+
+  const claimsUser = sessionUserFromClaims(data.claims);
+  if (claimsUser.email_confirmed_at) return claimsUser;
+
+  // Explicit false in JWT claims: reject immediately without a network round-trip.
+  if (claimsUser.user_metadata.email_verified === false) {
+    throw new EmailNotConfirmedError();
+  }
+
+  // Claim missing (e.g. legacy token or non-standard provider): verify authoritatively.
+  const { data: userData, error: userErr } = await supabase.auth.getUser();
+  if (userErr || !userData.user) throw new AuthzError('Not authenticated');
+  assertEmailConfirmed(userData.user);
+  return {
+    id: userData.user.id,
+    email: userData.user.email,
+    email_confirmed_at: userData.user.email_confirmed_at,
+    user_metadata: userData.user.user_metadata ?? {},
+    app_metadata: userData.user.app_metadata ?? {},
+  };
 }
 
 /** Enforce confirmed email before resolving/provisioning workspace membership. */
@@ -116,21 +187,19 @@ export async function resolveWorkspaceForUser(
   return provisionWorkspace(db, user.id);
 }
 
-/** Build Ctx and return the Supabase Auth user in one call. Throws AuthzError if unauthenticated. */
-export const getCtxAndUser = cache(async (): Promise<{ ctx: Ctx; user: User }> => {
+/** Build Ctx and return the verified session user in one call. Throws AuthzError if unauthenticated. */
+export const getCtxAndUser = cache(async (): Promise<{ ctx: Ctx; user: SessionUser }> => {
   const supabase = await createSupabaseServerClient();
-  // getUser() validates the JWT with Supabase Auth; getSession() would trust the cookie.
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) throw new AuthzError('Not authenticated');
-  assertEmailConfirmed(data.user);
+  const user = await resolveSessionUser(supabase);
+  assertEmailConfirmed(user);
   const { db } = await import('@/db');
   // Resolve workspace membership and warm the React-cached system-admin check in parallel.
   const [m] = await Promise.all([
-    resolveWorkspaceForUser(db, data.user),
-    isSystemAdmin(db, data.user.id),
+    resolveWorkspaceForUser(db, user),
+    isSystemAdmin(db, user.id),
   ]);
   return {
-    ctx: { userId: data.user.id, workspaceId: m.workspaceId, role: m.role, db, today: today() },
-    user: data.user,
+    ctx: { userId: user.id, workspaceId: m.workspaceId, role: m.role, db, today: today() },
+    user,
   };
 });

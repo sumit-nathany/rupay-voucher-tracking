@@ -100,12 +100,14 @@ export async function POST(req: NextRequest) {
       }
 
       if (data.startsWith('preorder:proceed:')) {
-        await telegram.answerCallbackQuery(callbackQueryId, 'Proceeding with order!');
         const sessionId = data.slice('preorder:proceed:'.length);
-        await db
-          .update(portalOrderPreorderSessions)
-          .set({ status: 'proceed', updatedAt: new Date() })
-          .where(eq(portalOrderPreorderSessions.id, sessionId));
+        await Promise.all([
+          telegram.answerCallbackQuery(callbackQueryId, 'Proceeding with order!'),
+          db
+            .update(portalOrderPreorderSessions)
+            .set({ status: 'proceed', updatedAt: new Date() })
+            .where(eq(portalOrderPreorderSessions.id, sessionId)),
+        ]);
 
         if (chatId && messageId) {
           await telegram.editMessageText(
@@ -119,12 +121,14 @@ export async function POST(req: NextRequest) {
 
       // Show Main Benefit Category Menu (Level 1)
       if (data.startsWith('preorder:bmenu:')) {
-        await telegram.answerCallbackQuery(callbackQueryId);
         const sessionId = data.slice('preorder:bmenu:'.length);
-        const [session] = await db
-          .select()
-          .from(portalOrderPreorderSessions)
-          .where(eq(portalOrderPreorderSessions.id, sessionId));
+        const [, [session]] = await Promise.all([
+          telegram.answerCallbackQuery(callbackQueryId),
+          db
+            .select()
+            .from(portalOrderPreorderSessions)
+            .where(eq(portalOrderPreorderSessions.id, sessionId)),
+        ]);
 
         if (!session) {
           return NextResponse.json({ status: 'session_not_found' });
@@ -193,15 +197,17 @@ export async function POST(req: NextRequest) {
 
       // User picked a Main Benefit Category
       if (data.startsWith('preorder:bpick:')) {
-        await telegram.answerCallbackQuery(callbackQueryId);
         const rest = data.slice('preorder:bpick:'.length);
         const [sessionId, idxStr] = rest.split(':');
         const benefitIdx = parseInt(idxStr, 10);
 
-        const [session] = await db
-          .select()
-          .from(portalOrderPreorderSessions)
-          .where(eq(portalOrderPreorderSessions.id, sessionId));
+        const [, [session]] = await Promise.all([
+          telegram.answerCallbackQuery(callbackQueryId),
+          db
+            .select()
+            .from(portalOrderPreorderSessions)
+            .where(eq(portalOrderPreorderSessions.id, sessionId)),
+        ]);
 
         if (!session) {
           return NextResponse.json({ status: 'session_not_found' });
@@ -312,15 +318,17 @@ export async function POST(req: NextRequest) {
 
       // User picked an option variation from Level 2
       if (data.startsWith('preorder:optpick:')) {
-        await telegram.answerCallbackQuery(callbackQueryId, 'Option confirmed!');
         const rest = data.slice('preorder:optpick:'.length);
         const [sessionId, optIdxStr] = rest.split(':');
         const optIdx = parseInt(optIdxStr, 10);
 
-        const [session] = await db
-          .select()
-          .from(portalOrderPreorderSessions)
-          .where(eq(portalOrderPreorderSessions.id, sessionId));
+        const [, [session]] = await Promise.all([
+          telegram.answerCallbackQuery(callbackQueryId, 'Option confirmed!'),
+          db
+            .select()
+            .from(portalOrderPreorderSessions)
+            .where(eq(portalOrderPreorderSessions.id, sessionId)),
+        ]);
 
         if (!session) {
           return NextResponse.json({ status: 'session_not_found' });
@@ -371,12 +379,14 @@ export async function POST(req: NextRequest) {
 
       // Return to main pre-order interactive view
       if (data.startsWith('preorder:return:')) {
-        await telegram.answerCallbackQuery(callbackQueryId);
         const sessionId = data.slice('preorder:return:'.length);
-        const [session] = await db
-          .select()
-          .from(portalOrderPreorderSessions)
-          .where(eq(portalOrderPreorderSessions.id, sessionId));
+        const [, [session]] = await Promise.all([
+          telegram.answerCallbackQuery(callbackQueryId),
+          db
+            .select()
+            .from(portalOrderPreorderSessions)
+            .where(eq(portalOrderPreorderSessions.id, sessionId)),
+        ]);
 
         if (!session) {
           return NextResponse.json({ status: 'session_not_found' });
@@ -540,15 +550,17 @@ export async function POST(req: NextRequest) {
       }
 
       if (data.startsWith('preorder:skip:')) {
-        await telegram.answerCallbackQuery(callbackQueryId, 'Skipped.');
         const sessionId = data.slice('preorder:skip:'.length);
-        await db
-          .update(portalOrderPreorderSessions)
-          .set({
-            status: 'skipped',
-            updatedAt: new Date(),
-          })
-          .where(eq(portalOrderPreorderSessions.id, sessionId));
+        await Promise.all([
+          telegram.answerCallbackQuery(callbackQueryId, 'Skipped.'),
+          db
+            .update(portalOrderPreorderSessions)
+            .set({
+              status: 'skipped',
+              updatedAt: new Date(),
+            })
+            .where(eq(portalOrderPreorderSessions.id, sessionId)),
+        ]);
 
         if (chatId && messageId) {
           await telegram.editMessageText(

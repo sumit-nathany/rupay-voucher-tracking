@@ -1,12 +1,18 @@
 'use server';
 
 import { z } from 'zod';
-import { createSupabaseServerClient, getCtxAndUser } from '@/lib/session';
+import {
+  assertEmailConfirmed,
+  createSupabaseServerClient,
+  getCtxAndUser,
+  resolveWorkspaceForUser,
+} from '@/lib/session';
 import { mapAuthError } from '@/lib/auth-errors';
 import * as domain from '@/domain/profile';
 import { eq } from 'drizzle-orm';
 import { workspaces } from '@/db/schema';
 import { AuthzError } from '@/lib/context';
+import { today } from '@/lib/periods';
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().optional(),
@@ -24,7 +30,17 @@ export async function getUserProfileAction(): Promise<{
   error?: string;
 }> {
   try {
-    const { ctx, user } = await getCtxAndUser();
+    // Authoritative getUser() needed for created_at / last_sign_in_at (absent from JWT claims).
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+      error: authErr,
+    } = await supabase.auth.getUser();
+    if (authErr || !user) throw new AuthzError('Not authenticated');
+    assertEmailConfirmed(user);
+    const { db } = await import('@/db');
+    const m = await resolveWorkspaceForUser(db, user);
+    const ctx = { userId: user.id, workspaceId: m.workspaceId, role: m.role, db, today: today() };
     const profile = await domain.getProfileView(ctx, {
       email: user.email,
       emailConfirmedAt: user.email_confirmed_at,
@@ -56,8 +72,14 @@ export async function changePasswordAction(
       return { ok: false, error: 'New password and confirmation do not match.' };
     }
 
-    const { user } = await getCtxAndUser();
+    // Keep authoritative getUser() for password changes.
     const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+      error: authErr,
+    } = await supabase.auth.getUser();
+    if (authErr || !user) throw new AuthzError('Not authenticated');
+    assertEmailConfirmed(user);
 
     // If current password was provided, verify it first
     if (currentPassword && currentPassword.trim().length > 0) {

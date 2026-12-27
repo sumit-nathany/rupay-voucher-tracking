@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
 import { Check, Inbox, X } from 'lucide-react';
 import {
   approveCatalogCardTypeRequestAction,
@@ -25,7 +24,6 @@ export function CatalogRequestsPanel({
   requests: CatalogCardTypeRequestView[];
   variants: VariantChoice[];
 }) {
-  const router = useRouter();
   if (requests.length === 0) return null;
 
   const defaultVariantId =
@@ -56,7 +54,6 @@ export function CatalogRequestsPanel({
             request={req}
             variants={variants}
             defaultVariantId={defaultVariantId}
-            onResolved={() => router.refresh()}
           />
         ))}
       </ul>
@@ -68,12 +65,10 @@ function PendingRequestRow({
   request,
   variants,
   defaultVariantId,
-  onResolved,
 }: {
   request: CatalogCardTypeRequestView;
   variants: VariantChoice[];
   defaultVariantId: string;
-  onResolved: () => void;
 }) {
   const { run, pending, error } = useRunAction();
   const [variantId, setVariantId] = React.useState(defaultVariantId);
@@ -118,7 +113,7 @@ function PendingRequestRow({
             size="sm"
             disabled={pending || !variantId || !displayName.trim()}
             onClick={async () => {
-              const ok = await run(
+              await run(
                 () =>
                   approveCatalogCardTypeRequestAction({
                     requestId: request.id,
@@ -127,7 +122,6 @@ function PendingRequestRow({
                   }),
                 'Could not approve request.',
               );
-              if (ok) onResolved();
             }}
             className="h-8 gap-1"
           >
@@ -140,11 +134,10 @@ function PendingRequestRow({
             variant="ghost"
             disabled={pending}
             onClick={async () => {
-              const ok = await run(
+              await run(
                 () => rejectCatalogCardTypeRequestAction({ requestId: request.id }),
                 'Could not reject request.',
               );
-              if (ok) onResolved();
             }}
             className="h-8 gap-1 text-muted-foreground hover:text-destructive"
           >
