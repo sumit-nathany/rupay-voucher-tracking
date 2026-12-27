@@ -191,7 +191,7 @@ export async function fetchAllWoohooBrandCards(
   opts: WoohooClientOptions = {},
 ): Promise<WoohooBrandCard[]> {
   const fetchFn = opts.fetchFn ?? fetch;
-  const pageSize = Math.max(1, Math.min(opts.pageSize ?? 20, 100));
+  const pageSize = Math.max(1, Math.min(opts.pageSize ?? 100, 100));
   const maxPages = Math.max(1, opts.maxPages ?? 50);
 
   const headers = buildHeaders(session);

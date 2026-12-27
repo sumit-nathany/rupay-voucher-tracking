@@ -408,9 +408,13 @@ export async function updateHolderNotificationPreference(
 
 export async function computeDueReminders(
   ctx: Ctx,
-  options?: { ignoreMuted?: boolean; ignoreAlreadySent?: boolean },
+  options?: {
+    ignoreMuted?: boolean;
+    ignoreAlreadySent?: boolean;
+    settings?: WorkspaceNotificationSettingsView;
+  },
 ): Promise<DueReminderItem[]> {
-  const settings = await getWorkspaceNotificationSettings(ctx);
+  const settings = options?.settings ?? (await getWorkspaceNotificationSettings(ctx));
   if (settings.muted && !options?.ignoreMuted) {
     return [];
   }
@@ -1014,7 +1018,7 @@ export async function dispatchDueRemindersForWorkspace(
       .where(eq(automationSettings.workspaceId, ctx.workspaceId))
       .limit(1)
       .then((r) => r[0] ?? null),
-    computeDueReminders(ctx),
+    computeDueReminders(ctx, { settings }),
   ]);
 
   if (due.length === 0) {
@@ -1039,25 +1043,36 @@ export async function dispatchDueRemindersForWorkspace(
 
   const channelLabel = intendedChannels.join(',');
 
-  // Atomically claim each (instanceId, reminderType, daysBefore) once in PostgreSQL.
-  const claimedIds: Array<{ id: string; item: DueReminderItem }> = [];
-  for (const item of due) {
-    const inserted = await ctx.db
-      .insert(reminderLog)
-      .values({
+  // Atomically claim all (instanceId, reminderType, daysBefore) once in PostgreSQL.
+  const insertedRows = await ctx.db
+    .insert(reminderLog)
+    .values(
+      due.map((item) => ({
         workspaceId: ctx.workspaceId,
         instanceId: item.instanceId,
         reminderType: item.reminderType,
         daysBefore: item.daysBefore,
         channel: channelLabel,
-      })
-      .onConflictDoNothing({
-        target: [reminderLog.instanceId, reminderLog.reminderType, reminderLog.daysBefore],
-      })
-      .returning({ id: reminderLog.id });
+      })),
+    )
+    .onConflictDoNothing({
+      target: [reminderLog.instanceId, reminderLog.reminderType, reminderLog.daysBefore],
+    })
+    .returning({
+      id: reminderLog.id,
+      instanceId: reminderLog.instanceId,
+      reminderType: reminderLog.reminderType,
+      daysBefore: reminderLog.daysBefore,
+    });
 
-    if (inserted.length > 0) {
-      claimedIds.push({ id: inserted[0].id, item });
+  const dueByKey = new Map(
+    due.map((item) => [`${item.instanceId}:${item.reminderType}:${item.daysBefore}`, item]),
+  );
+  const claimedIds: Array<{ id: string; item: DueReminderItem }> = [];
+  for (const row of insertedRows) {
+    const item = dueByKey.get(`${row.instanceId}:${row.reminderType}:${row.daysBefore}`);
+    if (item) {
+      claimedIds.push({ id: row.id, item });
     }
   }
 
