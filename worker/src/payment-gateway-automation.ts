@@ -154,8 +154,33 @@ export async function fillCardDetailsOnGateway(
   const last4 = details.cardNumber ? details.cardNumber.slice(-4) : undefined;
 
   // Step 1.5: Check if there is a saved card matching the last 4 digits (e.g. Juspay / Truztee)
+  // Fast bail-out if the card number input is already visible on the page.
+  const cardNumberCheckSelector = [
+    '#green_edge_payment_cardNumber',
+    '#cno',
+    'input[name="card_number"]',
+    'input[name="cno"]',
+    'input[id*="cardnumber" i]',
+    'input[id*="card_number" i]',
+    'input[id*="cardno" i]',
+    'input[autocomplete*="cc-number" i]',
+    'input[placeholder*="Card Number" i]',
+    'input[placeholder*="16 digit" i]',
+    '#card_number',
+  ].join(', ');
+
+  let cardFormAlreadyVisible = false;
+  for (const t of targets) {
+    try {
+      if (await t.locator(cardNumberCheckSelector).first().isVisible({ timeout: 250 })) {
+        cardFormAlreadyVisible = true;
+        break;
+      }
+    } catch {}
+  }
+
   let savedCardClicked = false;
-  if (last4) {
+  if (last4 && !cardFormAlreadyVisible) {
     for (let wait = 0; wait < 6; wait++) {
       const freshTargets = getAllTargets(target);
       for (const t of freshTargets) {
@@ -317,25 +342,24 @@ export async function fillCardDetailsOnGateway(
       '.cvv-input',
     ];
 
+    const cvvCombinedSelector = cvvSelectors.join(', ');
+
     let cvvFilled = false;
     for (let attempt = 0; attempt < 8; attempt++) {
       const freshTargets = getAllTargets(target);
       for (const t of freshTargets) {
-        for (const sel of cvvSelectors) {
-          try {
-            const input = t.locator(sel).first();
-            if (await input.isVisible({ timeout: 400 })) {
-              console.log(`[gateway] Found CVV field via "${sel}". Typing CVV with human keystroke delays...`);
-              await humanType(input, details.cvv, { minCharDelayMs: 120, maxCharDelayMs: 240 });
-              console.log(`[gateway] CVV entered successfully.`);
-              filledCount++;
-              cvvFilled = true;
-              await humanHesitate(800, 1500);
-              break;
-            }
-          } catch {}
-        }
-        if (cvvFilled) break;
+        try {
+          const input = t.locator(cvvCombinedSelector).first();
+          if (await input.isVisible({ timeout: 400 })) {
+            console.log('[gateway] Found CVV field via combined selector. Typing CVV with human keystroke delays...');
+            await humanType(input, details.cvv, { minCharDelayMs: 120, maxCharDelayMs: 240 });
+            console.log(`[gateway] CVV entered successfully.`);
+            filledCount++;
+            cvvFilled = true;
+            await humanHesitate(800, 1500);
+            break;
+          }
+        } catch {}
       }
       if (cvvFilled) break;
       await page.waitForTimeout(600);
@@ -464,27 +488,25 @@ export async function findOtpInput(
     'input[aria-label*="otp" i]',
   ];
 
+  const otpCombinedSelector = otpSelectors.join(', ');
+
   // Check frames first (bank 3DS ACS pages are almost always embedded in an iframe)
   for (const frame of page.frames()) {
-    for (const sel of otpSelectors) {
-      try {
-        const loc = frame.locator(sel).first();
-        if (await loc.isVisible({ timeout: 800 })) {
-          return { target: frame, locator: loc };
-        }
-      } catch {}
-    }
-  }
-
-  // Check main page
-  for (const sel of otpSelectors) {
     try {
-      const loc = page.locator(sel).first();
+      const loc = frame.locator(otpCombinedSelector).first();
       if (await loc.isVisible({ timeout: 800 })) {
-        return { target: page, locator: loc };
+        return { target: frame, locator: loc };
       }
     } catch {}
   }
+
+  // Check main page
+  try {
+    const loc = page.locator(otpCombinedSelector).first();
+    if (await loc.isVisible({ timeout: 800 })) {
+      return { target: page, locator: loc };
+    }
+  } catch {}
 
   if (opts?.allowAdaptiveFallback === false) {
     return null;
@@ -524,7 +546,10 @@ export function isGatewayFailurePage(allPageTexts: string, currentUrl: string): 
  * Detects if the bank 3DS ACS page rejected the entered OTP.
  * Returns the error description if an invalid OTP error is displayed, or null.
  */
-export async function checkBankOtpError(page: Page): Promise<string | null> {
+export async function checkBankOtpError(
+  page: Page,
+  precollectedFrameTexts?: string[],
+): Promise<string | null> {
   const errorPhrases = [
     'invalid otp',
     'incorrect otp',
@@ -556,9 +581,14 @@ export async function checkBankOtpError(page: Page): Promise<string | null> {
   ];
 
   const targets = [page, ...page.frames()];
-  for (const t of targets) {
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i];
     try {
-      const text = (await t.evaluate(() => document.body?.innerText || '')).toLowerCase();
+      const rawText =
+        precollectedFrameTexts && i < precollectedFrameTexts.length
+          ? precollectedFrameTexts[i]
+          : await t.evaluate(() => document.body?.innerText || '');
+      const text = rawText.toLowerCase();
       for (const phrase of errorPhrases) {
         if (text.includes(phrase)) {
           return phrase;
@@ -617,14 +647,22 @@ export async function promptForOtpAndSubmit(
 ): Promise<boolean> {
   console.log('[gateway] Verifying active Bank OTP verification screen before notifying...');
   let isOtpConfirmed = false;
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (apiKey) {
-    isOtpConfirmed = await verifyBankOtpScreenWithLLM(page, { maxWaitSec: 15 });
+  // Deterministic DOM fast-path first: avoid LLM Vision call when OTP input is already present.
+  const deterministicOtpInput = await findOtpInput(page, { allowAdaptiveFallback: false });
+  if (deterministicOtpInput) {
+    console.log('[gateway] ✓ Confirmed Bank OTP screen via DOM OTP input field.');
+    isOtpConfirmed = true;
+  }
+  if (!isOtpConfirmed) {
+    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+    if (apiKey) {
+      isOtpConfirmed = await verifyBankOtpScreenWithLLM(page, { maxWaitSec: 15 });
+    }
   }
   if (!isOtpConfirmed) {
     const hasOtpInput = await findOtpInput(page);
     if (hasOtpInput) {
-      console.log('[gateway] ✓ Confirmed Bank OTP screen via DOM OTP input field.');
+      console.log('[gateway] ✓ Confirmed Bank OTP screen via adaptive OTP input resolution.');
       isOtpConfirmed = true;
     }
   }
@@ -814,30 +852,28 @@ export async function promptForOtpAndSubmit(
         }
       }
 
+      const bankSubmitCombinedSelector = bankSubmitSelectors.join(', ');
       let clicked = false;
       for (const t of candidateTargets) {
-        for (const sel of bankSubmitSelectors) {
-          try {
-            const elements = await t.locator(sel).all();
-            for (const el of elements) {
-              if (await el.isVisible({ timeout: 1500 })) {
-                // Ensure button is not Cancel, Resend, or Back
-                const btnText = (await el.innerText().catch(() => '')) || (await el.getAttribute('value').catch(() => '')) || '';
-                const lower = btnText.toLowerCase();
-                if (lower.includes('cancel') || lower.includes('resend') || lower.includes('back')) {
-                  continue;
-                }
-
-                await el.click({ timeout: 3000, force: true });
-                await el.evaluate((b: HTMLElement) => b.click()).catch(() => {});
-                console.log(`[gateway] Clicked visible bank OTP submit via "${sel}".`);
-                clicked = true;
-                break;
+        try {
+          const elements = await t.locator(bankSubmitCombinedSelector).all();
+          for (const el of elements) {
+            if (await el.isVisible({ timeout: 1500 })) {
+              // Ensure button is not Cancel, Resend, or Back
+              const btnText = (await el.innerText().catch(() => '')) || (await el.getAttribute('value').catch(() => '')) || '';
+              const lower = btnText.toLowerCase();
+              if (lower.includes('cancel') || lower.includes('resend') || lower.includes('back')) {
+                continue;
               }
+
+              await el.click({ timeout: 3000, force: true });
+              await el.evaluate((b: HTMLElement) => b.click()).catch(() => {});
+              console.log('[gateway] Clicked visible bank OTP submit via combined selector.');
+              clicked = true;
+              break;
             }
-          } catch {}
-          if (clicked) break;
-        }
+          }
+        } catch {}
         if (clicked) break;
       }
 
@@ -907,8 +943,16 @@ export async function promptForOtpAndSubmit(
         for (let waitSec = 1; waitSec <= 25; waitSec++) {
           await resolvePage(page).waitForTimeout(1000);
 
+          // Collect innerText across all frames once per tick and reuse for both OTP error & failure checks.
+          const resolvedPage = resolvePage(page);
+          const frameTargets = [resolvedPage, ...resolvedPage.frames()];
+          const frameTexts = await Promise.all(
+            frameTargets.map((t) => t.evaluate(() => document.body?.innerText || '').catch(() => '')),
+          );
+          const allTexts = frameTexts.join(' ').toLowerCase();
+
           // 1. Check if bank 3DS screen shows an invalid OTP error
-          const bankError = await checkBankOtpError(page);
+          const bankError = await checkBankOtpError(page, frameTexts);
 
           if (bankError) {
             otpAttemptCount++;
@@ -978,14 +1022,7 @@ export async function promptForOtpAndSubmit(
           }
 
           // 2. Check for definitive failure / cancellation at bank or gateway level across all frames
-          const currUrl = resolvePage(page).url().toLowerCase();
-          const allTexts = [
-            await resolvePage(page).evaluate(() => document.body?.innerText || '').catch(() => ''),
-            ...(await Promise.all(
-              resolvePage(page).frames().map((f) => f.evaluate(() => document.body?.innerText || '').catch(() => ''))
-            )),
-          ].join(' ').toLowerCase();
-
+          const currUrl = resolvedPage.url().toLowerCase();
           const isDefinitiveFailure = isGatewayFailurePage(allTexts, currUrl);
 
           if (isDefinitiveFailure) {

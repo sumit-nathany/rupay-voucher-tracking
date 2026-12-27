@@ -38,7 +38,7 @@ WORKDIR /app/worker
 COPY worker/package*.json ./
 RUN npm ci --omit=dev \
     && npx playwright install --with-deps chromium \
-    && rm -rf /root/.cache
+    && rm -rf /root/.cache /var/lib/apt/lists/*
 
 COPY --from=build /app/worker/dist ./dist
 

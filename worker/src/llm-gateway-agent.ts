@@ -20,6 +20,8 @@ const GEMINI_VISION_MODELS = [
 
 /** Module-level negative cache for Gemini models that returned HTTP 404. */
 const unavailableGeminiModels = new Set<string>();
+/** Cap non-404 Gemini fallback retries (429/500/503/timeout) per call to avoid long cascades. */
+const MAX_NON_404_MODEL_RETRIES = 3;
 
 export interface CandidateElement {
   frameIndex: number;
@@ -116,6 +118,7 @@ export async function handleContactDetailsIfPresent(
   const email = options?.email || '';
 
   for (let attempt = 0; attempt < 3; attempt++) {
+    let foundVisiblePhoneInput = false;
     const targets = getAllTargets(target);
     for (const t of targets) {
       try {
@@ -125,6 +128,7 @@ export async function handleContactDetailsIfPresent(
           )
           .first();
         if (await phoneInput.isVisible({ timeout: 400 }).catch(() => false)) {
+          foundVisiblePhoneInput = true;
           const isCardOrOtpField = await phoneInput.evaluate((el: HTMLInputElement) => {
             const str = (el.name + ' ' + el.id + ' ' + el.placeholder + ' ' + (el.getAttribute('autocomplete') || '')).toLowerCase();
             return str.includes('card') || str.includes('cno') || str.includes('cc-') || str.includes('cvv') || str.includes('exp') || str.includes('otp') || str.includes('passcode');
@@ -166,6 +170,9 @@ export async function handleContactDetailsIfPresent(
           }
         }
       } catch {}
+    }
+    if (attempt === 0 && !foundVisiblePhoneInput) {
+      return false;
     }
     await page.waitForTimeout(300);
   }
@@ -435,8 +442,10 @@ export async function consultGeminiVision(
   taskDescription: string,
   apiKey: string,
 ): Promise<{ candidateIndex: number; action: string; reasoning: string } | null> {
+  let non404Attempts = 0;
   for (const model of GEMINI_VISION_MODELS) {
     if (unavailableGeminiModels.has(model)) continue;
+    if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
     try {
       console.log(`[llm-agent] Consulting Gemini Vision (${model}) for task: "${taskDescription}"...`);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -492,8 +501,13 @@ Respond ONLY with a valid JSON object matching this schema:
       });
 
       if (!res.ok) {
-        if (res.status === 404) unavailableGeminiModels.add(model);
+        if (res.status === 404) {
+          unavailableGeminiModels.add(model);
+        } else {
+          non404Attempts++;
+        }
         console.warn(`[llm-agent] Gemini model ${model} responded with ${res.status}: ${res.statusText}`);
+        if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
         continue;
       }
 
@@ -507,7 +521,9 @@ Respond ONLY with a valid JSON object matching this schema:
         }
       }
     } catch (err) {
+      non404Attempts++;
       console.warn(`[llm-agent] Gemini vision evaluation error with ${model}:`, err);
+      if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
     }
   }
 
@@ -735,8 +751,10 @@ export async function analyzeGatewayScreenWithLLM(
   screenshotBase64: string,
   apiKey: string,
 ): Promise<GatewayScreenAnalysis | null> {
+  let non404Attempts = 0;
   for (const model of GEMINI_VISION_MODELS) {
     if (unavailableGeminiModels.has(model)) continue;
+    if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
       const prompt = `You are an expert payment gateway analyzer helping an automated checkout agent in India.
@@ -785,7 +803,12 @@ Respond in valid JSON only with this schema:
       });
 
       if (!res.ok) {
-        if (res.status === 404) unavailableGeminiModels.add(model);
+        if (res.status === 404) {
+          unavailableGeminiModels.add(model);
+        } else {
+          non404Attempts++;
+        }
+        if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
         continue;
       }
 
@@ -796,6 +819,8 @@ Respond in valid JSON only with this schema:
         return parsed;
       }
     } catch {
+      non404Attempts++;
+      if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
       // try next model
     }
   }
@@ -882,8 +907,10 @@ Respond ONLY in valid JSON matching this schema:
   "reasoning": "why clicking this element moves the payment forward"
 }`;
 
+  let non404Attempts = 0;
   for (const model of GEMINI_VISION_MODELS) {
     if (unavailableGeminiModels.has(model)) continue;
+    if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
     try {
       console.log(`[llm-agent] 🧠 Consulting Gemini Vision (${model}) to advance payment...`);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -912,7 +939,12 @@ Respond ONLY in valid JSON matching this schema:
       });
 
       if (!res.ok) {
-        if (res.status === 404) unavailableGeminiModels.add(model);
+        if (res.status === 404) {
+          unavailableGeminiModels.add(model);
+        } else {
+          non404Attempts++;
+        }
+        if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
         continue;
       }
 
@@ -989,7 +1021,9 @@ Respond ONLY in valid JSON matching this schema:
         return { handled: true, reachedOtp: false, reachedSuccess: false, description: parsed.description };
       }
     } catch (err) {
+      non404Attempts++;
       console.warn(`[llm-agent] Error during Gemini Vision advancement (${model}):`, err);
+      if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
     }
   }
 
@@ -1124,7 +1158,7 @@ Visible Alerts / Errors:
 ${JSON.stringify(alerts, null, 2)}
 
 Candidate Interactive Elements:
-${JSON.stringify(simplifiedCandidates, null, 2)}
+${JSON.stringify(simplifiedCandidates)}
 
 Look at the screenshot and page text carefully. The automation is currently uncertain or stuck. Determine:
 1. "classification":
@@ -1159,8 +1193,10 @@ Respond strictly in valid JSON matching this schema:
   } | null
 }`;
 
+  let non404Attempts = 0;
   for (const model of GEMINI_VISION_MODELS) {
     if (unavailableGeminiModels.has(model)) continue;
+    if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
     try {
       console.log(`[autonomous-agent] 🧠 Consulting Gemini Vision (${model}) for page state analysis at ${context.stepName}...`);
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -1185,7 +1221,12 @@ Respond strictly in valid JSON matching this schema:
       });
 
       if (!res.ok) {
-        if (res.status === 404) unavailableGeminiModels.add(model);
+        if (res.status === 404) {
+          unavailableGeminiModels.add(model);
+        } else {
+          non404Attempts++;
+        }
+        if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
         continue;
       }
 
@@ -1208,7 +1249,9 @@ Respond strictly in valid JSON matching this schema:
 
       return parsed;
     } catch (err) {
+      non404Attempts++;
       console.warn(`[autonomous-agent] Gemini model ${model} error:`, err);
+      if (non404Attempts >= MAX_NON_404_MODEL_RETRIES) break;
     }
   }
 
@@ -1412,6 +1455,46 @@ export async function handlePostPaymentTransition(
       continue;
     }
 
+    // 5.5 Fast deterministic check: RBI Tokenization Modal (before calling Gemini Vision)
+    let tokenModalHandled = false;
+    let tokenModalButtonText = '';
+    for (const t of [activePage, ...activePage.frames()]) {
+      const secureAndPayBtn = t.locator(':is(button, [role="button"], a):has-text("Secure & Pay")').first();
+      const optOutBtn = t.locator(':is(button, [role="button"], a):has-text("Opt out for now")').first();
+
+      if (await secureAndPayBtn.isVisible().catch(() => false)) {
+        console.log('[trajectory] 🛡️ Fast-path: Clicking "Secure & Pay" on Tokenization Modal');
+        await humanClick(secureAndPayBtn, { hesitateBeforeMs: 300, pauseAfterMs: 1500 });
+        tokenModalHandled = true;
+        tokenModalButtonText = 'Secure & Pay';
+        break;
+      } else if (await optOutBtn.isVisible().catch(() => false)) {
+        console.log('[trajectory] 🛡️ Fast-path: Clicking "Opt out for now" on Tokenization Modal');
+        await humanClick(optOutBtn, { hesitateBeforeMs: 300, pauseAfterMs: 1500 });
+        tokenModalHandled = true;
+        tokenModalButtonText = 'Opt out for now';
+        break;
+      }
+    }
+    if (tokenModalHandled) {
+      const stepRecord: TrajectoryStep = {
+        step,
+        timestamp: new Date().toISOString(),
+        url: currUrl,
+        title: currTitle,
+        isPopup: activePage !== initialPage,
+        screenDescription: 'RBI Tokenization modal',
+        classification: 'ACTION_NEEDED',
+        actionTaken: {
+          description: `Clicked "${tokenModalButtonText}" on Tokenization Modal`,
+        },
+        outcome: 'Tokenization modal handled deterministically',
+      };
+      trajectory.push(stepRecord);
+      logTrajectoryStep(stepRecord);
+      continue;
+    }
+
     // 6. Visual Step-by-Step Navigation with Gemini Vision
     const resolution = await analyzeCurrentPageWithLLM(activePage, {
       stepName: `Gateway Navigation Step ${step}`,
@@ -1523,28 +1606,6 @@ export async function handlePostPaymentTransition(
           activePage = newPopup;
         }
       }
-      continue;
-    }
-
-    // Heuristic fallback for RBI Tokenization Modal if LLM did not pick an action
-    let tokenModalHandled = false;
-    for (const t of [activePage, ...activePage.frames()]) {
-      const secureAndPayBtn = t.locator(':is(button, [role="button"], a):has-text("Secure & Pay")').first();
-      const optOutBtn = t.locator(':is(button, [role="button"], a):has-text("Opt out for now")').first();
-
-      if (await secureAndPayBtn.isVisible().catch(() => false)) {
-        console.log('[trajectory] 🛡️ Fallback: Clicking "Secure & Pay" on Tokenization Modal');
-        await humanClick(secureAndPayBtn, { hesitateBeforeMs: 300, pauseAfterMs: 1500 });
-        tokenModalHandled = true;
-        break;
-      } else if (await optOutBtn.isVisible().catch(() => false)) {
-        console.log('[trajectory] 🛡️ Fallback: Clicking "Opt out for now" on Tokenization Modal');
-        await humanClick(optOutBtn, { hesitateBeforeMs: 300, pauseAfterMs: 1500 });
-        tokenModalHandled = true;
-        break;
-      }
-    }
-    if (tokenModalHandled) {
       continue;
     }
 

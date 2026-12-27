@@ -337,7 +337,9 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     };
     const screenshot =
       screenshotTarget && !screenshotTarget.isClosed()
-        ? await screenshotTarget.screenshot({ timeout: 5000 }).catch(() => null)
+        ? await screenshotTarget
+            .screenshot({ type: 'jpeg', quality: 50, scale: 'css', timeout: 5000 })
+            .catch(() => null)
         : null;
     if (screenshot) {
       await tg
@@ -668,17 +670,10 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   }
 
   const headless = options?.headless ?? (process.argv.includes('--headless') ? true : false);
-  try {
-    context = await chromium.launchPersistentContext(userDataDir, {
-      channel: 'chrome',
-      headless,
-      slowMo: headless ? 0 : 15,
-      viewport: { width: 1366, height: 860 },
-      ignoreDefaultArgs: ['--enable-automation'],
-      args: launchArgs,
-    });
-  } catch (err) {
-    console.warn('[runner] Launching with system Google Chrome failed, falling back to bundled Chromium:', err);
+  const skipSystemChrome = Boolean(
+    process.env.K_SERVICE || process.env.CLOUD_RUN_JOB || (headless && process.platform === 'linux'),
+  );
+  if (skipSystemChrome) {
     context = await chromium.launchPersistentContext(userDataDir, {
       headless,
       slowMo: headless ? 0 : 15,
@@ -686,6 +681,26 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
       ignoreDefaultArgs: ['--enable-automation'],
       args: launchArgs,
     });
+  } else {
+    try {
+      context = await chromium.launchPersistentContext(userDataDir, {
+        channel: 'chrome',
+        headless,
+        slowMo: headless ? 0 : 15,
+        viewport: { width: 1366, height: 860 },
+        ignoreDefaultArgs: ['--enable-automation'],
+        args: launchArgs,
+      });
+    } catch (err) {
+      console.warn('[runner] Launching with system Google Chrome failed, falling back to bundled Chromium:', err);
+      context = await chromium.launchPersistentContext(userDataDir, {
+        headless,
+        slowMo: headless ? 0 : 15,
+        viewport: { width: 1366, height: 860 },
+        ignoreDefaultArgs: ['--enable-automation'],
+        args: launchArgs,
+      });
+    }
   }
   activeBrowserContext = context;
   await installPageGlobals(context);
@@ -1674,30 +1689,32 @@ async function addCardToPortalAccount(
   await activePaymentPage.waitForTimeout(3000); // Allow gateway and iframes to render
   console.log(`Payment Page Title: ${await activePaymentPage.title()}`);
 
-  // Inspect payment form elements (inputs, iframes)
-  const formAnalysis = await activePaymentPage.evaluate(() => {
-    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input:not([type="hidden"])')).map((el) => ({
-      type: el.type,
-      id: el.id,
-      name: el.name,
-      placeholder: el.placeholder,
-      className: el.className,
-      ariaLabel: el.getAttribute('aria-label'),
-    }));
-    const iframes = Array.from(document.querySelectorAll('iframe')).map((f) => ({
-      src: f.src,
-      id: f.id,
-      title: f.title,
-    }));
-    const buttons = Array.from(document.querySelectorAll('button, [role="button"], input[type="submit"]')).map((b) => ({
-      text: b.textContent?.trim(),
-      id: b.id,
-      className: b.className,
-    })).filter((b) => b.text);
-    return { inputs, iframes, buttons };
-  });
+  // Inspect payment form elements (inputs, iframes) only when DEBUG_DOM is enabled
+  if (process.env.DEBUG_DOM === 'true') {
+    const formAnalysis = await activePaymentPage.evaluate(() => {
+      const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input:not([type="hidden"])')).map((el) => ({
+        type: el.type,
+        id: el.id,
+        name: el.name,
+        placeholder: el.placeholder,
+        className: el.className,
+        ariaLabel: el.getAttribute('aria-label'),
+      }));
+      const iframes = Array.from(document.querySelectorAll('iframe')).map((f) => ({
+        src: f.src,
+        id: f.id,
+        title: f.title,
+      }));
+      const buttons = Array.from(document.querySelectorAll('button, [role="button"], input[type="submit"]')).map((b) => ({
+        text: b.textContent?.trim(),
+        id: b.id,
+        className: b.className,
+      })).filter((b) => b.text);
+      return { inputs, iframes, buttons };
+    });
 
-  console.log('Payment Gateway Elements Detected:', JSON.stringify(formAnalysis, null, 2));
+    console.log('Payment Gateway Elements Detected:', JSON.stringify(formAnalysis, null, 2));
+  }
 
   // Transition attempt reserved -> submitting immediately before gateway submission.
   const canSubmit = await startSubmission(db, attempt.id);
