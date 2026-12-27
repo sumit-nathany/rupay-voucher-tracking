@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 import { deleteOverride } from '@/actions/overrides';
 import type { RedundantOverrideMatch } from '@/domain/redundant-overrides';
@@ -11,7 +10,6 @@ import { ErrorText, useRunAction } from '@/components/holders/form-kit';
 const DISMISSED_STORAGE_KEY = 'rupay_dismissed_redundant_overrides';
 
 export function RedundantOverridesBanner({ matches }: { matches: RedundantOverrideMatch[] }) {
-  const router = useRouter();
   const { run, pending, error } = useRunAction();
   const [dismissedIds, setDismissedIds] = React.useState<string[]>([]);
 
@@ -80,7 +78,6 @@ export function RedundantOverridesBanner({ matches }: { matches: RedundantOverri
                 disabled={pending}
                 onClick={async () => {
                   await run(() => deleteOverride({ overrideId: m.overrideId }), 'Could not remove override.');
-                  router.refresh();
                 }}
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden />

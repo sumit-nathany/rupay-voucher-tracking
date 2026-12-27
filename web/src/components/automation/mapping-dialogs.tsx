@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useRouter } from 'next/navigation';
 import { Check, AlertTriangle, ShieldCheck, CreditCard } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -41,7 +40,6 @@ export function AssignAccountsDialog({
   existing,
   onSuccess,
 }: AssignAccountsDialogProps) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedAccount, setSelectedAccount] = useState<string>('');
@@ -138,7 +136,6 @@ export function AssignAccountsDialog({
         cardIds: Array.from(selectedCards),
       });
       onSuccess?.(selectedAccount, Array.from(selectedCards));
-      router.refresh();
       onOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update card assignments');

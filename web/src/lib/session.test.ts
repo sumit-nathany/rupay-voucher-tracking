@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { JwtPayload, SupabaseClient } from '@supabase/supabase-js';
 import { createTestDb } from '@/test/db';
 import { systemAdmins, workspaceMembers, workspaces } from '@/db/schema';
 import { AuthzError, type Ctx, type Database } from '@/lib/context';
@@ -8,7 +9,9 @@ import {
   assertEmailConfirmed,
   provisionWorkspace,
   requireSystemAdmin,
+  resolveSessionUser,
   resolveWorkspaceForUser,
+  sessionUserFromClaims,
 } from './session';
 
 let db: Database;
@@ -88,5 +91,140 @@ describe('email confirmation gate', () => {
     );
     expect(new Set(rs.map((r) => r.workspaceId)).size).toBe(1);
     expect((await db.select().from(workspaces)).length).toBe(before + 1);
+  });
+});
+
+function mockAuthClient(overrides: {
+  getClaims?: () => Promise<unknown>;
+  getUser?: () => Promise<unknown>;
+}): Pick<SupabaseClient, 'auth'> {
+  return {
+    auth: {
+      getClaims: overrides.getClaims ?? vi.fn(),
+      getUser: overrides.getUser ?? vi.fn(),
+    } as unknown as SupabaseClient['auth'],
+  };
+}
+
+function makeClaims(partial: Partial<JwtPayload> = {}): JwtPayload {
+  return {
+    iss: 'https://example.supabase.co/auth/v1',
+    sub: '11111111-1111-1111-1111-111111111111',
+    aud: 'authenticated',
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    iat: 1735300000,
+    aal: 'aal1',
+    amr: [{ method: 'password', timestamp: 1735300000 }],
+    session_id: '22222222-2222-2222-2222-222222222222',
+    email: 'user@example.com',
+    role: 'authenticated',
+    app_metadata: { provider: 'email' },
+    user_metadata: { email_verified: true, full_name: 'Test User' },
+    ...partial,
+  };
+}
+
+describe('resolveSessionUser (getClaims fast path)', () => {
+  it('returns verified SessionUser locally without calling getUser() when email_verified is true', async () => {
+    const getUser = vi.fn();
+    const claims = makeClaims();
+    const supabase = mockAuthClient({
+      getClaims: vi.fn().mockResolvedValue({ data: { claims }, error: null }),
+      getUser,
+    });
+
+    const user = await resolveSessionUser(supabase);
+    expect(user.id).toBe(claims.sub);
+    expect(user.email).toBe('user@example.com');
+    expect(user.email_confirmed_at).toBe(new Date(1735300000 * 1000).toISOString());
+    expect(user.user_metadata).toEqual({ email_verified: true, full_name: 'Test User' });
+    expect(user.app_metadata).toEqual({ provider: 'email' });
+    expect(getUser).not.toHaveBeenCalled();
+  });
+
+  it('preserves explicit email_confirmed_at claim when present', () => {
+    const user = sessionUserFromClaims(
+      makeClaims({
+        email_confirmed_at: '2026-12-01T08:00:00.000Z',
+        user_metadata: {},
+      }),
+    );
+    expect(user.email_confirmed_at).toBe('2026-12-01T08:00:00.000Z');
+  });
+
+  it('rejects expired/invalid JWTs when getClaims() returns an error or missing sub', async () => {
+    const expired = mockAuthClient({
+      getClaims: vi.fn().mockResolvedValue({ data: null, error: new Error('JWT expired') }),
+    });
+    await expect(resolveSessionUser(expired)).rejects.toBeInstanceOf(AuthzError);
+
+    const noSub = mockAuthClient({
+      getClaims: vi.fn().mockResolvedValue({ data: { claims: { email: 'a@b.com' } }, error: null }),
+    });
+    await expect(resolveSessionUser(noSub)).rejects.toBeInstanceOf(AuthzError);
+  });
+
+  it('rejects explicitly unconfirmed JWTs (email_verified: false) without calling getUser()', async () => {
+    const getUser = vi.fn();
+    const supabase = mockAuthClient({
+      getClaims: vi.fn().mockResolvedValue({
+        data: { claims: makeClaims({ user_metadata: { email_verified: false } }) },
+        error: null,
+      }),
+      getUser,
+    });
+    await expect(resolveSessionUser(supabase)).rejects.toBeInstanceOf(EmailNotConfirmedError);
+    expect(getUser).not.toHaveBeenCalled();
+  });
+
+  it('falls back to getUser() when email_verified and email_confirmed_at are absent from claims', async () => {
+    const getUserConfirmed = vi.fn().mockResolvedValue({
+      data: {
+        user: {
+          id: '11111111-1111-1111-1111-111111111111',
+          email: 'user@example.com',
+          email_confirmed_at: '2026-12-27T10:00:00.000Z',
+          user_metadata: {},
+          app_metadata: { provider: 'email' },
+        },
+      },
+      error: null,
+    });
+    const confirmed = await resolveSessionUser(
+      mockAuthClient({
+        getClaims: vi.fn().mockResolvedValue({
+          data: { claims: makeClaims({ user_metadata: {} }) },
+          error: null,
+        }),
+        getUser: getUserConfirmed,
+      }),
+    );
+    expect(getUserConfirmed).toHaveBeenCalledTimes(1);
+    expect(confirmed.email_confirmed_at).toBe('2026-12-27T10:00:00.000Z');
+
+    const getUserUnconfirmed = vi.fn().mockResolvedValue({
+      data: {
+        user: {
+          id: '11111111-1111-1111-1111-111111111111',
+          email: 'user@example.com',
+          email_confirmed_at: undefined,
+          user_metadata: {},
+          app_metadata: {},
+        },
+      },
+      error: null,
+    });
+    await expect(
+      resolveSessionUser(
+        mockAuthClient({
+          getClaims: vi.fn().mockResolvedValue({
+            data: { claims: makeClaims({ user_metadata: {} }) },
+            error: null,
+          }),
+          getUser: getUserUnconfirmed,
+        }),
+      ),
+    ).rejects.toBeInstanceOf(EmailNotConfirmedError);
+    expect(getUserUnconfirmed).toHaveBeenCalledTimes(1);
   });
 });

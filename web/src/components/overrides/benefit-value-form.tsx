@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import { useRouter } from 'next/navigation';
 import { Globe, IndianRupee, Pencil, Plus } from 'lucide-react';
 import { changeBenefitValueAction } from '@/actions/benefit-values';
 import type { BenefitValueOverrideView, WorkspaceDistinctBenefit } from '@/domain/benefit-values';
@@ -22,7 +21,6 @@ function BenefitValueFormBody({
   isSystemAdmin?: boolean;
   close: () => void;
 }) {
-  const router = useRouter();
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const editing = Boolean(override);
@@ -116,7 +114,6 @@ function BenefitValueFormBody({
         return;
       }
 
-      router.refresh();
       close();
     } catch (err: unknown) {
       console.error('[BenefitValueFormBody]', err);

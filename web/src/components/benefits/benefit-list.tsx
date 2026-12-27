@@ -1,6 +1,6 @@
 'use client';
 import { memo, useCallback, useEffect, useId, useMemo, useState, useTransition } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { CheckSquare, Gift, Loader2, X } from 'lucide-react';
 import { bulkSetStatusAction } from '@/actions/instances';
 import { Badge } from '@/components/ui/badge';
@@ -347,7 +347,6 @@ export function BenefitList({
   tableCaption?: string;
   portalAccounts?: Array<{ id: string; label: string; phoneNumber?: string | null; status?: string }>;
 }) {
-  const router = useRouter();
   const captionId = useId();
   const { open, drawer } = useBenefitDrawer({ portalAccounts });
   const { sortParam, groupParam } = useBenefitsLoading();
@@ -458,7 +457,6 @@ export function BenefitList({
           kind: 'ok',
           text: `${res.updatedCount} ${res.updatedCount === 1 ? 'benefit' : 'benefits'} updated to "${res.status}".`,
         });
-        router.refresh();
       } catch (err) {
         setBulkNotice({
           kind: 'err',
