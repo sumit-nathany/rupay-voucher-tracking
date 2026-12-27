@@ -1,5 +1,7 @@
 import { GoogleAuth } from 'google-auth-library';
 
+const GCP_TIMEOUT_MS = 8_000;
+
 export interface CloudWorkerExecution {
   name: string;
   uid?: string;
@@ -79,32 +81,18 @@ export async function getCloudWorkerStatus(): Promise<CloudWorkerStatus> {
   let lastRunTime: string | null = null;
   let errorMessage: string | undefined;
 
-  try {
-    const schedulerUrl = `https://cloudscheduler.googleapis.com/v1/projects/${projectId}/locations/${region}/jobs/${schedulerJobName}`;
-    const res = await client.request<{
+  const schedulerUrl = `https://cloudscheduler.googleapis.com/v1/projects/${projectId}/locations/${region}/jobs/${schedulerJobName}`;
+  const runUrl = `https://${region}-run.googleapis.com/v2/projects/${projectId}/locations/${region}/jobs/${runJobName}/executions?pageSize=5`;
+
+  const [schedulerResult, executionsResult] = await Promise.allSettled([
+    client.request<{
       state?: string;
       schedule?: string;
       timeZone?: string;
       scheduleTime?: string;
       lastAttemptTime?: string;
-    }>({ url: schedulerUrl });
-
-    if (res.data) {
-      schedulerState = (res.data.state as CloudWorkerStatus['schedulerState']) || 'UNKNOWN';
-      scheduleInterval = res.data.schedule || 'every 1 hours';
-      timeZone = res.data.timeZone || 'Asia/Kolkata';
-      nextRunTime = res.data.scheduleTime || null;
-      lastRunTime = res.data.lastAttemptTime || null;
-    }
-  } catch (err) {
-    console.error('[gcp-client] Error fetching scheduler status:', err);
-    errorMessage = err instanceof Error ? err.message : String(err);
-  }
-
-  const executions: CloudWorkerExecution[] = [];
-  try {
-    const runUrl = `https://${region}-run.googleapis.com/v2/projects/${projectId}/locations/${region}/jobs/${runJobName}/executions?pageSize=5`;
-    const res = await client.request<{
+    }>({ url: schedulerUrl, timeout: GCP_TIMEOUT_MS }),
+    client.request<{
       executions?: Array<{
         name: string;
         uid?: string;
@@ -114,8 +102,29 @@ export async function getCloudWorkerStatus(): Promise<CloudWorkerStatus> {
         failedCount?: number;
         logUri?: string;
       }>;
-    }>({ url: runUrl });
+    }>({ url: runUrl, timeout: GCP_TIMEOUT_MS }),
+  ]);
 
+  if (schedulerResult.status === 'fulfilled') {
+    const res = schedulerResult.value;
+    if (res.data) {
+      schedulerState = (res.data.state as CloudWorkerStatus['schedulerState']) || 'UNKNOWN';
+      scheduleInterval = res.data.schedule || 'every 1 hours';
+      timeZone = res.data.timeZone || 'Asia/Kolkata';
+      nextRunTime = res.data.scheduleTime || null;
+      lastRunTime = res.data.lastAttemptTime || null;
+    }
+  } else {
+    console.error('[gcp-client] Error fetching scheduler status:', schedulerResult.reason);
+    errorMessage =
+      schedulerResult.reason instanceof Error
+        ? schedulerResult.reason.message
+        : String(schedulerResult.reason);
+  }
+
+  const executions: CloudWorkerExecution[] = [];
+  if (executionsResult.status === 'fulfilled') {
+    const res = executionsResult.value;
     if (res.data?.executions) {
       for (const item of res.data.executions) {
         const shortName = item.name.split('/').pop() || item.name;
@@ -132,8 +141,8 @@ export async function getCloudWorkerStatus(): Promise<CloudWorkerStatus> {
         });
       }
     }
-  } catch (err) {
-    console.error('[gcp-client] Error fetching Cloud Run executions:', err);
+  } else {
+    console.error('[gcp-client] Error fetching Cloud Run executions:', executionsResult.reason);
   }
 
   return {
@@ -170,6 +179,7 @@ export async function setCloudSchedulerState(state: 'enable' | 'disable'): Promi
   const res = await client.request<{ state?: string }>({
     url,
     method: 'POST',
+    timeout: GCP_TIMEOUT_MS,
   });
 
   return {
@@ -198,6 +208,7 @@ export async function triggerCloudRunJob(): Promise<{ success: boolean; executio
   }>({
     url,
     method: 'POST',
+    timeout: GCP_TIMEOUT_MS,
   });
 
   const fullPath = res.data?.name || res.data?.response?.name || '';

@@ -173,6 +173,8 @@ export interface TelegramClient {
   sendReminderDigest(options: TelegramDigestOptions): Promise<{ success: boolean; messageId?: string; error?: string }>;
 }
 
+const TELEGRAM_TIMEOUT_MS = 8_000;
+
 export class RealTelegramClient implements TelegramClient {
   private botToken: string;
 
@@ -190,6 +192,7 @@ export class RealTelegramClient implements TelegramClient {
           text,
           parse_mode: 'Markdown',
         }),
+        signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
       });
 
       if (!res.ok) {
@@ -225,6 +228,7 @@ export class RealTelegramClient implements TelegramClient {
             ),
           },
         }),
+        signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
       });
 
       if (!res.ok) {
@@ -271,6 +275,7 @@ export class RealTelegramClient implements TelegramClient {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
       });
 
       if (!res.ok) {
@@ -301,6 +306,7 @@ export class RealTelegramClient implements TelegramClient {
           callback_query_id: callbackQueryId,
           ...(text ? { text } : {}),
         }),
+        signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
       });
 
       if (!res.ok) {
@@ -412,6 +418,7 @@ export class RealTelegramClient implements TelegramClient {
       const res = await fetch(`https://api.telegram.org/bot${this.botToken}/sendPhoto`, {
         method: 'POST',
         body: formData,
+        signal: AbortSignal.timeout(TELEGRAM_TIMEOUT_MS),
       });
 
       if (!res.ok) {

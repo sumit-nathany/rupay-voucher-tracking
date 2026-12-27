@@ -7,6 +7,12 @@
  */
 
 export const WOOHOO_WALLET_GRAPHQL_URL = 'https://wallet.woohoo.in/api/v1/graphql';
+const WOOHOO_TIMEOUT_MS = 8_000;
+
+function buildTimeoutSignal(callerSignal?: AbortSignal): AbortSignal {
+  const timeoutSignal = AbortSignal.timeout(WOOHOO_TIMEOUT_MS);
+  return callerSignal ? AbortSignal.any([callerSignal, timeoutSignal]) : timeoutSignal;
+}
 
 export interface WoohooSession {
   /** JWT token (with or without leading "Bearer "). */
@@ -39,6 +45,7 @@ export interface WoohooClientOptions {
   fetchFn?: typeof fetch;
   pageSize?: number;
   maxPages?: number;
+  signal?: AbortSignal;
 }
 
 interface RawWalletCard {
@@ -204,6 +211,7 @@ export async function fetchAllWoohooBrandCards(
           paymentMethod: 'brand_cards',
         },
       }),
+      signal: buildTimeoutSignal(opts.signal),
     });
 
     if (res.status === 401 || res.status === 403) {
@@ -253,7 +261,7 @@ export async function addCardToWoohooWallet(
   session: WoohooSession,
   cardNumber: string,
   cardPin: string,
-  opts: Pick<WoohooClientOptions, 'fetchFn'> = {},
+  opts: Pick<WoohooClientOptions, 'fetchFn' | 'signal'> = {},
 ): Promise<AddCardToWalletResult> {
   const fetchFn = opts.fetchFn ?? fetch;
   const res = await fetchFn(WOOHOO_WALLET_GRAPHQL_URL, {
@@ -266,6 +274,7 @@ export async function addCardToWoohooWallet(
         cardPin: cardPin.trim(),
       },
     }),
+    signal: buildTimeoutSignal(opts.signal),
   });
 
   if (res.status === 401 || res.status === 403) {
