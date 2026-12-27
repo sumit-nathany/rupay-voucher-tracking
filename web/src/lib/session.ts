@@ -18,92 +18,13 @@ export interface Membership {
   role: 'admin' | 'member';
 }
 
-interface CacheEntry<T> {
-  value: T;
-  expiresAt: number;
-}
-
-const AUTH_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const AUTH_CACHE_MAX_ENTRIES = 500;
-const AUTH_CACHE_SWEEP_THRESHOLD = 256;
-
-const membershipCacheStore = new WeakMap<Database, Map<string, CacheEntry<Membership>>>();
-const systemAdminCacheStore = new WeakMap<Database, Map<string, CacheEntry<boolean>>>();
-
-function setBoundedAuthEntry<T>(
-  store: WeakMap<Database, Map<string, CacheEntry<T>>>,
-  db: Database,
-  key: string,
-  value: T,
-  ttlMs: number = AUTH_CACHE_TTL_MS,
-): void {
-  let map = store.get(db);
-  if (!map) {
-    map = new Map();
-    store.set(db, map);
-  }
-  const now = Date.now();
-  if (map.size >= AUTH_CACHE_SWEEP_THRESHOLD) {
-    for (const [k, v] of map) {
-      if (v.expiresAt <= now) {
-        map.delete(k);
-      }
-    }
-  }
-  map.delete(key);
-  map.set(key, { value, expiresAt: now + ttlMs });
-  if (map.size > AUTH_CACHE_MAX_ENTRIES) {
-    let overflow = map.size - AUTH_CACHE_MAX_ENTRIES;
-    for (const k of map.keys()) {
-      map.delete(k);
-      if (--overflow <= 0) break;
-    }
-  }
-}
-
-function getBoundedAuthEntry<T>(
-  store: WeakMap<Database, Map<string, CacheEntry<T>>>,
-  db: Database,
-  key: string,
-): { hit: true; value: T } | { hit: false } {
-  const map = store.get(db);
-  if (!map) return { hit: false };
-  const entry = map.get(key);
-  if (!entry) return { hit: false };
-  if (entry.expiresAt <= Date.now()) {
-    map.delete(key);
-    return { hit: false };
-  }
-  return { hit: true, value: entry.value };
-}
-
-export function invalidateMembershipCache(db: Database, userId?: string): void {
-  if (!userId) {
-    membershipCacheStore.delete(db);
-    return;
-  }
-  membershipCacheStore.get(db)?.delete(userId);
-}
-
-export function invalidateSystemAdminCache(db: Database, userId?: string): void {
-  if (!userId) {
-    systemAdminCacheStore.delete(db);
-    return;
-  }
-  systemAdminCacheStore.get(db)?.delete(userId);
-}
-
 async function findMembership(db: Database, userId: string): Promise<Membership | null> {
-  const cached = getBoundedAuthEntry(membershipCacheStore, db, userId);
-  if (cached.hit) return cached.value;
   const [m] = await db
     .select({ workspaceId: workspaceMembers.workspaceId, role: workspaceMembers.role })
     .from(workspaceMembers)
     .where(eq(workspaceMembers.userId, userId));
   if (!m) return null;
-  const membership: Membership = { workspaceId: m.workspaceId, role: m.role as Membership['role'] };
-  setBoundedAuthEntry(membershipCacheStore, db, userId, membership);
-  return membership;
+  return { workspaceId: m.workspaceId, role: m.role as Membership['role'] };
 }
 
 class LostRace extends Error {}
@@ -128,7 +49,6 @@ export async function provisionWorkspace(db: Database, userId: string): Promise<
       if (inserted.length === 0) throw new LostRace(); // roll back the orphan workspace
       return { workspaceId: ws.id, role: 'admin' as const };
     });
-    setBoundedAuthEntry(membershipCacheStore, db, userId, created);
     return created;
   } catch (e) {
     if (!(e instanceof LostRace)) throw e;
@@ -142,12 +62,8 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 
 export const isSystemAdmin = cache(async (db: Database, userId: string): Promise<boolean> => {
   if (!UUID_REGEX.test(userId)) return false;
-  const cached = getBoundedAuthEntry(systemAdminCacheStore, db, userId);
-  if (cached.hit) return cached.value;
   const [row] = await db.select({ id: systemAdmins.id }).from(systemAdmins).where(eq(systemAdmins.userId, userId));
-  const value = !!row;
-  setBoundedAuthEntry(systemAdminCacheStore, db, userId, value);
-  return value;
+  return !!row;
 });
 
 /** Gate for shared-catalog writes. Keyed on auth user id, never email. */

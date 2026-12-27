@@ -248,9 +248,9 @@ export async function getWorkspaceNotificationSettings(
     emailEnabled: row.emailEnabled,
     telegramEnabled: row.telegramEnabled,
     whatsappEnabled: row.whatsappEnabled,
-    daysBefore: [...DEFAULT_DAYS_BEFORE],
-    digestHourIst: DEFAULT_DIGEST_HOUR_IST,
-    staleOrderDays: DEFAULT_STALE_ORDER_DAYS,
+    daysBefore: [...(row.daysBefore ?? DEFAULT_DAYS_BEFORE)],
+    digestHourIst: row.digestHourIst ?? DEFAULT_DIGEST_HOUR_IST,
+    staleOrderDays: row.staleOrderDays ?? DEFAULT_STALE_ORDER_DAYS,
   };
 }
 

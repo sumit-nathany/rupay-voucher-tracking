@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { JwtPayload, SupabaseClient } from '@supabase/supabase-js';
+import { eq } from 'drizzle-orm';
 import { createTestDb } from '@/test/db';
 import { systemAdmins, workspaceMembers, workspaces } from '@/db/schema';
 import { AuthzError, type Ctx, type Database } from '@/lib/context';
@@ -7,8 +8,6 @@ import {
   EMAIL_NOT_CONFIRMED_MESSAGE,
   EmailNotConfirmedError,
   assertEmailConfirmed,
-  invalidateMembershipCache,
-  invalidateSystemAdminCache,
   isSystemAdmin,
   provisionWorkspace,
   requireSystemAdmin,
@@ -232,75 +231,24 @@ describe('resolveSessionUser (getClaims fast path)', () => {
   });
 });
 
-describe('session TTL cache', () => {
-  it('caches membership with 0 DB queries on warm hit, supports invalidation and expiry', async () => {
-    vi.useFakeTimers();
-    try {
-      const u = crypto.randomUUID();
-      const first = await provisionWorkspace(db, u);
-      const spy = vi.spyOn(db, 'select');
+describe('session authorization freshness', () => {
+  it('re-reads membership after the row is removed instead of using stale authorization', async () => {
+    const u = crypto.randomUUID();
+    const first = await provisionWorkspace(db, u);
 
-      // Warm hit: 0 DB queries
-      const second = await provisionWorkspace(db, u);
-      expect(second).toEqual(first);
-      expect(spy).not.toHaveBeenCalled();
+    await db.delete(workspaceMembers).where(eq(workspaceMembers.userId, u));
 
-      // Invalidation forces a DB re-read
-      invalidateMembershipCache(db, u);
-      const third = await provisionWorkspace(db, u);
-      expect(third).toEqual(first);
-      expect(spy).toHaveBeenCalledTimes(1);
-
-      // Warm hit again: still 1 query total
-      await provisionWorkspace(db, u);
-      expect(spy).toHaveBeenCalledTimes(1);
-
-      // After 5-min TTL expiry: re-queries DB
-      vi.advanceTimersByTime(5 * 60 * 1000 + 1);
-      await provisionWorkspace(db, u);
-      expect(spy).toHaveBeenCalledTimes(2);
-      spy.mockRestore();
-    } finally {
-      vi.useRealTimers();
-    }
+    const replacement = await provisionWorkspace(db, u);
+    expect(replacement.workspaceId).not.toBe(first.workspaceId);
   });
 
-  it('caches isSystemAdmin with 0 DB queries on warm hit, supports invalidation and expiry', async () => {
-    vi.useFakeTimers();
-    try {
-      const admin = crypto.randomUUID();
-      const nonAdmin = crypto.randomUUID();
-      await db.insert(systemAdmins).values({ userId: admin });
+  it('re-reads system-admin membership after revocation', async () => {
+    const admin = crypto.randomUUID();
+    await db.insert(systemAdmins).values({ userId: admin });
+    expect(await isSystemAdmin(db, admin)).toBe(true);
 
-      const spy = vi.spyOn(db, 'select');
-      expect(await isSystemAdmin(db, admin)).toBe(true);
-      expect(await isSystemAdmin(db, nonAdmin)).toBe(false);
-      expect(spy).toHaveBeenCalledTimes(2);
+    await db.delete(systemAdmins).where(eq(systemAdmins.userId, admin));
 
-      // Warm hits: 0 additional DB queries
-      expect(await isSystemAdmin(db, admin)).toBe(true);
-      expect(await isSystemAdmin(db, nonAdmin)).toBe(false);
-      expect(spy).toHaveBeenCalledTimes(2);
-
-      // Invalidate single user: only that user re-queries
-      invalidateSystemAdminCache(db, admin);
-      expect(await isSystemAdmin(db, admin)).toBe(true);
-      expect(await isSystemAdmin(db, nonAdmin)).toBe(false);
-      expect(spy).toHaveBeenCalledTimes(3);
-
-      // After 5-min TTL expiry: both re-query
-      vi.advanceTimersByTime(5 * 60 * 1000 + 1);
-      expect(await isSystemAdmin(db, admin)).toBe(true);
-      expect(await isSystemAdmin(db, nonAdmin)).toBe(false);
-      expect(spy).toHaveBeenCalledTimes(5);
-
-      // Full invalidation clears all entries
-      invalidateSystemAdminCache(db);
-      expect(await isSystemAdmin(db, admin)).toBe(true);
-      expect(spy).toHaveBeenCalledTimes(6);
-      spy.mockRestore();
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(await isSystemAdmin(db, admin)).toBe(false);
   });
 });
