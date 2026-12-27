@@ -11,12 +11,13 @@ To scale the RuPay Benefit Tracker from a family/private portfolio tracker to a 
 
 While the existing domain design is clean (strict `Ctx` pattern, workspace isolation, composite foreign keys, Asia/Kolkata date anchoring), scaling to 10k users encounters **four physical bottlenecks** in the current single-tenant / small-scale implementation:
 
-1. **Synchronous Write Transactions on Read Paths (`ensureInstances`)**: Read routes (`/` and `/benefits`) open write transactions on every page load to run instance generation.
-2. **Monolithic Single-Worker Playwright Automation**: An hourly Cloud Run Job running sequentially cannot process more than ~40 accounts/hour before timing out. Processing 2,000 daily eligible accounts would take 40+ hours on a single thread.
-3. **Regulatory / PCI-DSS Compliance (Storing CVV & Card Numbers)**: RBI regulations and PCI-DSS Level 1/2 prohibit storing un-tokenized CVVs for external customers on server databases.
-4. **Monolithic Notification Sweep & Provider Rate Limits**: Looping over 10k workspaces in a single Node process exceeds Telegram's 30 req/sec and Resend's 10 req/sec limits.
+1. **Synchronous Write Transactions on Read Paths (`ensureInstances` & `syncGlobalOrderingQueue`)**: Read routes (`/`, `/benefits`, `/automation`) open write transactions or recompute queues on page load.
+2. **Auth Waterfall & Region Alignment**: Per-request HTTPS calls to Supabase Auth (`auth/v1/user`, ~30–50 req/sec) and cross-region hops (e.g., `fra1` → Mumbai `bom1`, ~160ms/query) compound latency.
+3. **Monolithic Single-Worker Playwright Automation**: An hourly Cloud Run Job running sequentially cannot process more than ~40 accounts/hour before timing out. Processing 2,000 daily eligible accounts would take 40+ hours on a single thread.
+4. **Regulatory / PCI-DSS Compliance (Storing CVV & Card Numbers)**: RBI regulations and PCI-DSS Level 1/2 prohibit storing un-tokenized CVVs for external customers on server databases.
+5. **Monolithic Notification Sweep & Provider Rate Limits**: Looping over 10k workspaces in a single Node process exceeds Telegram's 30 req/sec and Resend's 10 req/sec limits.
 
-This blueprint outlines the target architecture, database optimization, caching strategy, worker fan-out model, and the high-leverage **Chrome Extension alternative** that bypasses bot bans and PCI-DSS liability entirely.
+This blueprint consolidates our public-launch strategy, target architecture, database optimization, caching strategy, worker fan-out model, and the high-leverage **Chrome Extension alternative** that bypasses bot bans and PCI-DSS liability entirely.
 
 ---
 
@@ -82,9 +83,9 @@ flowchart TD
 
 ## 2. The Four Critical Bottlenecks & Solutions
 
-### Bottleneck 1: `ensureInstances` Write Transactions on Read Paths
+### Bottleneck 1: `ensureInstances` & Queue Sync Write Transactions on Read Paths
 
-- **Current Behavior:** Every request to `/` or `/benefits` calls `loadDashboardPeriodAction` or `loadBenefitsPageAction`, which unconditionally runs `await ensureInstances(ctx, view)` inside `ctx.db.transaction(async (tx) => { ... })`.
+- **Current Behavior:** Requests to `/` or `/benefits` call `ensureInstances(ctx, view)` inside `ctx.db.transaction(...)`, and `/automation` runs `syncGlobalOrderingQueue()` inside HTTP Server Actions / RSC loaders.
 - **Why it breaks at 10k users:**
   - 10,000 users refreshing their dashboard generates tens of thousands of database write transactions per minute.
   - Write transactions consume PostgreSQL Transaction IDs (TXIDs), take row locks, and saturate the connection pooler.
@@ -95,6 +96,7 @@ flowchart TD
      - On catalog version updates (`admin/catalog`).
      - Via a quarterly automated batch cron run on the 1st of every month/quarter at 00:01 IST.
   2. **Fast Read-Only Gate:** If a fallback check is kept on page load, wrap it in a lightweight read check (`hasInstancesForPeriod(workspaceId, period)`) or a Redis set check before ever opening a PostgreSQL transaction.
+  3. **Stateless JWT Verification & Region Colocation:** Verify Supabase JWTs locally at the edge against public keys (zero Auth API round-trips) and keep all serverless functions/webhooks colocated in Mumbai (`bom1`) alongside Supabase Postgres.
 
 ---
 
@@ -105,8 +107,10 @@ flowchart TD
   - 1 account order attempt = **60 to 90 seconds** (portal navigation, CAPTCHA solve, card form fill, 3DS OTP wait, receipt capture).
   - 1 container instance can process at most **40 to 50 accounts per hour**.
   - With 10,000 users and ~2,000 daily eligible benefit instances, sequential processing would require **35 to 50 hours of continuous runtime**.
-- **The Portal Bot Wall:**
-  - RuPay / Truztee’s portal utilizes WAF and bot mitigation. Hundreds of concurrent requests from Google Cloud Run IPs (`asia-south1`) will result in subnet-level IP blocking or Cloudflare Turnstile CAPTCHA escalations.
+- **The Portal Bot Wall & Quarter-Rollover Crunch:**
+  - High-value vouchers (BookMyShow, Swiggy, Uber, Amazon) often deplete within **24–48 hours** of a new quarter.
+  - RuPay / Truztee locks a portal account and benefit type for **20 minutes** on order initiation (`POST /api/Select/addUserTransaction`), so cards sharing an account cannot run in parallel.
+  - Hundreds of concurrent requests from Google Cloud Run IPs (`asia-south1`) trigger WAF/IP blocks or Cloudflare Turnstile escalations, and 3DS OTP waits time out whenever users are asleep or away.
 - **Target Solution:**
   1. **Task-Based Distributed Queue:** Instead of a single monolithic sweep, the worker splits candidate accounts into discrete Cloud Tasks or BullMQ jobs.
   2. **Concurrency-Throttled Worker Pools:** Run 10 to 30 small worker instances in parallel, capped by domain concurrency limits.
@@ -121,6 +125,8 @@ flowchart TD
 - **Regulatory Reality for Commercial SaaS:**
   - **Reserve Bank of India (RBI) Card-on-File (CoF) Guidelines:** In India, merchants and technology aggregators are **strictly prohibited** from storing customer card CVV numbers and raw card numbers on server disks, even if encrypted. Only licensed payment aggregators/networks can tokenize cards.
   - **PCI-DSS Level 1 / Level 2:** Storing 10,000 users' raw card numbers and CVVs subjects the backend infrastructure to severe compliance overhead, annual audits, and substantial financial liability in the event of a breach.
+  - **Account-Blocking Liability:** If RuPay or issuing banks flag automated accounts for bot activity, users may hold the platform responsible for deactivated accounts or missed vouchers.
+  - **Zero-Knowledge Requirement:** For a public launch, server-side master encryption keys must be eliminated in favor of user-held keys (see [zero-knowledge-encryption.md](zero-knowledge-encryption.md)).
 - **The Winning Architectural Pivot: The Client-Side Companion (Chrome Extension)**
   Instead of hosting raw user card details on cloud servers:
   1. **Local Vault:** Card details and portal credentials remain encrypted **locally on the user's device** (Chrome Extension `chrome.storage.local` with user passphrase encryption).
@@ -161,17 +167,17 @@ flowchart TD
 
 ## 4. Scalability Implementation Roadmap
 
-### Phase 1: High-Impact Infrastructure Optimizations (Next Sprint)
-- [ ] **Decouple `ensureInstances` from reads:** Move instance generation to `addCardAction`, `updateCardAction`, and a scheduled 1st-of-month Cloud Run sweep.
-- [ ] **Catalog In-Memory Caching:** Wrap catalog lookups in Next.js `unstable_cache(..., ['catalog'])` to eliminate database reads for static bank/card lists.
-- [ ] **Connection Pool Sizing:** Configure PgBouncer pool sizing and verify client timeout thresholds on Supabase Mumbai pooler.
+### Phase 1: High-Performance Public Tracker & Core Optimizations (Zero Automation Risk)
+- [ ] **Decouple `ensureInstances` & queue sync from reads:** Move instance generation to `addCardAction`, `updateCardAction`, and a scheduled 1st-of-month Cloud Run sweep.
+- [ ] **Stateless Auth & Catalog Caching:** Verify JWTs locally at the edge and wrap catalog lookups in Next.js `unstable_cache(..., ['catalog'])` / Redis (TTL 24h).
+- [ ] **Connection Pool Sizing:** Configure PgBouncer pool sizing and verify client timeout thresholds on Supabase Mumbai (`bom1`) pooler.
+- [ ] **Launch tracker-only tier:** Card tracking, expiry alerts, valuation/optimizer, and 1-click portal deep links scale cleanly to 100k+ users with zero Truztee/PCI risk.
 
-### Phase 2: Asynchronous Distributed Worker Fleet
-- [ ] **Task Sharding:** Refactor `worker/src/batch.ts` into a dispatcher that enqueues discrete ordering jobs into Google Cloud Tasks.
-- [ ] **Proxy Integration:** Add residential proxy rotation support to Playwright browser context initialization in `worker/src/browser-runner.ts`.
+### Phase 2: Client-Side Companion (Chrome Extension)
+- [ ] **Chrome Extension Companion:** Build Manifest V3 extension for local, zero-knowledge portal checkout and card autofill on the user's residential IP, capturing 3DS OTPs directly and eliminating server-side PCI-DSS, Cloud Run, and solver costs.
 - [ ] **Batch Reminder Queue:** Partition reminder dispatches into background queue tasks with token-bucket rate limiters for Telegram and Resend.
 
-### Phase 3: Commercial SaaS & Zero-Liability Expansion
-- [ ] **Self-Service Onboarding & Stripe/LemonSqueezy Billing:** Implement tier-based subscription limits (e.g. Free: up to 2 cards; Pro: unlimited cards & multi-member family support).
-- [ ] **Chrome Extension Companion:** Build Manifest V3 extension for local, zero-knowledge portal checkout and card autofill, removing all PCI-DSS liabilities from the cloud backend.
+### Phase 3: VIP Managed Cloud Automation & SaaS Expansion
+- [ ] **Task Sharding & Proxy Integration:** Refactor `worker/src/batch.ts` into a Cloud Tasks dispatcher with residential proxy rotation for paid/VIP tiers only, capped to strict concurrency and paced ordering windows.
+- [ ] **Self-Service Onboarding & Billing:** Implement tier-based subscription limits (e.g., Free: up to 2 cards; Pro: unlimited cards & multi-member family support).
 - [ ] **Table Partitioning:** Partition `benefit_instances` by calendar year / quarter when data volume exceeds 1,000,000 rows.

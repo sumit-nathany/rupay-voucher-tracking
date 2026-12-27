@@ -28,8 +28,7 @@ Quick map of `docs/` so agents only read what is relevant and authoritative.
 | [voucher-email-ingestion-requirements.md](voucher-email-ingestion-requirements.md) | Proposed requirements for inbound voucher email ingestion. |
 | [voucher-email-ingestion-implementation-plan.md](voucher-email-ingestion-implementation-plan.md) | Proposed implementation plan for email ingestion. |
 | [zero-knowledge-encryption.md](zero-knowledge-encryption.md) | Design for user-held encryption keys (pre-public-launch). |
-| [scaling-and-public-launch-strategy.md](scaling-and-public-launch-strategy.md) | Roadmap for moving from invite-only to public SaaS. |
-| [scalability-and-10k-architecture-blueprint.md](scalability-and-10k-architecture-blueprint.md) | Target architecture for ~10K users. |
+| [scalability-and-10k-architecture-blueprint.md](scalability-and-10k-architecture-blueprint.md) | Public launch strategy & target architecture for ~10K users. |
 
 ## Historical / Reference tools
 
