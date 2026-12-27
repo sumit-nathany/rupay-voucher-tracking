@@ -32,7 +32,7 @@ import {
   getPortalStatusResolution,
   listAutomationAttempts,
 } from './automation';
-import { listActivePortalAccountOptions } from './automation-accounts';
+import { listActivePortalAccountOptions, listCardPortalAccountOptions } from './automation-accounts';
 import { encryptPaymentDetails } from '@/lib/card-payment-details';
 
 const { cardBenefitOverrides, cardHolders, cards } = cardTables;
@@ -143,6 +143,29 @@ describe('automation domain', () => {
     expect(await listActivePortalAccountOptions(ctx)).toEqual([
       { id: alpha.id, label: alpha.label },
       { id: zulu.id, label: zulu.label },
+    ]);
+  });
+
+  it('preserves the Cards account options, including inactive accounts, in workspace label order', async () => {
+    const [otherWorkspace] = await db.insert(workspaces).values({ name: 'Workspace B' }).returning();
+    const credentialsEncrypted = 'synthetic';
+    const [zulu, alpha, other] = await db.insert(portalAccounts).values([
+      { workspaceId, label: 'Zulu', credentialsEncrypted },
+      { workspaceId, label: 'Alpha', phoneNumber: '0000000000', status: 'paused', active: false, credentialsEncrypted },
+      { workspaceId: otherWorkspace.id, label: 'Alpha', credentialsEncrypted },
+    ]).returning();
+
+    const options = await listCardPortalAccountOptions(ctx);
+    expect(options).toEqual([
+      { id: alpha.id, label: 'Alpha', phoneNumber: alpha.phoneNumber, active: false, status: 'paused' },
+      { id: zulu.id, label: 'Zulu', phoneNumber: null, active: true, status: 'connected' },
+    ]);
+    const oldOptions = (await listPortalAccounts(ctx)).map(({ id, label, phoneNumber, active, status }) => ({
+      id, label, phoneNumber, active, status,
+    }));
+    expect(options).toEqual(oldOptions);
+    expect((await listCardPortalAccountOptions({ ...ctx, workspaceId: otherWorkspace.id })).map(({ id }) => id)).toEqual([
+      other.id,
     ]);
   });
 
