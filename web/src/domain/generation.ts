@@ -264,30 +264,34 @@ const ELIGIBLE = (today: string) => sql`(
 )`;
 
 // pglite returns { rows }, postgres-js returns the row array itself.
-function rowCount(res: unknown): number {
-  const rows = Array.isArray(res) ? res : (res as { rows: unknown[] }).rows;
-  return rows.length;
+function extractRows<T>(res: unknown): T[] {
+  return (Array.isArray(res) ? res : (res as { rows: T[] }).rows) ?? [];
 }
 
 async function sweep(tx: Tx, workspaceId: string, todayStr: string) {
   const now = new Date().toISOString();
-  const w = await tx.execute(sql`
+  const res = await tx.execute(sql`
     UPDATE app.benefit_instances bi
-       SET order_status = 'Withdrawn', updated_at = ${now}::timestamptz
+       SET order_status = CASE
+             WHEN bi.order_status = 'Not Ordered' THEN 'Withdrawn'
+             ELSE 'Not Ordered'
+           END,
+           updated_at = ${now}::timestamptz
      WHERE bi.workspace_id = ${workspaceId}::uuid
        AND bi.archived = false
        AND bi.period_end >= ${todayStr}::date
-       AND bi.order_status = 'Not Ordered'
-       AND NOT ${ELIGIBLE(todayStr)}
-    RETURNING bi.id`);
-  const r = await tx.execute(sql`
-    UPDATE app.benefit_instances bi
-       SET order_status = 'Not Ordered', updated_at = ${now}::timestamptz
-     WHERE bi.workspace_id = ${workspaceId}::uuid
-       AND bi.archived = false
-       AND bi.period_end >= ${todayStr}::date
-       AND bi.order_status = 'Withdrawn'
-       AND ${ELIGIBLE(todayStr)}
-    RETURNING bi.id`);
-  return { withdrawn: rowCount(w), restored: rowCount(r) };
+       AND (
+         (bi.order_status = 'Not Ordered' AND NOT ${ELIGIBLE(todayStr)})
+         OR
+         (bi.order_status = 'Withdrawn' AND ${ELIGIBLE(todayStr)})
+       )
+    RETURNING bi.order_status`);
+
+  let withdrawn = 0;
+  let restored = 0;
+  for (const row of extractRows<{ order_status: string }>(res)) {
+    if (row.order_status === 'Withdrawn') withdrawn++;
+    else if (row.order_status === 'Not Ordered') restored++;
+  }
+  return { withdrawn, restored };
 }

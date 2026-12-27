@@ -1,4 +1,4 @@
-import { eq, and, gte, asc, inArray, notInArray, isNull, isNotNull, ne, sql } from 'drizzle-orm';
+import { eq, and, gte, asc, inArray, isNull, isNotNull, ne, sql } from 'drizzle-orm';
 import { NotFoundError, type Ctx } from '@/lib/context';
 import * as schema from '@/db/schema';
 import { resolveOfferKind } from '@/domain/benefit-offer-kind';
@@ -58,6 +58,32 @@ export interface QueueFilter {
 }
 
 export type QueueSortStrategy = 'nearest_expiring' | 'highest_value';
+
+const INSERT_CHUNK_SIZE = 400;
+
+async function upsertQueueItemsChunked(
+  ctx: Ctx,
+  rows: Array<typeof schema.orderingQueueItems.$inferInsert>,
+  updatedAt: Date,
+): Promise<void> {
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK_SIZE) {
+    const chunk = rows.slice(i, i + INSERT_CHUNK_SIZE);
+    await ctx.db
+      .insert(schema.orderingQueueItems)
+      .values(chunk)
+      .onConflictDoUpdate({
+        target: [schema.orderingQueueItems.workspaceId, schema.orderingQueueItems.instanceId],
+        set: {
+          position: sql`excluded.position`,
+          updatedAt,
+        },
+      });
+  }
+}
+
+function toUuidArrayLiteral(ids: string[]): string {
+  return `{${ids.join(',')}}`;
+}
 
 function computeDaysRemaining(deadline: string, today: string): number {
   const dDead = new Date(`${deadline}T00:00:00Z`).getTime();
@@ -202,6 +228,7 @@ async function fetchRawQueueCandidates(
   const cardToAccountsMap = new Map<string, Array<{ id: string; label: string }>>();
   const accountToCardIdsMap = new Map<string, Set<string>>();
   const validPaymentMappingIds = new Set<string>();
+  const cardValidPaymentCache = new Map<string, boolean>();
   const mappingsByCard = new Map<string, Map<string, (typeof rawMappings)[number]>>();
   for (const m of rawMappings) {
     let byAcc = mappingsByCard.get(m.cardId);
@@ -211,12 +238,16 @@ async function fetchRawQueueCandidates(
     }
     byAcc.set(m.portalAccountId, m);
 
-    let hasValid = false;
-    if (m.cardPaymentDetailsEncrypted) {
-      try {
-        const dec = decryptPaymentDetails(m.cardPaymentDetailsEncrypted, m.cardId);
-        if (isValidPaymentDetails(dec)) hasValid = true;
-      } catch {}
+    let hasValid = cardValidPaymentCache.get(m.cardId);
+    if (hasValid === undefined) {
+      hasValid = false;
+      if (m.cardPaymentDetailsEncrypted) {
+        try {
+          const dec = decryptPaymentDetails(m.cardPaymentDetailsEncrypted, m.cardId);
+          if (isValidPaymentDetails(dec)) hasValid = true;
+        } catch {}
+      }
+      cardValidPaymentCache.set(m.cardId, hasValid);
     }
     if (!hasValid && m.mappingPaymentDetailsEncrypted) {
       try {
@@ -373,6 +404,28 @@ async function fetchRawQueueCandidates(
     hasStoredPosition: boolean;
   }> = [];
 
+  const nowMs = Date.now();
+  const accountMetaList = allWorkspaceAccounts.map((acc) => {
+    const cooldownDate = acc.cooldownUntil ? new Date(acc.cooldownUntil) : null;
+    const cooldownIso = cooldownDate ? cooldownDate.toISOString() : null;
+    const isInCooldown =
+      Boolean(cooldownDate && cooldownDate.getTime() > nowMs) ||
+      accountsIn24hCooldown.has(acc.id);
+    const isConnected = acc.status === 'connected';
+    const statusLabel = acc.status.replace(/_/g, ' ');
+    return { acc, isConnected, isInCooldown, cooldownIso, statusLabel };
+  });
+  const accountById = new Map(allWorkspaceAccounts.map((a) => [a.id, a]));
+  const statusOrder: Record<AccountSuggestion['status'], number> = {
+    ready: 1,
+    cooldown: 2,
+    available_to_map: 3,
+    conflict: 4,
+    missing_details: 5,
+    paused: 6,
+    needs_attention: 7,
+  };
+
   for (const row of instances) {
     const benefitType = row.catBenefitType || row.ovBenefitType || 'Benefit';
     const exactBenefit = row.catExactBenefit || row.ovExactBenefit || '';
@@ -398,78 +451,66 @@ async function fetchRawQueueCandidates(
     // Compute RuPay account suggestions for this benefit instance
     const cardMappingByAccount = mappingsByCard.get(row.cardId);
 
-    const suggestedAccounts: AccountSuggestion[] = allWorkspaceAccounts.map((acc) => {
-      const mapping = cardMappingByAccount?.get(acc.id);
-      const isMapped = Boolean(mapping);
-      const hasValidPayment = mapping ? validPaymentMappingIds.has(mapping.id) : false;
+    const suggestedAccounts: AccountSuggestion[] = accountMetaList.map(
+      ({ acc, isConnected, isInCooldown, cooldownIso, statusLabel }) => {
+        const mapping = cardMappingByAccount?.get(acc.id);
+        const isMapped = Boolean(mapping);
+        const hasValidPayment = mapping ? validPaymentMappingIds.has(mapping.id) : false;
 
-      const isConnected = acc.status === 'connected';
-      const entitlementKey = `${acc.id}:${row.bankCardTypeId}:${row.benefitId || row.overrideId}:${row.periodStart}`;
-      const hasConflict = accountConsumedSet.has(entitlementKey);
-      const isInCooldown =
-        (acc.cooldownUntil && new Date(acc.cooldownUntil) > new Date()) ||
-        accountsIn24hCooldown.has(acc.id);
+        const entitlementKey = `${acc.id}:${row.bankCardTypeId}:${row.benefitId || row.overrideId}:${row.periodStart}`;
+        const hasConflict = accountConsumedSet.has(entitlementKey);
 
-      let status: AccountSuggestion['status'];
-      let reason: string;
-      let isEligible = false;
+        let status: AccountSuggestion['status'];
+        let reason: string;
+        let isEligible = false;
 
-      if (isMapped) {
-        if (!acc.automationEnabled) {
-          status = 'paused';
-          reason = 'Account paused from automation';
-        } else if (!hasValidPayment) {
-          status = 'missing_details';
-          reason = 'Card lacks payment details';
-        } else if (!isConnected) {
-          status = 'needs_attention';
-          reason = acc.status.replace(/_/g, ' ');
-        } else if (hasConflict) {
-          status = 'conflict';
-          reason = `Already redeemed for ${row.cardDisplayName} type in ${row.periodLabel || 'this period'}`;
-        } else if (isInCooldown) {
-          status = 'cooldown';
-          reason = 'Account in 24h rate limit cooldown';
-          isEligible = true;
+        if (isMapped) {
+          if (!acc.automationEnabled) {
+            status = 'paused';
+            reason = 'Account paused from automation';
+          } else if (!hasValidPayment) {
+            status = 'missing_details';
+            reason = 'Card lacks payment details';
+          } else if (!isConnected) {
+            status = 'needs_attention';
+            reason = statusLabel;
+          } else if (hasConflict) {
+            status = 'conflict';
+            reason = `Already redeemed for ${row.cardDisplayName} type in ${row.periodLabel || 'this period'}`;
+          } else if (isInCooldown) {
+            status = 'cooldown';
+            reason = 'Account in 24h rate limit cooldown';
+            isEligible = true;
+          } else {
+            status = 'ready';
+            reason = 'Ready to order';
+            isEligible = true;
+          }
         } else {
-          status = 'ready';
-          reason = 'Ready to order';
-          isEligible = true;
+          if (hasConflict) {
+            status = 'conflict';
+            reason = `Already redeemed in ${row.periodLabel || 'this period'} (not mapped)`;
+          } else if (isConnected) {
+            status = 'available_to_map';
+            reason = 'Can redeem if card is mapped to this account';
+          } else {
+            status = 'needs_attention';
+            reason = `Account ${statusLabel}`;
+          }
         }
-      } else {
-        if (hasConflict) {
-          status = 'conflict';
-          reason = `Already redeemed in ${row.periodLabel || 'this period'} (not mapped)`;
-        } else if (isConnected) {
-          status = 'available_to_map';
-          reason = 'Can redeem if card is mapped to this account';
-        } else {
-          status = 'needs_attention';
-          reason = `Account ${acc.status.replace(/_/g, ' ')}`;
-        }
-      }
 
-      return {
-        accountId: acc.id,
-        accountLabel: acc.label,
-        isMapped,
-        isEligible,
-        isRecommended: false,
-        status,
-        reason,
-        cooldownUntil: acc.cooldownUntil ? new Date(acc.cooldownUntil).toISOString() : null,
-      };
-    });
-
-    const statusOrder: Record<AccountSuggestion['status'], number> = {
-      ready: 1,
-      cooldown: 2,
-      available_to_map: 3,
-      conflict: 4,
-      missing_details: 5,
-      paused: 6,
-      needs_attention: 7,
-    };
+        return {
+          accountId: acc.id,
+          accountLabel: acc.label,
+          isMapped,
+          isEligible,
+          isRecommended: false,
+          status,
+          reason,
+          cooldownUntil: cooldownIso,
+        };
+      },
+    );
 
     suggestedAccounts.sort((a, b) => {
       const orderA = statusOrder[a.status] ?? 99;
@@ -489,7 +530,7 @@ async function fetchRawQueueCandidates(
     // Only honor the explicit selection if the account is still connected;
     // otherwise fall through to the auto-selected eligible account.
     const explicitQueueAccount = row.queuePortalAccountId
-      ? allWorkspaceAccounts.find((a) => a.id === row.queuePortalAccountId)
+      ? accountById.get(row.queuePortalAccountId) ?? null
       : null;
     const effectiveExplicitAccount =
       explicitQueueAccount && explicitQueueAccount.status === 'connected'
@@ -559,24 +600,38 @@ async function fetchRawQueueCandidates(
 export async function syncGlobalOrderingQueue(ctx: Ctx): Promise<QueueItemView[]> {
   const candidates = await fetchRawQueueCandidates(ctx);
 
+  // 1. Check existing queue rows (1 query, 1 param) and delete only when stale rows exist
+  const existingQueueRows = await ctx.db
+    .select({ instanceId: schema.orderingQueueItems.instanceId })
+    .from(schema.orderingQueueItems)
+    .where(eq(schema.orderingQueueItems.workspaceId, ctx.workspaceId));
+
   if (candidates.length === 0) {
-    // Clean up any remaining queue items in workspace since no instances are eligible
-    await ctx.db
-      .delete(schema.orderingQueueItems)
-      .where(eq(schema.orderingQueueItems.workspaceId, ctx.workspaceId));
+    if (existingQueueRows.length > 0) {
+      // Clean up any remaining queue items in workspace since no instances are eligible
+      await ctx.db
+        .delete(schema.orderingQueueItems)
+        .where(eq(schema.orderingQueueItems.workspaceId, ctx.workspaceId));
+    }
     return [];
   }
 
-  // 1. Clean up stale items in ordering_queue_items that no longer exist in eligible candidates
-  const validInstanceIds = candidates.map((c) => c.item.instanceId);
-  await ctx.db
-    .delete(schema.orderingQueueItems)
-    .where(
-      and(
-        eq(schema.orderingQueueItems.workspaceId, ctx.workspaceId),
-        notInArray(schema.orderingQueueItems.instanceId, validInstanceIds),
-      ),
-    );
+  const validInstanceIdSet = new Set(candidates.map((c) => c.item.instanceId));
+  const staleInstanceIds = existingQueueRows
+    .map((r) => r.instanceId)
+    .filter((id) => !validInstanceIdSet.has(id));
+
+  if (staleInstanceIds.length > 0) {
+    const staleArrayLiteral = toUuidArrayLiteral(staleInstanceIds);
+    await ctx.db
+      .delete(schema.orderingQueueItems)
+      .where(
+        and(
+          eq(schema.orderingQueueItems.workspaceId, ctx.workspaceId),
+          sql`${schema.orderingQueueItems.instanceId} = ANY(${staleArrayLiteral}::uuid[])`,
+        ),
+      );
+  }
 
   // 2. Separate into existing items (with user-defined / stored position) and new items
   const existing = candidates.filter((c) => c.hasStoredPosition);
@@ -605,17 +660,10 @@ export async function syncGlobalOrderingQueue(ctx: Ctx): Promise<QueueItemView[]
     allOrdered = [...existing, ...newItems];
   }
 
-  // 3. Assign sequential positions 1..N and persist to database in batch
+  // 3. Assign sequential positions 1..N and persist changed rows in chunks
+  const now = new Date();
   const result: QueueItemView[] = [];
-  const toUpsert: Array<{
-    workspaceId: string;
-    instanceId: string;
-    position: number;
-    enabled: boolean;
-    chosenOptionId: string | null;
-    portalAccountId: string | null;
-    updatedAt: Date;
-  }> = [];
+  const toUpsert: Array<typeof schema.orderingQueueItems.$inferInsert> = [];
 
   for (let idx = 0; idx < allOrdered.length; idx++) {
     const c = allOrdered[idx];
@@ -632,7 +680,7 @@ export async function syncGlobalOrderingQueue(ctx: Ctx): Promise<QueueItemView[]
         enabled: c.item.enabled,
         chosenOptionId: c.item.chosenOptionId,
         portalAccountId: c.item.chosenPortalAccountId ?? null,
-        updatedAt: new Date(),
+        updatedAt: now,
       });
     }
 
@@ -640,16 +688,7 @@ export async function syncGlobalOrderingQueue(ctx: Ctx): Promise<QueueItemView[]
   }
 
   if (toUpsert.length > 0) {
-    await ctx.db
-      .insert(schema.orderingQueueItems)
-      .values(toUpsert)
-      .onConflictDoUpdate({
-        target: [schema.orderingQueueItems.workspaceId, schema.orderingQueueItems.instanceId],
-        set: {
-          position: sql`excluded.position`,
-          updatedAt: new Date(),
-        },
-      });
+    await upsertQueueItemsChunked(ctx, toUpsert, now);
   }
 
   return result;
@@ -736,16 +775,7 @@ export async function populateAndSortQueue(
     };
   });
 
-  await ctx.db
-    .insert(schema.orderingQueueItems)
-    .values(upsertRows)
-    .onConflictDoUpdate({
-      target: [schema.orderingQueueItems.workspaceId, schema.orderingQueueItems.instanceId],
-      set: {
-        position: sql`excluded.position`,
-        updatedAt: now,
-      },
-    });
+  await upsertQueueItemsChunked(ctx, upsertRows, now);
 
   if (!filter || (!filter.cardId && !filter.portalAccountId && !filter.category)) {
     return all;
@@ -883,16 +913,7 @@ export async function reorderQueue(
     updatedAt: now,
   }));
 
-  await ctx.db
-    .insert(schema.orderingQueueItems)
-    .values(values)
-    .onConflictDoUpdate({
-      target: [schema.orderingQueueItems.workspaceId, schema.orderingQueueItems.instanceId],
-      set: {
-        position: sql`excluded.position`,
-        updatedAt: now,
-      },
-    });
+  await upsertQueueItemsChunked(ctx, values, now);
 }
 
 /**
