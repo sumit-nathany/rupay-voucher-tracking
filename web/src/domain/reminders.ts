@@ -11,7 +11,10 @@ import {
 } from '@/db/tables';
 import { AuthzError, NotFoundError, type Ctx, type Database } from '@/lib/context';
 import type { EmailClient } from '@/lib/email-client';
-import { renderExpiringVouchersEmail } from '@/lib/email-templates/expiring-vouchers';
+import {
+  renderExpiringVouchersEmail,
+  type OrderActionTemplateItem,
+} from '@/lib/email-templates/expiring-vouchers';
 import type { TelegramClient } from '@/lib/telegram-client';
 import type { WhatsAppClient } from '@/lib/whatsapp-client';
 import { benefitOptionLabel } from './benefit-label';
@@ -645,15 +648,130 @@ export async function computeExpiringVouchersSummary(
   return items;
 }
 
-/** True if at least one email digest has already been recorded for this workspace today (IST). */
-export async function hasSentEmailDigestToday(ctx: Ctx): Promise<boolean> {
+export interface DailySummary {
+  expiring: ExpiringVoucherSummaryItem[];
+  orderDeadlines: OrderActionTemplateItem[];
+  staleOrders: OrderActionTemplateItem[];
+}
+
+/**
+ * Computes the complete, secret-free daily summary covering all 3 groups:
+ *   1. Unused vouchers expiring within 30 days
+ *   2. Not-ordered benefits with deadlines within 30 days (non-refused)
+ *   3. Ordered benefits waiting on a coupon for 7+ days
+ */
+export async function computeDailySummary(
+  ctx: Ctx,
+  maxDaysAhead = 30,
+  staleOrderDays = DEFAULT_STALE_ORDER_DAYS,
+): Promise<DailySummary> {
+  const rows = await ctx.db
+    .select({
+      instanceId: benefitInstances.id,
+      orderStatus: benefitInstances.orderStatus,
+      soldFor: benefitInstances.soldFor,
+      orderDeadline: benefitInstances.orderDeadline,
+      orderDate: benefitInstances.orderDate,
+      expiryDate: benefitInstances.expiryDate,
+      portalRefusal: benefitInstances.portalRefusal,
+      cashValue: benefitInstances.cashValue,
+      catProvider: benefitCatalogVersions.benefitProvider,
+      catExact: benefitCatalogVersions.exactBenefit,
+      catType: benefitCatalogVersions.benefitType,
+      catValue: benefitCatalogVersions.defaultCashValue,
+      ovProvider: cardBenefitOverrides.benefitProvider,
+      ovExact: cardBenefitOverrides.exactBenefit,
+      ovType: cardBenefitOverrides.benefitType,
+      ovValue: cardBenefitOverrides.defaultCashValue,
+    })
+    .from(benefitInstances)
+    .innerJoin(cards, and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)))
+    .leftJoin(benefitCatalogVersions, eq(benefitCatalogVersions.id, benefitInstances.generatedFromVersion))
+    .leftJoin(
+      cardBenefitOverrides,
+      and(
+        eq(cardBenefitOverrides.id, benefitInstances.overrideId),
+        eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
+      ),
+    )
+    .where(
+      and(
+        eq(benefitInstances.workspaceId, ctx.workspaceId),
+        eq(benefitInstances.archived, false),
+        eq(cards.active, true),
+        inArray(benefitInstances.orderStatus, [
+          'Not Ordered',
+          'Ordered but Coupon not received',
+          'Coupon Received',
+        ]),
+      ),
+    )
+    .orderBy(asc(benefitInstances.expiryDate), asc(benefitInstances.orderDeadline), asc(benefitInstances.id));
+
+  const expiring: ExpiringVoucherSummaryItem[] = [];
+  const orderDeadlines: OrderActionTemplateItem[] = [];
+  const staleOrders: OrderActionTemplateItem[] = [];
+
+  for (const r of rows) {
+    const provider = (r.catProvider ?? r.ovProvider ?? '').trim();
+    const exact = (r.catExact ?? r.ovExact ?? r.catType ?? r.ovType ?? 'Benefit').trim();
+    const merchant = provider || exact || 'Benefit';
+    const rawValue = r.cashValue ?? r.catValue ?? r.ovValue;
+    const cashValue = rawValue != null ? Number(rawValue) : null;
+
+    if (r.orderStatus === 'Coupon Received' && r.soldFor === null && r.expiryDate) {
+      const daysRemaining = diffDaysYmd(r.expiryDate, ctx.today);
+      if (daysRemaining >= 0 && daysRemaining <= maxDaysAhead) {
+        expiring.push({
+          instanceId: r.instanceId,
+          merchant,
+          voucherName: exact,
+          expiryDate: r.expiryDate,
+          daysRemaining,
+          cashValue,
+        });
+      }
+    } else if (r.orderStatus === 'Not Ordered' && r.portalRefusal === null) {
+      const daysRemaining = diffDaysYmd(r.orderDeadline, ctx.today);
+      if (daysRemaining >= 0 && daysRemaining <= maxDaysAhead) {
+        orderDeadlines.push({
+          merchant,
+          benefitName: exact,
+          targetDate: r.orderDeadline,
+          daysCount: daysRemaining,
+          cashValue,
+        });
+      }
+    } else if (r.orderStatus === 'Ordered but Coupon not received' && r.orderDate) {
+      const daysOpen = diffDaysYmd(ctx.today, r.orderDate);
+      if (daysOpen >= staleOrderDays) {
+        staleOrders.push({
+          merchant,
+          benefitName: exact,
+          targetDate: r.orderDate,
+          daysCount: daysOpen,
+          cashValue,
+        });
+      }
+    }
+  }
+
+  return { expiring, orderDeadlines, staleOrders };
+}
+
+/** True if at least one digest on `channel` has already been recorded for this workspace today (IST). */
+export async function hasSentDailyChannelToday(
+  ctx: Ctx,
+  channel: 'email' | 'telegram',
+): Promise<boolean> {
+  const pattern = `%${channel}%`;
   const [row] = await ctx.db
     .select({ id: reminderLog.id })
     .from(reminderLog)
     .where(
       and(
         eq(reminderLog.workspaceId, ctx.workspaceId),
-        sql`${reminderLog.channel} LIKE '%email%'`,
+        sql`${reminderLog.channel} LIKE ${pattern}`,
         sql`(${reminderLog.sentAt} AT TIME ZONE 'Asia/Kolkata')::date = ${ctx.today}::date`,
       ),
     )
@@ -661,20 +779,33 @@ export async function hasSentEmailDigestToday(ctx: Ctx): Promise<boolean> {
   return Boolean(row);
 }
 
+/** True if at least one email digest has already been recorded for this workspace today (IST). */
+export async function hasSentEmailDigestToday(ctx: Ctx): Promise<boolean> {
+  return hasSentDailyChannelToday(ctx, 'email');
+}
+
 /**
- * Formats the single daily expiring-vouchers summary email.
- * Shows merchants, voucher names, and expiry dates only — never codes, PINs,
- * card numbers, or booking IDs.
+ * Formats the single daily summary email (all 3 groups).
+ * Never includes codes, PINs, card numbers, or booking IDs.
  */
 export function buildExpiringSummaryEmail(
   workspaceName: string,
   items: ExpiringVoucherSummaryItem[],
-  opts?: { couponsUrl?: string; unsubscribeUrl?: string },
+  opts?: {
+    orderDeadlines?: OrderActionTemplateItem[];
+    staleOrders?: OrderActionTemplateItem[];
+    couponsUrl?: string;
+    benefitsUrl?: string;
+    unsubscribeUrl?: string;
+  },
 ): { subject: string; text: string; html: string } {
   return renderExpiringVouchersEmail({
     workspaceName,
     items,
+    orderDeadlines: opts?.orderDeadlines,
+    staleOrders: opts?.staleOrders,
     couponsUrl: opts?.couponsUrl,
+    benefitsUrl: opts?.benefitsUrl,
     unsubscribeUrl: opts?.unsubscribeUrl,
   });
 }
@@ -893,13 +1024,14 @@ export async function dispatchDueRemindersForWorkspace(
 
   const canTelegram =
     Boolean(senders.telegram) && settings.telegramEnabled && Boolean(autoSettings?.telegramChatId);
+  const alreadyTelegramToday = canTelegram ? await hasSentDailyChannelToday(ctx, 'telegram') : true;
   const canEmail = Boolean(senders.email) && settings.emailEnabled;
-  const alreadyEmailedToday = canEmail ? await hasSentEmailDigestToday(ctx) : true;
+  const alreadyEmailedToday = canEmail ? await hasSentDailyChannelToday(ctx, 'email') : true;
   const canWhatsapp =
     Boolean(senders.whatsapp) && settings.whatsappEnabled && Boolean(autoSettings?.whatsappPhoneNumber);
 
   const intendedChannels: ReminderChannel[] = ['in_app'];
-  if (canTelegram) intendedChannels.push('telegram');
+  if (canTelegram && !alreadyTelegramToday) intendedChannels.push('telegram');
   if (canEmail && !alreadyEmailedToday) intendedChannels.push('email');
   if (canWhatsapp) intendedChannels.push('whatsapp');
 
@@ -937,43 +1069,75 @@ export async function dispatchDueRemindersForWorkspace(
     ? `${options.appBaseUrl.replace(/\/$/, '')}/benefits?view=attention`
     : undefined;
 
-  if (canTelegram && senders.telegram && autoSettings?.telegramChatId) {
-    const tgItems = claimedItems.filter((item) => {
-      const hp = holderPrefById.get(item.holderId);
-      return hp?.telegramEnabled !== false;
+  const needsDailySummary =
+    (canTelegram && !alreadyTelegramToday) || (canEmail && !alreadyEmailedToday);
+  const dailySummary = needsDailySummary ? await computeDailySummary(ctx, 30) : null;
+  const hasSummaryItems =
+    dailySummary != null &&
+    (dailySummary.expiring.length > 0 ||
+      dailySummary.orderDeadlines.length > 0 ||
+      dailySummary.staleOrders.length > 0);
+  const base = options?.appBaseUrl?.replace(/\/$/, '');
+  const couponsUrl = base ? `${base}/coupons` : undefined;
+  const benefitsUrl = base ? `${base}/benefits?view=attention` : undefined;
+
+  if (
+    canTelegram &&
+    !alreadyTelegramToday &&
+    senders.telegram &&
+    autoSettings?.telegramChatId &&
+    dailySummary &&
+    hasSummaryItems
+  ) {
+    const tgItems = [
+      ...dailySummary.expiring.map((i) => ({
+        reminderType: 'expiry' as const,
+        benefitLabel: i.voucherName,
+        merchant: i.merchant,
+        cardLabel: '',
+        daysRemaining: i.daysRemaining,
+        targetDate: i.expiryDate,
+      })),
+      ...dailySummary.orderDeadlines.map((i) => ({
+        reminderType: 'order_lapse' as const,
+        benefitLabel: i.benefitName,
+        merchant: i.merchant,
+        cardLabel: '',
+        daysRemaining: i.daysCount,
+        targetDate: i.targetDate,
+      })),
+      ...dailySummary.staleOrders.map((i) => ({
+        reminderType: 'stale_order' as const,
+        benefitLabel: i.benefitName,
+        merchant: i.merchant,
+        cardLabel: '',
+        daysRemaining: -i.daysCount,
+        targetDate: i.targetDate,
+      })),
+    ];
+    const res = await senders.telegram.sendReminderDigest({
+      chatId: autoSettings.telegramChatId,
+      workspaceName: ws.name,
+      items: tgItems,
+      dashboardUrl: couponsUrl ?? dashboardUrl,
     });
-    if (tgItems.length > 0) {
-      const res = await senders.telegram.sendReminderDigest({
-        chatId: autoSettings.telegramChatId,
-        workspaceName: ws.name,
-        items: tgItems.map((i) => ({
-          reminderType: i.reminderType,
-          benefitLabel: i.benefitLabel,
-          cardLabel: i.cardLabel,
-          daysRemaining: i.daysRemaining,
-          targetDate: i.targetDate,
-        })),
-        dashboardUrl,
-      });
-      if (res.success) deliveredChannels.push('telegram');
-    }
+    if (res.success) deliveredChannels.push('telegram');
   }
 
-  if (canEmail && !alreadyEmailedToday && senders.email) {
+  if (canEmail && !alreadyEmailedToday && senders.email && dailySummary && hasSummaryItems) {
     const loginEmails = Array.from(
       new Set((options?.fallbackEmails ?? []).map((e) => e.trim()).filter(Boolean)),
     );
-    const expiringSummary =
-      loginEmails.length > 0 ? await computeExpiringVouchersSummary(ctx, 30) : [];
-    if (expiringSummary.length > 0 && loginEmails.length > 0) {
+    if (loginEmails.length > 0) {
       const rawToken = await createUnsubscribeToken(ctx);
-      const base = options?.appBaseUrl?.replace(/\/$/, '');
       const unsubscribeUrl = base
         ? `${base}/api/notifications/unsubscribe?token=${rawToken}`
         : undefined;
-      const couponsUrl = base ? `${base}/coupons` : undefined;
-      const copy = buildExpiringSummaryEmail(ws.name, expiringSummary, {
+      const copy = buildExpiringSummaryEmail(ws.name, dailySummary.expiring, {
+        orderDeadlines: dailySummary.orderDeadlines,
+        staleOrders: dailySummary.staleOrders,
         couponsUrl,
+        benefitsUrl,
         unsubscribeUrl,
       });
       const res = await senders.email.sendDigest({

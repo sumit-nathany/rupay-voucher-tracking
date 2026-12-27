@@ -8,15 +8,14 @@ import { getTelegramClient } from '@/lib/telegram-client';
 import { getWhatsAppClient } from '@/lib/whatsapp-client';
 import {
   buildExpiringSummaryEmail,
+  computeDailySummary,
   computeDueReminders,
-  computeExpiringVouchersSummary,
   createUnsubscribeToken,
   getWorkspaceNotificationSettings,
   listHolderNotificationPreferences,
   listRecentReminderLogs,
   updateHolderNotificationPreference,
   updateWorkspaceNotificationSettings,
-  type DueReminderItem,
   type ExpiringVoucherSummaryItem,
   type ReminderChannel,
 } from '@/domain/reminders';
@@ -90,9 +89,9 @@ export async function sendTestReminderAction(): Promise<{
   errors: string[];
 }> {
   const { ctx, user } = await getCtxAndUser();
-  const [settings, due, ws, autoRow] = await Promise.all([
+  const [settings, summary, ws, autoRow] = await Promise.all([
     getWorkspaceNotificationSettings(ctx),
-    computeDueReminders(ctx, { ignoreMuted: true }),
+    computeDailySummary(ctx, 30),
     ctx.db
       .select({ name: workspaces.name })
       .from(workspaces)
@@ -111,73 +110,76 @@ export async function sendTestReminderAction(): Promise<{
   ]);
 
   const workspaceName = ws?.name ?? 'Your Workspace';
-  const sampleItems: DueReminderItem[] =
-    due.length > 0
-      ? due.slice(0, 5)
-      : [
-          {
-            instanceId: '00000000-0000-0000-0000-000000000000',
-            workspaceId: ctx.workspaceId,
-            holderId: '00000000-0000-0000-0000-000000000000',
-            holderName: 'Sample Holder',
-            holderEmail: user.email ?? null,
-            cardId: '00000000-0000-0000-0000-000000000000',
-            cardLabel: 'Sample RuPay Card (•••• 0000)',
-            benefitLabel: 'Sample Test Reminder Benefit',
-            periodLabel: 'Current Period',
-            orderStatus: 'Not Ordered',
-            orderDeadline: ctx.today,
-            expiryDate: null,
-            orderDate: null,
-            cashValue: 250,
-            reminderType: 'order_lapse',
-            daysBefore: 3,
-            daysRemaining: 3,
-            targetDate: ctx.today,
-            offerKind: 'voucher',
-          },
-        ];
+  const hasReal =
+    summary.expiring.length > 0 ||
+    summary.orderDeadlines.length > 0 ||
+    summary.staleOrders.length > 0;
+  const emailItems: ExpiringVoucherSummaryItem[] = hasReal
+    ? summary.expiring
+    : [
+        {
+          instanceId: '00000000-0000-0000-0000-000000000000',
+          merchant: 'Sample Merchant',
+          voucherName: 'Sample Test Voucher',
+          expiryDate: ctx.today,
+          daysRemaining: 3,
+          cashValue: 250,
+        },
+      ];
+  const orderDeadlines = hasReal ? summary.orderDeadlines : [];
+  const staleOrders = hasReal ? summary.staleOrders : [];
+  const appBase = (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/$/, '');
+  const couponsUrl = appBase ? `${appBase}/coupons` : undefined;
+  const benefitsUrl = appBase ? `${appBase}/benefits?view=attention` : undefined;
 
   const sentChannels: ReminderChannel[] = [];
   const errors: string[] = [];
 
   if (settings.telegramEnabled && autoRow?.telegramChatId) {
+    const tgItems = [
+      ...emailItems.map((i) => ({
+        reminderType: 'expiry' as const,
+        benefitLabel: i.voucherName,
+        merchant: i.merchant,
+        cardLabel: '',
+        daysRemaining: i.daysRemaining,
+        targetDate: i.expiryDate,
+      })),
+      ...orderDeadlines.map((i) => ({
+        reminderType: 'order_lapse' as const,
+        benefitLabel: i.benefitName,
+        merchant: i.merchant,
+        cardLabel: '',
+        daysRemaining: i.daysCount,
+        targetDate: i.targetDate,
+      })),
+      ...staleOrders.map((i) => ({
+        reminderType: 'stale_order' as const,
+        benefitLabel: i.benefitName,
+        merchant: i.merchant,
+        cardLabel: '',
+        daysRemaining: -i.daysCount,
+        targetDate: i.targetDate,
+      })),
+    ];
     const tgRes = await getTelegramClient().sendReminderDigest({
       chatId: autoRow.telegramChatId,
       workspaceName: `${workspaceName} (Test)`,
-      items: sampleItems.map((i) => ({
-        reminderType: i.reminderType,
-        benefitLabel: i.benefitLabel,
-        cardLabel: i.cardLabel,
-        daysRemaining: i.daysRemaining,
-        targetDate: i.targetDate,
-      })),
+      items: tgItems,
+      dashboardUrl: couponsUrl,
     });
     if (tgRes.success) sentChannels.push('telegram');
     else if (tgRes.error) errors.push(`Telegram: ${tgRes.error}`);
   }
 
   if (settings.emailEnabled && user.email) {
-    const expiringSummary = await computeExpiringVouchersSummary(ctx, 30);
-    const emailItems: ExpiringVoucherSummaryItem[] =
-      expiringSummary.length > 0
-        ? expiringSummary
-        : [
-            {
-              instanceId: '00000000-0000-0000-0000-000000000000',
-              merchant: 'Sample Merchant',
-              voucherName: 'Sample Test Voucher',
-              expiryDate: ctx.today,
-              daysRemaining: 3,
-              cashValue: 250,
-            },
-          ];
     const token = await createUnsubscribeToken(ctx);
-    const appBase = (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/$/, '');
     const unsubscribeUrl = appBase ? `${appBase}/api/notifications/unsubscribe?token=${token}` : undefined;
-    const couponsUrl = appBase ? `${appBase}/coupons` : undefined;
     const copy = buildExpiringSummaryEmail(`${workspaceName} (Test)`, emailItems, {
+      orderDeadlines,
+      staleOrders,
       couponsUrl,
+      benefitsUrl,
       unsubscribeUrl,
     });
     const emailRes = await getEmailClient().sendDigest({
@@ -192,10 +194,11 @@ export async function sendTestReminderAction(): Promise<{
   }
 
   if (settings.whatsappEnabled && autoRow?.whatsappPhoneNumber) {
+    const total = emailItems.length + orderDeadlines.length + staleOrders.length;
     const waRes = await getWhatsAppClient().sendTemplateDigest({
       to: autoRow.whatsappPhoneNumber,
       workspaceName: `${workspaceName} (Test)`,
-      summaryText: `${sampleItems.length} sample benefit reminder(s).`,
+      summaryText: `${total} sample benefit reminder(s).`,
     });
     if (waRes.success) sentChannels.push('whatsapp');
     else if (waRes.error) errors.push(`WhatsApp: ${waRes.error}`);

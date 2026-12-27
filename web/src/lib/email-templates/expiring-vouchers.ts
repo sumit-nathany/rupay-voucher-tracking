@@ -1,8 +1,13 @@
 /**
- * Daily Expiring Vouchers Email Template
+ * Daily Summary Email Template
  *
  * Single source of truth for the HTML and plain-text email sent once per
  * workspace per day (to the confirmed login email only).
+ *
+ * Covers all 3 actionable groups:
+ *   1. Coupons expiring soon (next 30 days)
+ *   2. Order deadlines approaching (next 30 days)
+ *   3. Ordered benefits still waiting on a coupon (7+ days)
  *
  * Design notes:
  * - Table-based, inline-CSS layout so it renders consistently across Gmail,
@@ -18,10 +23,21 @@ export interface ExpiringVoucherTemplateItem {
   cashValue: number | null;
 }
 
+export interface OrderActionTemplateItem {
+  merchant: string;
+  benefitName: string;
+  targetDate: string | null; // orderDeadline or orderDate (YYYY-MM-DD)
+  daysCount: number; // daysRemaining for order_lapse, daysOpen for stale_order
+  cashValue: number | null;
+}
+
 export interface ExpiringVouchersEmailInput {
   workspaceName: string;
   items: ExpiringVoucherTemplateItem[];
+  orderDeadlines?: OrderActionTemplateItem[];
+  staleOrders?: OrderActionTemplateItem[];
   couponsUrl?: string;
+  benefitsUrl?: string;
   unsubscribeUrl?: string;
 }
 
@@ -82,13 +98,59 @@ function urgencyMeta(daysRemaining: number): {
   return { label: `${daysRemaining} days left`, bg: '#f3f4f6', fg: '#374151', border: '#e5e7eb' };
 }
 
+function renderGroupedActionRows(items: OrderActionTemplateItem[], kind: 'deadline' | 'stale'): string {
+  const byMerchant = new Map<string, { count: number; totalValue: number; keyDays: number }>();
+  for (const item of items) {
+    const key = item.merchant.trim() || item.benefitName.trim() || 'Benefit';
+    const cur = byMerchant.get(key) ?? {
+      count: 0,
+      totalValue: 0,
+      keyDays: kind === 'deadline' ? item.daysCount : item.daysCount,
+    };
+    cur.count += 1;
+    if (item.cashValue && item.cashValue > 0) cur.totalValue += item.cashValue;
+    cur.keyDays = kind === 'deadline' ? Math.min(cur.keyDays, item.daysCount) : Math.max(cur.keyDays, item.daysCount);
+    byMerchant.set(key, cur);
+  }
+
+  const entries = Array.from(byMerchant.entries()).sort((a, b) =>
+    kind === 'deadline' ? a[1].keyDays - b[1].keyDays : b[1].keyDays - a[1].keyDays,
+  );
+
+  return entries
+    .map(([merchant, g], idx) => {
+      const isLast = idx === entries.length - 1;
+      const borderBottom = isLast ? 'none' : '1px solid #f1f5f9';
+      const subLabel =
+        kind === 'deadline'
+          ? g.keyDays <= 0
+            ? 'Due today'
+            : `Earliest due in ${g.keyDays} day${g.keyDays === 1 ? '' : 's'}`
+          : `Oldest waiting ${g.keyDays} day${g.keyDays === 1 ? '' : 's'}`;
+      return `
+        <tr>
+          <td style="padding:12px 16px;border-bottom:${borderBottom};vertical-align:middle;">
+            <div style="font-size:14px;font-weight:600;color:#0f172a;">${escapeHtml(merchant)} &times;${g.count}</div>
+            <div style="font-size:12px;color:#64748b;margin-top:2px;">${escapeHtml(subLabel)}</div>
+          </td>
+          <td style="padding:12px 16px;border-bottom:${borderBottom};vertical-align:middle;text-align:right;white-space:nowrap;">
+            ${g.totalValue > 0 ? `<span style="font-size:14px;font-weight:600;color:#0f172a;">${escapeHtml(formatInr(g.totalValue))}</span>` : ''}
+          </td>
+        </tr>`;
+    })
+    .join('');
+}
+
 export function renderExpiringVouchersEmail(input: ExpiringVouchersEmailInput): {
   subject: string;
   text: string;
   html: string;
 } {
-  const { workspaceName, items, couponsUrl, unsubscribeUrl } = input;
-  const count = items.length;
+  const { workspaceName, items, orderDeadlines = [], staleOrders = [], couponsUrl, benefitsUrl, unsubscribeUrl } = input;
+  const expiringCount = items.length;
+  const deadlineCount = orderDeadlines.length;
+  const staleCount = staleOrders.length;
+  const totalItems = expiringCount + deadlineCount + staleCount;
   const totalValue = items.reduce(
     (sum, item) => sum + (item.cashValue && item.cashValue > 0 ? item.cashValue : 0),
     0,
@@ -96,33 +158,45 @@ export function renderExpiringVouchersEmail(input: ExpiringVouchersEmailInput): 
   const urgentCount = items.filter((i) => i.daysRemaining <= 7).length;
 
   const subject =
-    urgentCount > 0 && urgentCount < count
-      ? `RuPay Tracker: ${count} vouchers expiring soon (${urgentCount} this week)`
-      : `RuPay Tracker: ${count} voucher${count === 1 ? '' : 's'} expiring soon`;
+    expiringCount > 0 && deadlineCount === 0 && staleCount === 0
+      ? urgentCount > 0 && urgentCount < expiringCount
+        ? `RuPay Tracker: ${expiringCount} vouchers expiring soon (${urgentCount} this week)`
+        : `RuPay Tracker: ${expiringCount} voucher${expiringCount === 1 ? '' : 's'} expiring soon`
+      : `RuPay Tracker: Daily summary (${totalItems} item${totalItems === 1 ? '' : 's'} need attention)`;
 
   // Plain-text fallback
-  const textLines: string[] = [
-    `Expiring vouchers — ${workspaceName}`,
-    '',
-    `${count} voucher${count === 1 ? '' : 's'} expiring within the next 30 days${totalValue > 0 ? ` · Total value: ${formatInr(totalValue)}` : ''}.`,
-    '',
-    ...items.map((item) => {
+  const textLines: string[] = [`RuPay Tracker — Daily summary (${workspaceName})`, ''];
+  if (expiringCount > 0) {
+    textLines.push(`Coupons expiring soon (${expiringCount}):`);
+    for (const item of items) {
       const valuePart = item.cashValue && item.cashValue > 0 ? ` (${formatInr(item.cashValue)})` : '';
       const meta = urgencyMeta(item.daysRemaining);
-      return `- ${item.merchant} — ${item.voucherName}${valuePart} · Expires ${formatDateReadable(item.expiryDate)} (${meta.label})`;
-    }),
-    '',
-    'For security, voucher codes are not included in emails.',
-  ];
-  if (couponsUrl) {
-    textLines.push('', `Open Coupons: ${couponsUrl}`);
+      textLines.push(`- ${item.merchant} — ${item.voucherName}${valuePart} · Expires ${formatDateReadable(item.expiryDate)} (${meta.label})`);
+    }
+    textLines.push('');
   }
-  if (unsubscribeUrl) {
-    textLines.push(`Unsubscribe: ${unsubscribeUrl}`);
+  if (deadlineCount > 0) {
+    textLines.push(`Order deadlines approaching (${deadlineCount}):`);
+    for (const item of orderDeadlines) {
+      const label = item.daysCount <= 0 ? 'due today' : `due in ${item.daysCount} day(s)`;
+      textLines.push(`- ${item.merchant} — ${item.benefitName} (${label})`);
+    }
+    textLines.push('');
   }
+  if (staleCount > 0) {
+    textLines.push(`Waiting on coupon (${staleCount}):`);
+    for (const item of staleOrders) {
+      textLines.push(`- ${item.merchant} — ${item.benefitName} (waiting ${item.daysCount} day(s))`);
+    }
+    textLines.push('');
+  }
+  textLines.push('For security, voucher codes are not included in emails.');
+  if (couponsUrl) textLines.push(`Open Coupons: ${couponsUrl}`);
+  if (benefitsUrl) textLines.push(`Review Benefits: ${benefitsUrl}`);
+  if (unsubscribeUrl) textLines.push(`Unsubscribe: ${unsubscribeUrl}`);
 
-  // HTML rows
-  const rowsHtml = items
+  // Expiring HTML rows
+  const expiringRowsHtml = items
     .map((item, idx) => {
       const meta = urgencyMeta(item.daysRemaining);
       const isLast = idx === items.length - 1;
@@ -149,12 +223,15 @@ export function renderExpiringVouchersEmail(input: ExpiringVouchersEmailInput): 
     })
     .join('');
 
+  const summaryParts: string[] = [];
+  if (expiringCount > 0) summaryParts.push(`${expiringCount} expiring`);
+  if (deadlineCount > 0) summaryParts.push(`${deadlineCount} to order`);
+  if (staleCount > 0) summaryParts.push(`${staleCount} awaiting coupon`);
   const summaryPill =
-    totalValue > 0
-      ? `${count} voucher${count === 1 ? '' : 's'} &middot; ${escapeHtml(formatInr(totalValue))} at stake`
-      : `${count} voucher${count === 1 ? '' : 's'} expiring in the next 30 days`;
+    summaryParts.join(' &middot; ') +
+    (totalValue > 0 ? ` &middot; ${escapeHtml(formatInr(totalValue))} expiring` : '');
 
-  const preheader = `${count} voucher${count === 1 ? '' : 's'} expiring in the next 30 days${totalValue > 0 ? ` (${formatInr(totalValue)})` : ''}. Open Coupons to redeem before they expire.`;
+  const preheader = `${totalItems} item${totalItems === 1 ? '' : 's'} in your daily summary: ${summaryParts.join(', ')}.`;
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -184,50 +261,89 @@ export function renderExpiringVouchersEmail(input: ExpiringVouchersEmailInput): 
                 </tr>
               </table>
               <h1 style="margin:18px 0 6px;font-size:22px;line-height:1.25;font-weight:700;color:#ffffff;">
-                Daily expiry summary
+                Daily summary
               </h1>
               <p style="margin:0;font-size:14px;line-height:1.5;color:#cbd5e1;">
-                ${summaryPill}
+                ${summaryPill || 'All caught up'}
               </p>
             </td>
           </tr>
 
           <!-- Intro -->
           <tr>
-            <td style="padding:20px 24px 12px;">
+            <td style="padding:20px 24px 8px;">
               <p style="margin:0;font-size:14px;line-height:1.55;color:#475569;">
-                Here are the unused vouchers expiring in the next <strong>30 days</strong>, soonest first. For your security, voucher codes are never included in emails.
+                Here is your once-a-day overview. For your security, voucher codes are never included in emails.
               </p>
             </td>
           </tr>
 
-          <!-- Voucher List -->
-          <tr>
-            <td style="padding:4px 24px 8px;">
+          ${
+            expiringCount > 0
+              ? `<tr>
+            <td style="padding:12px 24px 6px;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#64748b;margin-bottom:8px;">
+                Coupons expiring soon (${expiringCount})
+              </div>
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:12px;border-collapse:separate;overflow:hidden;">
-                ${rowsHtml}
+                ${expiringRowsHtml}
               </table>
             </td>
-          </tr>
+          </tr>`
+              : ''
+          }
 
-          <!-- CTA -->
           ${
-            couponsUrl
+            deadlineCount > 0
               ? `<tr>
-            <td style="padding:20px 24px 26px;" align="center">
-              <a href="${escapeHtml(couponsUrl)}" style="display:inline-block;padding:12px 26px;background-color:#0f172a;color:#ffffff;text-decoration:none;border-radius:10px;font-size:14px;font-weight:600;line-height:1;">
-                Open Coupons &rarr;
-              </a>
+            <td style="padding:16px 24px 6px;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#64748b;margin-bottom:8px;">
+                Order deadlines approaching (${deadlineCount})
+              </div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:12px;border-collapse:separate;overflow:hidden;">
+                ${renderGroupedActionRows(orderDeadlines, 'deadline')}
+              </table>
             </td>
           </tr>`
-              : `<tr><td style="padding:0 0 24px;"></td></tr>`
+              : ''
           }
+
+          ${
+            staleCount > 0
+              ? `<tr>
+            <td style="padding:16px 24px 6px;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#64748b;margin-bottom:8px;">
+                Waiting on coupon (${staleCount})
+              </div>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #e2e8f0;border-radius:12px;border-collapse:separate;overflow:hidden;">
+                ${renderGroupedActionRows(staleOrders, 'stale')}
+              </table>
+            </td>
+          </tr>`
+              : ''
+          }
+
+          <!-- CTA -->
+          <tr>
+            <td style="padding:22px 24px 26px;" align="center">
+              ${
+                couponsUrl
+                  ? `<a href="${escapeHtml(couponsUrl)}" style="display:inline-block;padding:11px 22px;background-color:#0f172a;color:#ffffff;text-decoration:none;border-radius:10px;font-size:14px;font-weight:600;line-height:1;margin:0 4px 8px;">Open Coupons &rarr;</a>`
+                  : ''
+              }
+              ${
+                benefitsUrl
+                  ? `<a href="${escapeHtml(benefitsUrl)}" style="display:inline-block;padding:11px 22px;background-color:#f1f5f9;color:#0f172a;text-decoration:none;border-radius:10px;font-size:14px;font-weight:600;line-height:1;margin:0 4px 8px;">Review Benefits</a>`
+                  : ''
+              }
+            </td>
+          </tr>
 
           <!-- Footer -->
           <tr>
             <td style="padding:16px 24px;background-color:#f8fafc;border-top:1px solid #e2e8f0;text-align:center;">
               <p style="margin:0;font-size:12px;line-height:1.5;color:#64748b;">
-                Sent once daily for vouchers expiring within 30 days &middot; 30, 15, 7, 3 &amp; 1-day alerts.
+                Sent once daily &middot; Expiring vouchers (30d), order deadlines, and pending coupons.
               </p>
               ${
                 unsubscribeUrl

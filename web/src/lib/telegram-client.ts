@@ -68,6 +68,7 @@ export interface TelegramDigestItem {
   cardLabel: string;
   daysRemaining: number;
   targetDate: string | null;
+  merchant?: string;
 }
 
 export interface TelegramDigestOptions {
@@ -77,9 +78,29 @@ export interface TelegramDigestOptions {
   dashboardUrl?: string;
 }
 
+function summarizeByMerchant(rows: TelegramDigestItem[]): Array<{ label: string; count: number; minDays: number; maxAbsDays: number }> {
+  const byName = new Map<string, { count: number; minDays: number; maxAbsDays: number }>();
+  for (const r of rows) {
+    const raw = (r.merchant && r.merchant.trim()) || r.benefitLabel.split('·').pop()?.trim() || r.benefitLabel;
+    const cur = byName.get(raw) ?? {
+      count: 0,
+      minDays: r.daysRemaining,
+      maxAbsDays: Math.abs(r.daysRemaining),
+    };
+    cur.count += 1;
+    cur.minDays = Math.min(cur.minDays, r.daysRemaining);
+    cur.maxAbsDays = Math.max(cur.maxAbsDays, Math.abs(r.daysRemaining));
+    byName.set(raw, cur);
+  }
+  return Array.from(byName.entries())
+    .map(([label, v]) => ({ label, ...v }))
+    .sort((a, b) => b.count - a.count || a.minDays - b.minDays);
+}
+
 /**
- * Formats a concise, secret-free Markdown reminder digest for Telegram.
- * Never includes voucher codes, booking references, or phone numbers.
+ * Formats a compact, phone-readable Telegram daily summary grouped by merchant
+ * (e.g. "• Reliance Digital ×10 — soonest 3d"). Never includes voucher codes,
+ * booking references, or phone numbers.
  */
 export function formatReminderDigestMarkdown(options: TelegramDigestOptions): string {
   const orderDue = options.items.filter((i) => i.reminderType === 'order_lapse');
@@ -91,32 +112,38 @@ export function formatReminderDigestMarkdown(options: TelegramDigestOptions): st
     '',
   ];
 
-  const appendGroup = (title: string, rows: TelegramDigestItem[], suffix: (r: TelegramDigestItem) => string) => {
+  const appendSummaryGroup = (
+    title: string,
+    rows: TelegramDigestItem[],
+    suffix: (g: { count: number; minDays: number; maxAbsDays: number }) => string,
+  ) => {
     if (rows.length === 0) return;
-    lines.push(title);
-    for (const r of rows.slice(0, 8)) {
-      lines.push(`• *${r.benefitLabel}* (${r.cardLabel}) — ${suffix(r)}`);
+    lines.push(`${title} (${rows.length})`);
+    const groups = summarizeByMerchant(rows);
+    for (const g of groups.slice(0, 6)) {
+      const qty = g.count > 1 ? ` ×${g.count}` : '';
+      lines.push(`• *${g.label}${qty}* — ${suffix(g)}`);
     }
-    if (rows.length > 8) {
-      lines.push(`• _…and ${rows.length - 8} more_`);
+    if (groups.length > 6) {
+      lines.push(`• _+${groups.length - 6} more_`);
     }
     lines.push('');
   };
 
-  appendGroup('⏳ *Order Deadline Approaching*', orderDue, (r) =>
-    r.daysRemaining === 0 ? 'due today' : `in ${r.daysRemaining}d (${r.targetDate ?? ''})`,
+  appendSummaryGroup('⏳ *Order Deadline Approaching*', orderDue, (g) =>
+    g.minDays <= 0 ? 'due today' : `soonest ${g.minDays}d`,
   );
-  appendGroup('🎟 *Voucher Expiring Soon*', expiring, (r) =>
-    r.daysRemaining === 0 ? 'expires today' : `expires in ${r.daysRemaining}d (${r.targetDate ?? ''})`,
+  appendSummaryGroup('🎟 *Voucher Expiring Soon*', expiring, (g) =>
+    g.minDays <= 0 ? 'today' : `soonest ${g.minDays}d`,
   );
-  appendGroup('⌛ *Ordered but Coupon Not Received*', stale, (r) =>
-    `ordered ${Math.abs(r.daysRemaining)}d+ ago`,
+  appendSummaryGroup('⌛ *Ordered but Coupon Not Received*', stale, (g) =>
+    `waiting ${g.maxAbsDays}d+`,
   );
 
   if (options.dashboardUrl) {
-    lines.push(`👉 Review attention queue: ${options.dashboardUrl}`);
+    lines.push(`👉 Review: ${options.dashboardUrl}`);
   } else {
-    lines.push(`👉 Open */benefits?view=attention* in RuPay Tracker to take action.`);
+    lines.push(`👉 Open */coupons* or */benefits* to take action.`);
   }
   return lines.join('\n');
 }

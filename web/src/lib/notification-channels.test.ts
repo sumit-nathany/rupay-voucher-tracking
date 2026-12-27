@@ -38,7 +38,9 @@ describe('notification channel adapters (A-02, A-03, A-04)', () => {
     expect(text).toContain('Order Deadline Approaching');
     expect(text).toContain('Voucher Expiring Soon');
     expect(text).toContain('Ordered but Coupon Not Received');
-    expect(text).toContain('•••• 1234');
+    expect(text).toContain('Amazon Pay 250');
+    expect(text).toContain('SonyLIV');
+    expect(text).toContain('Uber 100');
     expect(text).not.toContain('RUPS-');
   });
 
