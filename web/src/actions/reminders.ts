@@ -7,8 +7,9 @@ import { getEmailClient, getEmailProviderStatus } from '@/lib/email-client';
 import { getTelegramClient } from '@/lib/telegram-client';
 import { getWhatsAppClient } from '@/lib/whatsapp-client';
 import {
-  buildDigestCopy,
+  buildExpiringSummaryEmail,
   computeDueReminders,
+  computeExpiringVouchersSummary,
   createUnsubscribeToken,
   getWorkspaceNotificationSettings,
   listHolderNotificationPreferences,
@@ -16,6 +17,7 @@ import {
   updateHolderNotificationPreference,
   updateWorkspaceNotificationSettings,
   type DueReminderItem,
+  type ExpiringVoucherSummaryItem,
   type ReminderChannel,
 } from '@/domain/reminders';
 import { revalidateRoutes } from './revalidation';
@@ -156,10 +158,28 @@ export async function sendTestReminderAction(): Promise<{
   }
 
   if (settings.emailEnabled && user.email) {
+    const expiringSummary = await computeExpiringVouchersSummary(ctx, 30);
+    const emailItems: ExpiringVoucherSummaryItem[] =
+      expiringSummary.length > 0
+        ? expiringSummary
+        : [
+            {
+              instanceId: '00000000-0000-0000-0000-000000000000',
+              merchant: 'Sample Merchant',
+              voucherName: 'Sample Test Voucher',
+              expiryDate: ctx.today,
+              daysRemaining: 3,
+              cashValue: 250,
+            },
+          ];
     const token = await createUnsubscribeToken(ctx);
-    const appBase = process.env.NEXT_PUBLIC_SITE_URL || '';
-    const unsubscribeUrl = appBase ? `${appBase.replace(/\/$/, '')}/api/notifications/unsubscribe?token=${token}` : undefined;
-    const copy = buildDigestCopy(`${workspaceName} (Test)`, sampleItems, unsubscribeUrl, appBase ? `${appBase.replace(/\/$/, '')}/benefits?view=attention` : undefined);
+    const appBase = (process.env.NEXT_PUBLIC_SITE_URL || '').replace(/\/$/, '');
+    const unsubscribeUrl = appBase ? `${appBase}/api/notifications/unsubscribe?token=${token}` : undefined;
+    const couponsUrl = appBase ? `${appBase}/coupons` : undefined;
+    const copy = buildExpiringSummaryEmail(`${workspaceName} (Test)`, emailItems, {
+      couponsUrl,
+      unsubscribeUrl,
+    });
     const emailRes = await getEmailClient().sendDigest({
       to: [user.email],
       subject: copy.subject,

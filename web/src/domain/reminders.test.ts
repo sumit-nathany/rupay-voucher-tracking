@@ -13,6 +13,7 @@ import { AuthzError, NotFoundError, type Ctx } from '@/lib/context';
 import {
   DEFAULT_DAYS_BEFORE,
   buildDigestCopy,
+  buildExpiringSummaryEmail,
   computeDueReminders,
   createUnsubscribeToken,
   dispatchDueRemindersForWorkspace,
@@ -354,6 +355,30 @@ describe('proactive reminders domain (A-01)', () => {
     expect(secondRun.sentCount).toBe(0);
     expect(sentTelegramCount).toBe(1);
     expect(sentEmailCount).toBe(1);
+  });
+
+  it('formats daily expiring summary email with merchant, voucher, expiry, and no codes', () => {
+    const copy = buildExpiringSummaryEmail(
+      'Family Alpha',
+      [
+        {
+          instanceId: 'i-1',
+          merchant: 'Decathlon',
+          voucherName: 'Decathlon ₹500 Voucher',
+          expiryDate: '2026-06-27',
+          daysRemaining: 3,
+          cashValue: 500,
+        },
+      ],
+      { couponsUrl: 'https://example.app/coupons' },
+    );
+    expect(copy.subject).toBe('RuPay Tracker: 1 voucher expiring soon');
+    expect(copy.html).toContain('Decathlon');
+    expect(copy.html).toContain('2026-06-27');
+    expect(copy.html).toContain('In 3 days');
+    expect(copy.html).toContain('https://example.app/coupons');
+    expect(copy.html).not.toContain('SECRET-VOUCHER');
+    expect(copy.text).toContain('Decathlon');
   });
 
   it('enforces tenant isolation, admin role on workspace settings, and one-click unsubscribe tokens', async () => {

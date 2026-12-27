@@ -566,6 +566,180 @@ export async function computeDueReminders(
   return due;
 }
 
+export interface ExpiringVoucherSummaryItem {
+  instanceId: string;
+  merchant: string;
+  voucherName: string;
+  expiryDate: string;
+  daysRemaining: number;
+  cashValue: number | null;
+}
+
+/**
+ * Returns every unused (`Coupon Received`, unsold, unarchived, active card)
+ * voucher expiring within `maxDaysAhead` days of `ctx.today`, sorted soonest
+ * first. Never selects or decrypts voucher codes.
+ */
+export async function computeExpiringVouchersSummary(
+  ctx: Ctx,
+  maxDaysAhead = 30,
+): Promise<ExpiringVoucherSummaryItem[]> {
+  const rows = await ctx.db
+    .select({
+      instanceId: benefitInstances.id,
+      expiryDate: benefitInstances.expiryDate,
+      cashValue: benefitInstances.cashValue,
+      catProvider: benefitCatalogVersions.benefitProvider,
+      catExact: benefitCatalogVersions.exactBenefit,
+      catType: benefitCatalogVersions.benefitType,
+      catValue: benefitCatalogVersions.defaultCashValue,
+      ovProvider: cardBenefitOverrides.benefitProvider,
+      ovExact: cardBenefitOverrides.exactBenefit,
+      ovType: cardBenefitOverrides.benefitType,
+      ovValue: cardBenefitOverrides.defaultCashValue,
+    })
+    .from(benefitInstances)
+    .innerJoin(cards, and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)))
+    .leftJoin(benefitCatalogVersions, eq(benefitCatalogVersions.id, benefitInstances.generatedFromVersion))
+    .leftJoin(
+      cardBenefitOverrides,
+      and(
+        eq(cardBenefitOverrides.id, benefitInstances.overrideId),
+        eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
+      ),
+    )
+    .where(
+      and(
+        eq(benefitInstances.workspaceId, ctx.workspaceId),
+        eq(benefitInstances.archived, false),
+        eq(cards.active, true),
+        eq(benefitInstances.orderStatus, 'Coupon Received'),
+        isNull(benefitInstances.soldFor),
+        sql`${benefitInstances.expiryDate} IS NOT NULL`,
+      ),
+    )
+    .orderBy(asc(benefitInstances.expiryDate), asc(benefitInstances.id));
+
+  const items: ExpiringVoucherSummaryItem[] = [];
+  for (const r of rows) {
+    if (!r.expiryDate) continue;
+    const daysRemaining = diffDaysYmd(r.expiryDate, ctx.today);
+    if (daysRemaining < 0 || daysRemaining > maxDaysAhead) continue;
+
+    const provider = (r.catProvider ?? r.ovProvider ?? '').trim();
+    const exact = (r.catExact ?? r.ovExact ?? r.catType ?? r.ovType ?? 'Voucher').trim();
+    const merchant = provider || exact || 'Voucher';
+    const rawValue = r.cashValue ?? r.catValue ?? r.ovValue;
+
+    items.push({
+      instanceId: r.instanceId,
+      merchant,
+      voucherName: exact,
+      expiryDate: r.expiryDate,
+      daysRemaining,
+      cashValue: rawValue != null ? Number(rawValue) : null,
+    });
+  }
+
+  return items;
+}
+
+/** True if at least one email digest has already been recorded for this workspace today (IST). */
+export async function hasSentEmailDigestToday(ctx: Ctx): Promise<boolean> {
+  const [row] = await ctx.db
+    .select({ id: reminderLog.id })
+    .from(reminderLog)
+    .where(
+      and(
+        eq(reminderLog.workspaceId, ctx.workspaceId),
+        sql`${reminderLog.channel} LIKE '%email%'`,
+        sql`(${reminderLog.sentAt} AT TIME ZONE 'Asia/Kolkata')::date = ${ctx.today}::date`,
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
+/**
+ * Formats the single daily expiring-vouchers summary email.
+ * Shows merchants, voucher names, and expiry dates only — never codes, PINs,
+ * card numbers, or booking IDs.
+ */
+export function buildExpiringSummaryEmail(
+  workspaceName: string,
+  items: ExpiringVoucherSummaryItem[],
+  opts?: { couponsUrl?: string; unsubscribeUrl?: string },
+): { subject: string; text: string; html: string } {
+  const count = items.length;
+  const subject = `RuPay Tracker: ${count} voucher${count === 1 ? '' : 's'} expiring soon`;
+
+  const formatExpiry = (item: ExpiringVoucherSummaryItem) => {
+    const when =
+      item.daysRemaining === 0
+        ? 'Today'
+        : item.daysRemaining === 1
+          ? 'In 1 day'
+          : `In ${item.daysRemaining} days`;
+    return `${item.expiryDate} (${when})`;
+  };
+
+  const textLines: string[] = [
+    `Expiring vouchers summary — ${workspaceName}`,
+    '',
+    ...items.map((item) => {
+      const valuePart = item.cashValue && item.cashValue > 0 ? ` (₹${item.cashValue})` : '';
+      return `- ${item.merchant} — ${item.voucherName}${valuePart}: expires ${formatExpiry(item)}`;
+    }),
+    '',
+  ];
+  if (opts?.couponsUrl) {
+    textLines.push(`Open Coupons: ${opts.couponsUrl}`);
+  }
+  if (opts?.unsubscribeUrl) {
+    textLines.push(`Unsubscribe: ${opts.unsubscribeUrl}`);
+  }
+
+  const esc = (s: string) =>
+    s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+  const rowsHtml = items
+    .map((item) => {
+      const valuePart = item.cashValue && item.cashValue > 0 ? ` (₹${esc(String(item.cashValue))})` : '';
+      const color = item.daysRemaining <= 3 ? '#b91c1c' : item.daysRemaining <= 7 ? '#b45309' : '#374151';
+      return [
+        `<tr>`,
+        `<td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#111827">${esc(item.merchant)}</td>`,
+        `<td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;color:#374151">${esc(item.voucherName)}${valuePart}</td>`,
+        `<td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-weight:600;color:${color};white-space:nowrap">${esc(formatExpiry(item))}</td>`,
+        `</tr>`,
+      ].join('');
+    })
+    .join('');
+
+  const html = [
+    `<div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.5;color:#111827;max-width:600px">`,
+    `<h2 style="margin:0 0 6px;font-size:18px">Expiring vouchers — ${esc(workspaceName)}</h2>`,
+    `<p style="margin:0 0 16px;font-size:14px;color:#4b5563">Here is your daily summary of vouchers expiring in the next 30 days. Open Coupons to view codes and redeem them.</p>`,
+    `<table style="width:100%;border-collapse:collapse;font-size:13px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden">`,
+    `<thead><tr style="background:#f9fafb;text-align:left">`,
+    `<th style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-weight:600">Merchant</th>`,
+    `<th style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-weight:600">Voucher</th>`,
+    `<th style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-weight:600">Expires</th>`,
+    `</tr></thead>`,
+    `<tbody>${rowsHtml}</tbody>`,
+    `</table>`,
+    opts?.couponsUrl
+      ? `<p style="margin:18px 0 0"><a href="${esc(opts.couponsUrl)}" style="display:inline-block;padding:10px 16px;background:#111827;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600">Open Coupons</a></p>`
+      : '',
+    opts?.unsubscribeUrl
+      ? `<p style="margin:18px 0 0;font-size:12px;color:#6b7280">Don't want daily expiry emails? <a href="${esc(opts.unsubscribeUrl)}" style="color:#4b5563">Unsubscribe</a>.</p>`
+      : '',
+    `</div>`,
+  ].join('');
+
+  return { subject, text: textLines.join('\n'), html };
+}
+
 /**
  * Formats a clean, secret-free plain text & HTML email digest body.
  * Never includes voucher codes, booking references, or phone numbers.
@@ -781,12 +955,13 @@ export async function dispatchDueRemindersForWorkspace(
   const canTelegram =
     Boolean(senders.telegram) && settings.telegramEnabled && Boolean(autoSettings?.telegramChatId);
   const canEmail = Boolean(senders.email) && settings.emailEnabled;
+  const alreadyEmailedToday = canEmail ? await hasSentEmailDigestToday(ctx) : true;
   const canWhatsapp =
     Boolean(senders.whatsapp) && settings.whatsappEnabled && Boolean(autoSettings?.whatsappPhoneNumber);
 
   const intendedChannels: ReminderChannel[] = ['in_app'];
   if (canTelegram) intendedChannels.push('telegram');
-  if (canEmail) intendedChannels.push('email');
+  if (canEmail && !alreadyEmailedToday) intendedChannels.push('email');
   if (canWhatsapp) intendedChannels.push('whatsapp');
 
   const channelLabel = intendedChannels.join(',');
@@ -845,17 +1020,23 @@ export async function dispatchDueRemindersForWorkspace(
     }
   }
 
-  if (canEmail && senders.email) {
-    const emailEligibleItems = claimedItems;
+  if (canEmail && !alreadyEmailedToday && senders.email) {
     const loginEmails = Array.from(
       new Set((options?.fallbackEmails ?? []).map((e) => e.trim()).filter(Boolean)),
     );
-    if (emailEligibleItems.length > 0 && loginEmails.length > 0) {
+    const expiringSummary =
+      loginEmails.length > 0 ? await computeExpiringVouchersSummary(ctx, 30) : [];
+    if (expiringSummary.length > 0 && loginEmails.length > 0) {
       const rawToken = await createUnsubscribeToken(ctx);
-      const unsubscribeUrl = options?.appBaseUrl
-        ? `${options.appBaseUrl.replace(/\/$/, '')}/api/notifications/unsubscribe?token=${rawToken}`
+      const base = options?.appBaseUrl?.replace(/\/$/, '');
+      const unsubscribeUrl = base
+        ? `${base}/api/notifications/unsubscribe?token=${rawToken}`
         : undefined;
-      const copy = buildDigestCopy(ws.name, emailEligibleItems, unsubscribeUrl, dashboardUrl);
+      const couponsUrl = base ? `${base}/coupons` : undefined;
+      const copy = buildExpiringSummaryEmail(ws.name, expiringSummary, {
+        couponsUrl,
+        unsubscribeUrl,
+      });
       const res = await senders.email.sendDigest({
         to: loginEmails,
         subject: copy.subject,
