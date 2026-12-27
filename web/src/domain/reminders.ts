@@ -242,9 +242,9 @@ export async function getWorkspaceNotificationSettings(
     emailEnabled: row.emailEnabled,
     telegramEnabled: row.telegramEnabled,
     whatsappEnabled: row.whatsappEnabled,
-    daysBefore: normalizeDaysBefore(row.daysBefore),
-    digestHourIst: row.digestHourIst,
-    staleOrderDays: row.staleOrderDays,
+    daysBefore: [...DEFAULT_DAYS_BEFORE],
+    digestHourIst: DEFAULT_DIGEST_HOUR_IST,
+    staleOrderDays: DEFAULT_STALE_ORDER_DAYS,
   };
 }
 
@@ -509,7 +509,6 @@ export async function computeDueReminders(
 
   const due: DueReminderItem[] = [];
   for (const r of rows) {
-    const thresholds = r.prefDaysBefore && r.prefDaysBefore.length > 0 ? r.prefDaysBefore : settings.daysBefore;
     const candidates = evaluateInstanceReminders(
       {
         instanceId: r.instanceId,
@@ -523,7 +522,7 @@ export async function computeDueReminders(
         cardActive: r.cardActive ?? true,
         hasActiveAttempt: busyInstanceSet.has(r.instanceId),
       },
-      { daysBefore: thresholds, staleOrderDays: settings.staleOrderDays },
+      { daysBefore: [...DEFAULT_DAYS_BEFORE], staleOrderDays: DEFAULT_STALE_ORDER_DAYS },
       ctx.today,
     );
 

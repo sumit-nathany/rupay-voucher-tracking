@@ -9,14 +9,11 @@ import type {
 } from '@/domain/reminders';
 import {
   sendTestReminderAction,
-  updateHolderNotificationPreferenceAction,
   updateWorkspaceNotificationSettingsAction,
 } from '@/actions/reminders';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 
 export interface ReminderOverviewData {
   settings: WorkspaceNotificationSettingsView;
@@ -42,10 +39,6 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
   const [emailEnabled, setEmailEnabled] = React.useState(initial.settings.emailEnabled);
   const [telegramEnabled, setTelegramEnabled] = React.useState(initial.settings.telegramEnabled);
   const [whatsappEnabled, setWhatsappEnabled] = React.useState(initial.settings.whatsappEnabled);
-  const [daysInput, setDaysInput] = React.useState(initial.settings.daysBefore.join(', '));
-  const [digestHourIst, setDigestHourIst] = React.useState(initial.settings.digestHourIst);
-  const [staleOrderDays, setStaleOrderDays] = React.useState(initial.settings.staleOrderDays);
-  const [holders, setHolders] = React.useState(initial.holders);
 
   const [saving, setSaving] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
@@ -54,31 +47,14 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
     setFeedback(null);
-    const parsedDays = Array.from(
-      new Set(
-        daysInput
-          .split(',')
-          .map((s) => Number.parseInt(s.trim(), 10))
-          .filter((n) => Number.isInteger(n) && n >= 0 && n <= 90),
-      ),
-    );
-    if (parsedDays.length === 0) {
-      setFeedback({ ok: false, text: 'Enter at least one valid day offset (0–90).' });
-      return;
-    }
-
     setSaving(true);
     try {
-      const updated = await updateWorkspaceNotificationSettingsAction({
+      await updateWorkspaceNotificationSettingsAction({
         muted,
         emailEnabled,
         telegramEnabled,
         whatsappEnabled,
-        daysBefore: parsedDays,
-        digestHourIst,
-        staleOrderDays,
       });
-      setDaysInput(updated.daysBefore.join(', '));
       setFeedback({ ok: true, text: 'Reminder settings saved.' });
     } catch (err) {
       setFeedback({
@@ -121,38 +97,20 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
     }
   }
 
-  async function toggleHolderEmail(holderId: string, nextVal: boolean) {
-    setFeedback(null);
-    setHolders((prev) =>
-      prev.map((h) => (h.holderId === holderId ? { ...h, emailEnabled: nextVal } : h)),
-    );
-    try {
-      await updateHolderNotificationPreferenceAction({ holderId, emailEnabled: nextVal });
-    } catch (err) {
-      setHolders((prev) =>
-        prev.map((h) => (h.holderId === holderId ? { ...h, emailEnabled: !nextVal } : h)),
-      );
-      setFeedback({
-        ok: false,
-        text: err instanceof Error ? err.message : 'Could not update holder preference.',
-      });
-    }
-  }
-
   return (
     <Card className="border-border/70">
       <CardHeader className="pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Bell className="h-4 w-4 text-primary" aria-hidden />
-            <CardTitle className="text-base">Proactive Benefit Reminders</CardTitle>
+            <CardTitle className="text-base">Benefit &amp; Coupon Reminders</CardTitle>
           </div>
           <Badge variant={muted ? 'secondary' : initial.duePreviewCount > 0 ? 'warning' : 'success'}>
             {muted ? 'Muted' : `${initial.duePreviewCount} due item${initial.duePreviewCount === 1 ? '' : 's'}`}
           </Badge>
         </div>
         <CardDescription className="text-xs">
-          Receive alerts before order deadlines lapse, before coupons expire, or when ordered coupons stay unreceived.
+          Automatic reminders go out <strong>30, 15, 7, 3, and 1 day</strong> before expiry (daily around 9:00 AM IST), and after 7 days for ordered benefits still waiting on a coupon.
         </CardDescription>
       </CardHeader>
 
@@ -181,9 +139,29 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
                 className="mt-0.5 h-4 w-4"
               />
               <span className="space-y-0.5 text-xs">
-                <span className="block font-semibold text-foreground">Mute all workspace reminders</span>
+                <span className="block font-semibold text-foreground">Mute all reminders</span>
                 <span className="block text-muted-foreground">
-                  Suppresses automated Telegram, email, and WhatsApp digests while keeping the in-app bell active.
+                  Pauses automated email, Telegram, and WhatsApp alerts while keeping the in-app bell active.
+                </span>
+              </span>
+            </label>
+
+            <label className="flex items-start gap-2.5 rounded-lg border border-border/70 p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={emailEnabled}
+                onChange={(e) => setEmailEnabled(e.target.checked)}
+                className="mt-0.5 h-4 w-4"
+              />
+              <span className="space-y-0.5 text-xs">
+                <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <Mail className="h-3.5 w-3.5" aria-hidden /> Email Digest
+                  <Badge variant={initial.channels.emailStatus.configured ? 'success' : 'secondary'} className="text-[10px]">
+                    {initial.channels.emailStatus.configured ? initial.channels.emailStatus.provider : 'Not connected'}
+                  </Badge>
+                </span>
+                <span className="block text-muted-foreground">
+                  {initial.channels.emailStatus.note}
                 </span>
               </span>
             </label>
@@ -211,26 +189,6 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
             <label className="flex items-start gap-2.5 rounded-lg border border-border/70 p-3 cursor-pointer">
               <input
                 type="checkbox"
-                checked={emailEnabled}
-                onChange={(e) => setEmailEnabled(e.target.checked)}
-                className="mt-0.5 h-4 w-4"
-              />
-              <span className="space-y-0.5 text-xs">
-                <span className="flex items-center gap-1.5 font-semibold text-foreground">
-                  <Mail className="h-3.5 w-3.5" aria-hidden /> Email Digest
-                  <Badge variant={initial.channels.emailStatus.configured ? 'success' : 'secondary'} className="text-[10px]">
-                    {initial.channels.emailStatus.configured ? initial.channels.emailStatus.provider : 'Dry-run log'}
-                  </Badge>
-                </span>
-                <span className="block text-muted-foreground">
-                  {initial.channels.emailStatus.note}
-                </span>
-              </span>
-            </label>
-
-            <label className="flex items-start gap-2.5 rounded-lg border border-border/70 p-3 cursor-pointer">
-              <input
-                type="checkbox"
                 checked={whatsappEnabled}
                 onChange={(e) => setWhatsappEnabled(e.target.checked)}
                 className="mt-0.5 h-4 w-4"
@@ -239,57 +197,14 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
                 <span className="flex items-center gap-1.5 font-semibold text-foreground">
                   WhatsApp Template Digest
                   <Badge variant={initial.channels.whatsappTemplateConfigured ? 'success' : 'secondary'} className="text-[10px]">
-                    {initial.channels.whatsappTemplateConfigured ? 'Ready' : 'Template pending'}
+                    {initial.channels.whatsappTemplateConfigured ? 'Ready' : 'Coming next'}
                   </Badge>
                 </span>
                 <span className="block text-muted-foreground">
-                  Requires an approved Meta Business utility template before proactive out-of-window sends succeed.
+                  Requires an approved Meta Business utility template before proactive alerts can be sent.
                 </span>
               </span>
             </label>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="rem-days" className="text-xs font-semibold">Remind days before</Label>
-              <Input
-                id="rem-days"
-                value={daysInput}
-                onChange={(e) => setDaysInput(e.target.value)}
-                placeholder="30, 15, 7, 3, 1"
-                className="text-sm"
-              />
-              <p className="text-[11px] text-muted-foreground">Comma-separated day offsets.</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="rem-hour" className="text-xs font-semibold">Daily digest hour (IST)</Label>
-              <select
-                id="rem-hour"
-                value={digestHourIst}
-                onChange={(e) => setDigestHourIst(Number(e.target.value))}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-              >
-                {Array.from({ length: 24 }, (_, h) => (
-                  <option key={h} value={h}>
-                    {String(h).padStart(2, '0')}:00 IST
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="rem-stale" className="text-xs font-semibold">Stale order alert (days)</Label>
-              <Input
-                id="rem-stale"
-                type="number"
-                min={1}
-                max={60}
-                value={staleOrderDays}
-                onChange={(e) => setStaleOrderDays(Math.max(1, Number(e.target.value) || 7))}
-                className="text-sm"
-              />
-            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -302,33 +217,6 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
             </Button>
           </div>
         </form>
-
-        {holders.length > 0 && (
-          <div className="space-y-2 border-t border-border/60 pt-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Per-Holder Email Preferences
-            </h3>
-            <ul className="divide-y divide-border/50 rounded-lg border border-border/70">
-              {holders.map((h) => (
-                <li key={h.holderId} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
-                  <div className="min-w-0">
-                    <p className="font-medium text-foreground truncate">{h.holderName}</p>
-                    <p className="text-muted-foreground truncate">{h.email ?? 'No email on holder record'}</p>
-                  </div>
-                  <label className="flex items-center gap-2 shrink-0 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={h.emailEnabled}
-                      onChange={(e) => toggleHolderEmail(h.holderId, e.target.checked)}
-                      className="h-4 w-4"
-                    />
-                    <span>Email alerts</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
 
         {initial.recentLogs.length > 0 && (
           <div className="space-y-2 border-t border-border/60 pt-4">

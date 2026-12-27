@@ -10,14 +10,77 @@ export interface EmailDigestPayload {
 
 export interface EmailSendResult {
   success: boolean;
-  provider: 'resend' | 'webhook' | 'mock';
+  provider: 'brevo' | 'resend' | 'webhook' | 'mock';
   messageId?: string;
   error?: string;
 }
 
 export interface EmailClient {
-  readonly provider: 'resend' | 'webhook' | 'mock';
+  readonly provider: 'brevo' | 'resend' | 'webhook' | 'mock';
   sendDigest(payload: EmailDigestPayload): Promise<EmailSendResult>;
+}
+
+/**
+ * Brevo (formerly Sendinblue) transactional email transport.
+ * Highest perpetual free tier among major providers: 300 emails/day (~9,000/mo).
+ */
+export class BrevoEmailClient implements EmailClient {
+  readonly provider = 'brevo' as const;
+  private apiKey: string;
+  private fromEmail: string;
+
+  constructor(apiKey: string, fromEmail: string) {
+    this.apiKey = apiKey;
+    this.fromEmail = fromEmail;
+  }
+
+  async sendDigest(payload: EmailDigestPayload): Promise<EmailSendResult> {
+    try {
+      const headers: Record<string, string> = {};
+      if (payload.unsubscribeUrl) {
+        headers['List-Unsubscribe'] = `<${payload.unsubscribeUrl}>`;
+        headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
+      }
+
+      // Support either `email@domain` or `Display Name <email@domain>`.
+      const match = /^([^<]+)<([^>]+)>$/.exec(this.fromEmail.trim());
+      const sender = match
+        ? { name: match[1].trim(), email: match[2].trim() }
+        : { email: this.fromEmail.trim() };
+
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': this.apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender,
+          to: payload.to.map((email) => ({ email })),
+          subject: payload.subject,
+          textContent: payload.text,
+          htmlContent: payload.html,
+          ...(Object.keys(headers).length > 0 ? { headers } : {}),
+        }),
+      });
+
+      if (!res.ok) {
+        const errBody = await res.text();
+        console.error('[email] Brevo API error:', res.status, errBody.slice(0, 200));
+        return { success: false, provider: 'brevo', error: `HTTP ${res.status}` };
+      }
+
+      const json = (await res.json()) as { messageId?: string };
+      return { success: true, provider: 'brevo', messageId: json.messageId };
+    } catch (err) {
+      return {
+        success: false,
+        provider: 'brevo',
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
 }
 
 export class ResendEmailClient implements EmailClient {
@@ -124,19 +187,22 @@ export class MockEmailClient implements EmailClient {
 
 export function getEmailProviderStatus(): {
   configured: boolean;
-  provider: 'resend' | 'webhook' | 'mock';
+  provider: 'brevo' | 'resend' | 'webhook' | 'mock';
   note: string;
 } {
+  if (process.env.BREVO_API_KEY && process.env.EMAIL_FROM) {
+    return { configured: true, provider: 'brevo', note: 'Brevo email delivery active (300/day free tier).' };
+  }
   if (process.env.RESEND_API_KEY && process.env.EMAIL_FROM) {
-    return { configured: true, provider: 'resend', note: 'Resend email transport active.' };
+    return { configured: true, provider: 'resend', note: 'Resend email delivery active.' };
   }
   if (process.env.EMAIL_WEBHOOK_URL) {
-    return { configured: true, provider: 'webhook', note: 'Custom webhook email transport active.' };
+    return { configured: true, provider: 'webhook', note: 'Custom webhook email delivery active.' };
   }
   return {
     configured: false,
     provider: 'mock',
-    note: 'Email provider env vars (RESEND_API_KEY + EMAIL_FROM, or EMAIL_WEBHOOK_URL) not configured — dry-run logging only.',
+    note: 'Email sender not connected yet — dry-run logging only. Add Brevo (recommended) or Resend credentials to start sending real emails.',
   };
 }
 
@@ -144,8 +210,12 @@ export function getEmailClient(): EmailClient {
   if (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') {
     return new MockEmailClient();
   }
-  const resendKey = process.env.RESEND_API_KEY;
   const emailFrom = process.env.EMAIL_FROM;
+  const brevoKey = process.env.BREVO_API_KEY;
+  if (brevoKey && emailFrom) {
+    return new BrevoEmailClient(brevoKey, emailFrom);
+  }
+  const resendKey = process.env.RESEND_API_KEY;
   if (resendKey && emailFrom) {
     return new ResendEmailClient(resendKey, emailFrom);
   }

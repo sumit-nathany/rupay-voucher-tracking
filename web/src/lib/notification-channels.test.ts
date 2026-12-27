@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { formatReminderDigestMarkdown } from './telegram-client';
-import { getEmailClient, getEmailProviderStatus } from './email-client';
+import { BrevoEmailClient, getEmailClient, getEmailProviderStatus } from './email-client';
 import { MetaWhatsAppClient, TwilioWhatsAppClient } from './whatsapp-client';
 
 describe('notification channel adapters (A-02, A-03, A-04)', () => {
@@ -40,6 +40,34 @@ describe('notification channel adapters (A-02, A-03, A-04)', () => {
     expect(text).toContain('Ordered but Coupon Not Received');
     expect(text).toContain('•••• 1234');
     expect(text).not.toContain('RUPS-');
+  });
+
+  it('sends transactional digests via Brevo v3 API with List-Unsubscribe headers', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ messageId: '<msg-1@brevo>' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    try {
+      const client = new BrevoEmailClient('test-brevo-key', 'RuPay Tracker <alerts@example.com>');
+      const res = await client.sendDigest({
+        to: ['owner@example.com'],
+        subject: 'Voucher expiring in 3 days',
+        text: 'Plain text',
+        html: '<p>HTML</p>',
+        unsubscribeUrl: 'https://example.app/unsubscribe?t=abc',
+      });
+      expect(res).toEqual({ success: true, provider: 'brevo', messageId: '<msg-1@brevo>' });
+      const [url, init] = fetchSpy.mock.calls[0]!;
+      expect(url).toBe('https://api.brevo.com/v3/smtp/email');
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      expect(body.sender).toEqual({ name: 'RuPay Tracker', email: 'alerts@example.com' });
+      expect(body.to).toEqual([{ email: 'owner@example.com' }]);
+      expect(body.headers['List-Unsubscribe']).toBe('<https://example.app/unsubscribe?t=abc>');
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it('defaults email client cleanly to mock when provider env vars are unset', async () => {
