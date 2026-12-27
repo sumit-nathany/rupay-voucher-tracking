@@ -374,8 +374,9 @@ describe('proactive reminders domain (A-01)', () => {
     );
     expect(copy.subject).toBe('RuPay Tracker: 1 voucher expiring soon');
     expect(copy.html).toContain('Decathlon');
-    expect(copy.html).toContain('2026-06-27');
-    expect(copy.html).toContain('In 3 days');
+    expect(copy.html).toContain('27 Jun 2026');
+    expect(copy.html).toContain('3 days left');
+    expect(copy.html).toContain('₹500');
     expect(copy.html).toContain('https://example.app/coupons');
     expect(copy.html).not.toContain('SECRET-VOUCHER');
     expect(copy.text).toContain('Decathlon');

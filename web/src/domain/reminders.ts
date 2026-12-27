@@ -11,6 +11,7 @@ import {
 } from '@/db/tables';
 import { AuthzError, NotFoundError, type Ctx, type Database } from '@/lib/context';
 import type { EmailClient } from '@/lib/email-client';
+import { renderExpiringVouchersEmail } from '@/lib/email-templates/expiring-vouchers';
 import type { TelegramClient } from '@/lib/telegram-client';
 import type { WhatsAppClient } from '@/lib/whatsapp-client';
 import { benefitOptionLabel } from './benefit-label';
@@ -670,74 +671,12 @@ export function buildExpiringSummaryEmail(
   items: ExpiringVoucherSummaryItem[],
   opts?: { couponsUrl?: string; unsubscribeUrl?: string },
 ): { subject: string; text: string; html: string } {
-  const count = items.length;
-  const subject = `RuPay Tracker: ${count} voucher${count === 1 ? '' : 's'} expiring soon`;
-
-  const formatExpiry = (item: ExpiringVoucherSummaryItem) => {
-    const when =
-      item.daysRemaining === 0
-        ? 'Today'
-        : item.daysRemaining === 1
-          ? 'In 1 day'
-          : `In ${item.daysRemaining} days`;
-    return `${item.expiryDate} (${when})`;
-  };
-
-  const textLines: string[] = [
-    `Expiring vouchers summary — ${workspaceName}`,
-    '',
-    ...items.map((item) => {
-      const valuePart = item.cashValue && item.cashValue > 0 ? ` (₹${item.cashValue})` : '';
-      return `- ${item.merchant} — ${item.voucherName}${valuePart}: expires ${formatExpiry(item)}`;
-    }),
-    '',
-  ];
-  if (opts?.couponsUrl) {
-    textLines.push(`Open Coupons: ${opts.couponsUrl}`);
-  }
-  if (opts?.unsubscribeUrl) {
-    textLines.push(`Unsubscribe: ${opts.unsubscribeUrl}`);
-  }
-
-  const esc = (s: string) =>
-    s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-
-  const rowsHtml = items
-    .map((item) => {
-      const valuePart = item.cashValue && item.cashValue > 0 ? ` (₹${esc(String(item.cashValue))})` : '';
-      const color = item.daysRemaining <= 3 ? '#b91c1c' : item.daysRemaining <= 7 ? '#b45309' : '#374151';
-      return [
-        `<tr>`,
-        `<td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-weight:600;color:#111827">${esc(item.merchant)}</td>`,
-        `<td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;color:#374151">${esc(item.voucherName)}${valuePart}</td>`,
-        `<td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-weight:600;color:${color};white-space:nowrap">${esc(formatExpiry(item))}</td>`,
-        `</tr>`,
-      ].join('');
-    })
-    .join('');
-
-  const html = [
-    `<div style="font-family:system-ui,-apple-system,sans-serif;line-height:1.5;color:#111827;max-width:600px">`,
-    `<h2 style="margin:0 0 6px;font-size:18px">Expiring vouchers — ${esc(workspaceName)}</h2>`,
-    `<p style="margin:0 0 16px;font-size:14px;color:#4b5563">Here is your daily summary of vouchers expiring in the next 30 days. Open Coupons to view codes and redeem them.</p>`,
-    `<table style="width:100%;border-collapse:collapse;font-size:13px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden">`,
-    `<thead><tr style="background:#f9fafb;text-align:left">`,
-    `<th style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-weight:600">Merchant</th>`,
-    `<th style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-weight:600">Voucher</th>`,
-    `<th style="padding:8px 12px;border-bottom:1px solid #e5e7eb;color:#6b7280;font-weight:600">Expires</th>`,
-    `</tr></thead>`,
-    `<tbody>${rowsHtml}</tbody>`,
-    `</table>`,
-    opts?.couponsUrl
-      ? `<p style="margin:18px 0 0"><a href="${esc(opts.couponsUrl)}" style="display:inline-block;padding:10px 16px;background:#111827;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600">Open Coupons</a></p>`
-      : '',
-    opts?.unsubscribeUrl
-      ? `<p style="margin:18px 0 0;font-size:12px;color:#6b7280">Don't want daily expiry emails? <a href="${esc(opts.unsubscribeUrl)}" style="color:#4b5563">Unsubscribe</a>.</p>`
-      : '',
-    `</div>`,
-  ].join('');
-
-  return { subject, text: textLines.join('\n'), html };
+  return renderExpiringVouchersEmail({
+    workspaceName,
+    items,
+    couponsUrl: opts?.couponsUrl,
+    unsubscribeUrl: opts?.unsubscribeUrl,
+  });
 }
 
 /**
