@@ -338,6 +338,11 @@ export async function setStatus(
   const from = row.orderStatus as OrderStatus;
   assertTransition(from, status);
   if (from === status) return loadView(ctx, instanceId);
+  if (status === 'Coupon Received' && !row.codeEncrypted) {
+    throw new InstanceStateError(
+      'Add a coupon code before marking this benefit as Coupon Received.',
+    );
+  }
   return update(ctx, row, { orderStatus: status });
 }
 
@@ -369,6 +374,7 @@ export async function bulkSetInstanceStatus(
       .select({
         id: benefitInstances.id,
         orderStatus: benefitInstances.orderStatus,
+        hasCode: sql<boolean>`${benefitInstances.codeEncrypted} IS NOT NULL`,
         benefitName: sql<string>`coalesce(${benefitCatalogVersions.exactBenefit}, ${cardBenefitOverrides.exactBenefit}, 'Benefit')`,
       })
       .from(benefitInstances)
@@ -405,6 +411,11 @@ export async function bulkSetInstanceStatus(
         throw new InstanceStateError(`${row.benefitName}: ${reason}`);
       }
       if (from !== parsed.status) {
+        if (parsed.status === 'Coupon Received' && !row.hasCode) {
+          throw new InstanceStateError(
+            `${row.benefitName}: add a coupon code before marking as Coupon Received.`,
+          );
+        }
         toUpdateIds.push(row.id);
       }
     }

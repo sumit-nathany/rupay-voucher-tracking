@@ -20,7 +20,7 @@ import {
 } from '@/domain/reminders';
 import { revalidateRoutes } from './revalidation';
 
-const CHANNELS_ENABLED: ReadonlySet<ReminderChannel> = new Set(['telegram']);
+const CHANNELS_ENABLED: ReadonlySet<ReminderChannel> = new Set(['telegram', 'email']);
 
 export async function getReminderSettingsOverviewAction() {
   const { ctx } = await getCtxAndUser();
@@ -50,7 +50,7 @@ export async function getReminderSettingsOverviewAction() {
     })),
     channels: {
       telegramConnected: Boolean(autoRow?.telegramChatId),
-      // Future: WhatsApp and Email channels (gated by CHANNELS_ENABLED until integrated)
+      // Future: WhatsApp channel (gated by CHANNELS_ENABLED until template approval)
       whatsappPhoneSet: CHANNELS_ENABLED.has('whatsapp') && Boolean(autoRow?.whatsappPhoneNumber),
       whatsappTemplateConfigured:
         CHANNELS_ENABLED.has('whatsapp') &&

@@ -256,7 +256,7 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
                 id="rem-days"
                 value={daysInput}
                 onChange={(e) => setDaysInput(e.target.value)}
-                placeholder="7, 3, 1"
+                placeholder="30, 15, 7, 3, 1"
                 className="text-sm"
               />
               <p className="text-[11px] text-muted-foreground">Comma-separated day offsets.</p>

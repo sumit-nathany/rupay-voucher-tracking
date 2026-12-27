@@ -979,11 +979,8 @@ function CouponCard({
           </div>
         )
       ) : (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-border bg-muted/25 px-3 py-2.5 text-xs text-muted-foreground">
-          <span>No code saved yet</span>
-          <Link href="/benefits" className="font-medium text-primary hover:underline">
-            Add in Benefits
-          </Link>
+        <div className="flex items-center rounded-xl border border-dashed border-border bg-muted/25 px-3 py-2.5 text-xs text-muted-foreground">
+          <span>No code saved</span>
         </div>
       )}
 

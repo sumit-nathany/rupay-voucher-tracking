@@ -29,7 +29,7 @@ const { automationSettings, portalOrderAttempts } = automationTables;
 export type ReminderType = 'expiry' | 'order_lapse' | 'stale_order';
 export type ReminderChannel = 'in_app' | 'telegram' | 'email' | 'whatsapp';
 
-export const DEFAULT_DAYS_BEFORE = [7, 3, 1] as const;
+export const DEFAULT_DAYS_BEFORE = [30, 15, 7, 3, 1] as const;
 export const DEFAULT_DIGEST_HOUR_IST = 9;
 export const DEFAULT_STALE_ORDER_DAYS = 7;
 

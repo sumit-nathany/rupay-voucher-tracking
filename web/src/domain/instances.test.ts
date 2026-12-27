@@ -144,8 +144,12 @@ describe('code handling', () => {
 });
 
 describe('transitions', () => {
-  it('moves forward, jumps, and backward', async () => {
+  it('moves forward, jumps, and backward (requires code for Coupon Received)', async () => {
     const id = await fresh();
+    await expect(inst.setStatus(A, { instanceId: id, status: 'Coupon Received' })).rejects.toBeInstanceOf(
+      inst.InstanceStateError,
+    );
+    await inst.setCode(A, { instanceId: id, code: 'CODE-1234' });
     for (const s of ['Ordered but Coupon not received', 'Coupon Received', 'Coupon Redeemed', 'Coupon Received', 'Not Ordered', 'Coupon Redeemed'] as const) {
       expect((await inst.setStatus(A, { instanceId: id, status: s })).orderStatus).toBe(s);
     }
@@ -360,6 +364,23 @@ describe('sale and details', () => {
         status: 'Ordered but Coupon not received',
       });
       expect(ordered.updatedCount).toBe(2);
+
+      // Without codes, bulk marking Coupon Received must reject and leave rows untouched.
+      await expect(
+        inst.bulkSetInstanceStatus(A, {
+          instanceIds: [id1, id2],
+          status: 'Coupon Received',
+        }),
+      ).rejects.toBeInstanceOf(inst.InstanceStateError);
+      expect((await inst.getInstance(A, id1)).orderStatus).toBe('Ordered but Coupon not received');
+
+      await inst.setCode(A, { instanceId: id1, code: 'BULK-1' });
+      await inst.setCode(A, { instanceId: id2, code: 'BULK-2' });
+      // Reset to Ordered so we explicitly verify bulk transition to Coupon Received with codes.
+      await inst.bulkSetInstanceStatus(A, {
+        instanceIds: [id1, id2],
+        status: 'Ordered but Coupon not received',
+      });
 
       const rec = await inst.bulkSetInstanceStatus(A, {
         instanceIds: [id1, id2],

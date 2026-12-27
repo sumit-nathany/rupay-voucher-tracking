@@ -11,10 +11,12 @@ import {
 import { encryptCode } from '@/lib/crypto';
 import { AuthzError, NotFoundError, type Ctx } from '@/lib/context';
 import {
+  DEFAULT_DAYS_BEFORE,
   buildDigestCopy,
   computeDueReminders,
   createUnsubscribeToken,
   dispatchDueRemindersForWorkspace,
+  evaluateInstanceReminders,
   redeemUnsubscribeToken,
   updateHolderNotificationPreference,
   updateWorkspaceNotificationSettings,
@@ -85,6 +87,39 @@ beforeAll(async () => {
 });
 
 afterAll(() => close());
+
+describe('default expiry schedule', () => {
+  it('defaults to 30, 15, 7, 3, and 1 days before expiry', () => {
+    expect(DEFAULT_DAYS_BEFORE).toEqual([30, 15, 7, 3, 1]);
+    for (const [offset, expiryDate] of [
+      [30, '2026-07-24'],
+      [15, '2026-07-09'],
+      [7, '2026-07-01'],
+      [3, '2026-06-27'],
+      [1, '2026-06-25'],
+    ] as const) {
+      const hits = evaluateInstanceReminders(
+        {
+          instanceId: 'i-1',
+          orderStatus: 'Coupon Received',
+          soldFor: null,
+          orderDeadline: '2026-06-30',
+          expiryDate,
+          orderDate: '2026-06-01',
+          portalRefusal: null,
+          archived: false,
+          cardActive: true,
+          hasActiveAttempt: false,
+        },
+        { daysBefore: [...DEFAULT_DAYS_BEFORE], staleOrderDays: 7 },
+        '2026-06-24',
+      );
+      expect(hits).toEqual([
+        { reminderType: 'expiry', daysBefore: offset, daysRemaining: offset, targetDate: expiryDate },
+      ]);
+    }
+  });
+});
 
 describe('proactive reminders domain (A-01)', () => {
   it('detects order_lapse, expiry (soldFor NULL only), and stale_order while excluding skipped, sold, refused, in-flight, and past-expired', async () => {

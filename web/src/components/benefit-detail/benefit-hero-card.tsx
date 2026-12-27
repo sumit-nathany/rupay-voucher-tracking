@@ -151,11 +151,14 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
           disabled={busy || kind === 'withdrawn'}
           className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground shadow-xs outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {options.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
+          {options.map((s) => {
+            const needsCode = s === 'Coupon Received' && !inst.hasCode && inst.orderStatus !== 'Coupon Received';
+            return (
+              <option key={s} value={s} disabled={needsCode}>
+                {needsCode ? `${s} (add code first)` : s}
+              </option>
+            );
+          })}
         </select>
       </div>
 
