@@ -5,6 +5,7 @@ import { createTestDb } from '@/test/db';
 import { bankCardTypes, cardHolders, cardVariants, systemAdmins, workspaces } from '@/db/tables';
 import { AuthzError, NotFoundError, type Ctx } from '@/lib/context';
 import * as cr from './catalog-requests';
+import { listBankCardTypes } from './cards-data';
 
 let db: Ctx['db'];
 let close: () => Promise<void>;
@@ -73,8 +74,11 @@ describe('catalog card type requests', () => {
     const pending = await cr.listPendingCatalogRequestsForAdmin(admin);
     expect(pending.some((p) => p.id === req.id)).toBe(true);
 
+    const catalogBeforeApproval = await listBankCardTypes(userB);
     const approved = await cr.approveCatalogCardTypeRequest(admin, { requestId: req.id, variantId });
     expect(approved.displayName).toBe('IndusInd Platinum Select');
+    expect(catalogBeforeApproval.some(({ id }) => id === approved.bankCardTypeId)).toBe(false);
+    expect((await listBankCardTypes(userB)).some(({ id }) => id === approved.bankCardTypeId)).toBe(true);
 
     const [createdType] = await db
       .select()

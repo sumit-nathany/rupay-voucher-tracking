@@ -6,6 +6,11 @@ interface CacheEntry<T> {
   expiresAt: number;
 }
 
+interface CatalogCache {
+  entries: Map<string, CacheEntry<unknown>>;
+  inFlight: Map<string, Promise<unknown>>;
+}
+
 /**
  * Scoped in-memory catalog cache keyed by Database instance.
  *
@@ -16,7 +21,7 @@ interface CacheEntry<T> {
  *    garbage-collected when the test database closes, ensuring zero cross-test leakage.
  * 3. Cache can be invalidated anytime via `invalidateCatalogCache(db)`.
  */
-const dbCacheStore = new WeakMap<object, Map<string, CacheEntry<unknown>>>();
+const dbCacheStore = new WeakMap<object, CatalogCache>();
 
 const DEFAULT_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const MAX_ENTRIES = 500;
@@ -54,21 +59,33 @@ export async function getOrSetCatalogCache<T>(
   ttlMs: number = DEFAULT_TTL_MS,
 ): Promise<T> {
   const dbKey = db as object;
-  let map = dbCacheStore.get(dbKey);
-  if (!map) {
-    map = new Map();
-    dbCacheStore.set(dbKey, map);
+  let cache = dbCacheStore.get(dbKey);
+  if (!cache) {
+    cache = { entries: new Map(), inFlight: new Map() };
+    dbCacheStore.set(dbKey, cache);
   }
 
+  const { entries, inFlight } = cache;
   const now = Date.now();
-  const cached = map.get(key) as CacheEntry<T> | undefined;
+  const cached = entries.get(key) as CacheEntry<T> | undefined;
   if (cached && cached.expiresAt > now) {
     return cached.value;
   }
 
-  const value = await compute();
-  setBoundedEntry(map, key, value, now + ttlMs, now);
-  return value;
+  const pending = inFlight.get(key) as Promise<T> | undefined;
+  if (pending) return pending;
+
+  const request = compute()
+    .then((value) => {
+      // An invalidation detaches old reads so they cannot repopulate the cache.
+      if (dbCacheStore.get(dbKey) === cache) {
+        setBoundedEntry(entries, key, value, now + ttlMs, now);
+      }
+      return value;
+    })
+    .finally(() => inFlight.delete(key));
+  inFlight.set(key, request);
+  return request;
 }
 
 export function invalidateCatalogCache(db?: Database): void {

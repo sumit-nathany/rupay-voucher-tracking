@@ -18,6 +18,55 @@ describe('catalog in-memory caching (catalog-cache)', () => {
     expect(computeFn).toHaveBeenCalledTimes(1);
   });
 
+  it('shares one in-flight read per key and database', async () => {
+    const db = {} as Database;
+    const otherDb = {} as Database;
+    let finish!: (value: string) => void;
+    const read = new Promise<string>((resolve) => { finish = resolve; });
+    const compute = vi.fn(() => read);
+    const requests = Array.from({ length: 8 }, () => getOrSetCatalogCache(db, 'cards', compute));
+
+    expect(compute).toHaveBeenCalledTimes(1);
+    await expect(getOrSetCatalogCache(db, 'variants', async () => 'variants')).resolves.toBe('variants');
+    await expect(getOrSetCatalogCache(otherDb, 'cards', async () => 'other cards')).resolves.toBe('other cards');
+
+    finish('cards');
+    await expect(Promise.all(requests)).resolves.toEqual(Array(8).fill('cards'));
+  });
+
+  it('clears a rejected in-flight read so the next caller can retry', async () => {
+    const db = {} as Database;
+    const error = new Error('Database unavailable');
+    const compute = vi.fn()
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce('cards');
+
+    const results = await Promise.allSettled([
+      getOrSetCatalogCache(db, 'cards', compute),
+      getOrSetCatalogCache(db, 'cards', compute),
+    ]);
+    expect(results).toEqual(Array(2).fill({ status: 'rejected', reason: error }));
+    expect(compute).toHaveBeenCalledTimes(1);
+    await expect(getOrSetCatalogCache(db, 'cards', compute)).resolves.toBe('cards');
+    expect(compute).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts a new read after invalidation and preserves it when an old read finishes later', async () => {
+    const db = {} as Database;
+    let finishOldRead!: (value: string) => void;
+    const oldRead = new Promise<string>((resolve) => { finishOldRead = resolve; });
+    const oldRequest = getOrSetCatalogCache(db, 'cards', () => oldRead);
+
+    invalidateCatalogCache(db);
+    const compute = vi.fn().mockResolvedValue('fresh cards');
+    await expect(getOrSetCatalogCache(db, 'cards', compute)).resolves.toBe('fresh cards');
+
+    finishOldRead('old cards');
+    await expect(oldRequest).resolves.toBe('old cards');
+    await expect(getOrSetCatalogCache(db, 'cards', compute)).resolves.toBe('fresh cards');
+    expect(compute).toHaveBeenCalledTimes(1);
+  });
+
   it('invalidates cache cleanly on mutation', async () => {
     const db = { id: 'db-2' } as unknown as Database;
     let counter = 1;
@@ -61,6 +110,25 @@ describe('catalog in-memory caching (catalog-cache)', () => {
     const res2 = await getOrSetCatalogCache(db, 'short_lived', computeFn, -1);
     expect(res2).toBe(2);
     expect(computeFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('measures TTL from when a read starts', async () => {
+    const db = {} as Database;
+    vi.useFakeTimers();
+    try {
+      const compute = vi.fn()
+        .mockImplementationOnce(async () => {
+          vi.advanceTimersByTime(2);
+          return 'old cards';
+        })
+        .mockResolvedValueOnce('fresh cards');
+
+      await expect(getOrSetCatalogCache(db, 'cards', compute, 1)).resolves.toBe('old cards');
+      await expect(getOrSetCatalogCache(db, 'cards', compute, 1)).resolves.toBe('fresh cards');
+      expect(compute).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('evicts oldest entries once MAX_ENTRIES (500) is exceeded', async () => {
