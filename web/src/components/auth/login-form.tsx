@@ -13,9 +13,11 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 export function LoginForm({
   initialError,
   defaultMode = 'signin',
+  showModeSwitch = false,
 }: {
   initialError?: string;
   defaultMode?: 'signin' | 'signup';
+  showModeSwitch?: boolean;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<'signin' | 'signup'>(defaultMode);
@@ -92,39 +94,41 @@ export function LoginForm({
 
   return (
     <div className="space-y-4">
-      {/* Mode switcher tabs */}
-      <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm font-medium">
-        <button
-          type="button"
-          onClick={() => {
-            setMode('signin');
-            setError(null);
-            setSuccess(null);
-          }}
-          className={`rounded-md py-1.5 transition-colors ${
-            mode === 'signin'
-              ? 'bg-background text-foreground shadow-xs'
-              : 'text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          Sign in
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setMode('signup');
-            setError(null);
-            setSuccess(null);
-          }}
-          className={`rounded-md py-1.5 transition-colors ${
-            mode === 'signup'
-              ? 'bg-background text-foreground shadow-xs'
-              : 'text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          Sign up
-        </button>
-      </div>
+      {/* Mode switcher tabs (hidden while invite-only) */}
+      {showModeSwitch && (
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm font-medium">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('signin');
+              setError(null);
+              setSuccess(null);
+            }}
+            className={`rounded-md py-1.5 transition-colors ${
+              mode === 'signin'
+                ? 'bg-background text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('signup');
+              setError(null);
+              setSuccess(null);
+            }}
+            className={`rounded-md py-1.5 transition-colors ${
+              mode === 'signup'
+                ? 'bg-background text-foreground shadow-xs'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Sign up
+          </button>
+        </div>
+      )}
 
       <form onSubmit={onSubmit} action="#" method="post" className="space-y-4">
         {error && (
@@ -197,6 +201,7 @@ function messageForCode(code?: string): string | null {
   if (code === 'invalid_credentials') return 'Wrong email or password.';
   if (code === 'invalid_link')
     return 'This sign-in link is invalid or expired. Request a new invite from your admin.';
+  if (code === 'email_not_confirmed') return 'Confirm your email to continue.';
   if (code === 'setup_failed')
     return 'Signed in, but your workspace could not be created. Check the database connection and try again.';
   return 'Could not sign in. Try again.';

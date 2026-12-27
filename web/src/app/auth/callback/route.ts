@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import type { EmailOtpType } from '@supabase/supabase-js';
-import { provisionWorkspace } from '@/lib/session';
+import { EmailNotConfirmedError, assertEmailConfirmed, resolveWorkspaceForUser } from '@/lib/session';
 
 // Same-origin relative paths only (no open redirect).
 function safeNext(n: string | null): string {
@@ -48,9 +48,13 @@ export async function GET(request: NextRequest) {
   if (!user) return NextResponse.redirect(`${origin}/auth/login?error=invalid_link`);
 
   try {
+    assertEmailConfirmed(user);
     const { db } = await import('@/db');
-    await provisionWorkspace(db, user.id);
-  } catch {
+    await resolveWorkspaceForUser(db, user);
+  } catch (err) {
+    if (err instanceof EmailNotConfirmedError) {
+      return NextResponse.redirect(`${origin}/auth/login?error=email_not_confirmed`);
+    }
     return NextResponse.redirect(`${origin}/auth/login?error=setup_failed`);
   }
 

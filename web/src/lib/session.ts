@@ -93,16 +93,40 @@ export async function getCtx(): Promise<Ctx> {
   return ctx;
 }
 
+export const EMAIL_NOT_CONFIRMED_MESSAGE = 'Confirm your email to continue.';
+
+export class EmailNotConfirmedError extends AuthzError {
+  constructor(message = EMAIL_NOT_CONFIRMED_MESSAGE) {
+    super(message);
+    this.name = 'EmailNotConfirmedError';
+  }
+}
+
+/** Reject unconfirmed Supabase users before resolving or provisioning a workspace. */
+export function assertEmailConfirmed(user: Pick<User, 'email_confirmed_at'>): void {
+  if (!user.email_confirmed_at) throw new EmailNotConfirmedError();
+}
+
+/** Enforce confirmed email before resolving/provisioning workspace membership. */
+export async function resolveWorkspaceForUser(
+  db: Database,
+  user: Pick<User, 'id' | 'email_confirmed_at'>,
+): Promise<Membership> {
+  assertEmailConfirmed(user);
+  return provisionWorkspace(db, user.id);
+}
+
 /** Build Ctx and return the Supabase Auth user in one call. Throws AuthzError if unauthenticated. */
 export const getCtxAndUser = cache(async (): Promise<{ ctx: Ctx; user: User }> => {
   const supabase = await createSupabaseServerClient();
   // getUser() validates the JWT with Supabase Auth; getSession() would trust the cookie.
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) throw new AuthzError('Not authenticated');
+  assertEmailConfirmed(data.user);
   const { db } = await import('@/db');
   // Resolve workspace membership and warm the React-cached system-admin check in parallel.
   const [m] = await Promise.all([
-    provisionWorkspace(db, data.user.id),
+    resolveWorkspaceForUser(db, data.user),
     isSystemAdmin(db, data.user.id),
   ]);
   return {

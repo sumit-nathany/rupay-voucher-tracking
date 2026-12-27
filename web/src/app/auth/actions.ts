@@ -1,6 +1,6 @@
 'use server';
 import { redirect } from 'next/navigation';
-import { createSupabaseServerClient, getCtx } from '@/lib/session';
+import { EmailNotConfirmedError, createSupabaseServerClient, getCtx } from '@/lib/session';
 
 /** After browser sign-in: provision workspace using cookies on this request. */
 export async function bootstrapSessionAction(): Promise<{ ok: true } | { ok: false; message: string }> {
@@ -8,6 +8,9 @@ export async function bootstrapSessionAction(): Promise<{ ok: true } | { ok: fal
     await getCtx();
     return { ok: true };
   } catch (err) {
+    if (err instanceof EmailNotConfirmedError) {
+      return { ok: false, message: err.message };
+    }
     console.error('[bootstrapSessionAction] Workspace setup failed:', err);
     return {
       ok: false,
