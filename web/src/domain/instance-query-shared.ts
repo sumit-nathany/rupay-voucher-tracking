@@ -440,9 +440,20 @@ function toItem(r: SelRow, todayStr: string): InstanceListItem {
 }
 
 export function sqlOfferIsDiscountExpr(): SQL {
-  const effType = sql`coalesce(${cardBenefitOverrides.benefitType}, ${benefitCatalogVersions.benefitType}, '')`;
-  const effProvider = sql`coalesce(case when ${benefitInstances.overrideId} is null and ${benefitOptions.offerName} is not null then ${benefitOptions.provider} end, ${cardBenefitOverrides.benefitProvider}, ${benefitCatalogVersions.benefitProvider}, '')`;
-  const effName = sql`coalesce(case when ${benefitInstances.overrideId} is null then ${benefitOptions.offerName} end, ${cardBenefitOverrides.exactBenefit}, ${benefitCatalogVersions.exactBenefit}, '')`;
+  const effType = sql`case
+    when ${benefitInstances.overrideId} is not null then coalesce(${cardBenefitOverrides.benefitType}, '')
+    else coalesce(${benefitCatalogVersions.benefitType}, '')
+  end`;
+  const effProvider = sql`case
+    when ${benefitInstances.overrideId} is not null then coalesce(${cardBenefitOverrides.benefitProvider}, '')
+    when ${benefitOptions.offerName} is not null then coalesce(${benefitOptions.provider}, '')
+    else coalesce(${benefitCatalogVersions.benefitProvider}, '')
+  end`;
+  const effName = sql`case
+    when ${benefitInstances.overrideId} is not null then coalesce(${cardBenefitOverrides.exactBenefit}, '')
+    when ${benefitOptions.offerName} is not null then ${benefitOptions.offerName}
+    else coalesce(${benefitCatalogVersions.exactBenefit}, '')
+  end`;
   const hay = sql`lower(${effProvider} || ' ' || ${effName} || ' ' || ${effType})`;
   const stored = sql`case when ${benefitInstances.overrideId} is not null then ${cardBenefitOverrides.offerKind} else ${benefitCatalogVersions.offerKind} end`;
   const isCab = sql`(strpos(${hay}, 'cab') > 0 or strpos(${hay}, 'uber') > 0 or strpos(${hay}, 'ola') > 0)`;
@@ -457,7 +468,9 @@ export function sqlOfferIsDiscountExpr(): SQL {
     or ${hay} ~ '\\yflat\\s+rs\\.?\\s*[0-9]+[^a-z]{0,12}discount\\y'
   )`;
 
-  return sql`(not ${isCab} and (${isGolf} or ${stored} = 'discount' or (${stored} is null and ${isInferredDiscount})))`;
+  // Always wrap in coalesce(..., false) so SQL 3-valued NULL logic never drops
+  // rows with offer_kind IS NULL under NOT (isDiscount).
+  return sql`coalesce(not ${isCab} and (${isGolf} or ${stored} = 'discount' or (${stored} is null and ${isInferredDiscount})), false)`;
 }
 
 export const effectiveValueSql = sql<string>`COALESCE(
