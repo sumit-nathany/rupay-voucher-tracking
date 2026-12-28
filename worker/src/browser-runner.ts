@@ -80,7 +80,8 @@ export interface BrowserRunResult {
     | 'timeout_unconfirmed'
     | 'portal_refused'
     | 'user_skipped'
-    | 'selection_timeout';
+    | 'selection_timeout'
+    | 'unexpected_error_before_submit';
   /** The instance the run acted on, when one was selected. */
   instanceId?: string;
 }
@@ -106,6 +107,77 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   let attempt: { id: string; instanceId: string; portalAccountId: string } | null = null;
   let attemptFinalized = false;
   let submissionStarted = false;
+
+  // Variables hoisted outside the try block so they are accessible from the
+  // finally block (const/let inside try are block-scoped in strict mode).
+  let notifyChatId: string | null = null;
+  let notifyAccountLabel: string | undefined;
+  let notifyCardName: string | undefined;
+  let notifyCardLast4: string | undefined;
+  let notifyBenefitName: string | undefined;
+  let notifyBenefitProvider: string | undefined;
+  let notifyBenefitCategory: string | undefined;
+  let notifyVoucherValue: string | undefined;
+
+  // Variables needed both inside and after the inner try/catch (payment gateway,
+  // cooldown, initiated order tracking). Declared at function level so they are
+  // accessible after the catch block too.
+  let page: Page;
+  let popupTracker: { page: Page | null };
+  let cooldownDetectedUntil: Date | null = null;
+  let initiatedOrderId: string | null = null;
+  let activePaymentPage: Page;
+
+  const sendTelegramWithRetry = async (
+    fn: () => Promise<{ success: boolean; error?: string; messageId?: string }>,
+    maxRetries: number = 5
+  ): Promise<{ success: boolean; error?: string; messageId?: string }> => {
+    let lastError: string | undefined;
+    for (let i = 0; i < maxRetries; i++) {
+      const result = await fn();
+      if (result.success) return result;
+      lastError = result.error;
+      if (i < maxRetries - 1) {
+        const delayMs = Math.min(1000 * 2 ** i, 30000);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+    return { success: false, error: lastError };
+  };
+
+  const notifyTelegramFailure = async (
+    reason: string,
+    errorDetail: string,
+    screenshotTarget?: Page | null
+  ): Promise<void> => {
+    if (!notifyChatId) return;
+    const tg = getTelegramClient();
+    const basePayload = {
+      chatId: notifyChatId,
+      cardName: notifyCardName ?? 'RuPay Card',
+      cardLast4: notifyCardLast4,
+      portalAccountLabel: notifyAccountLabel,
+      benefitName: notifyBenefitName,
+      provider: notifyBenefitProvider,
+      category: notifyBenefitCategory,
+      voucherValue: notifyVoucherValue,
+      reason,
+      errorDetail,
+    };
+    const screenshot =
+      screenshotTarget && !screenshotTarget.isClosed()
+        ? await screenshotTarget
+            .screenshot({ type: 'jpeg', quality: 50, scale: 'css', timeout: 5000 })
+            .catch(() => null)
+        : null;
+    if (screenshot) {
+      await sendTelegramWithRetry(() =>
+        tg.sendOrderFailureWithScreenshot({ ...basePayload, screenshotBuffer: screenshot })
+      );
+    } else {
+      await sendTelegramWithRetry(() => tg.sendOrderFailure(basePayload));
+    }
+  };
 
   async function finalizeReservedAttempt(
     state: 'cancelled' | 'failed_pre_submit',
@@ -146,6 +218,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   }
 
   let account = accounts[0];
+  notifyAccountLabel = account.label;
   let candidate: Awaited<ReturnType<typeof findCandidatesForAccount>> = null;
 
   if (accountArg) {
@@ -275,10 +348,17 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     if (opt.cashValue) benefitDetails.cashValue = opt.cashValue;
   }
 
+  notifyBenefitName = benefitDetails.exactBenefit;
+  notifyBenefitProvider = benefitDetails.benefitProvider;
+  notifyBenefitCategory = benefitDetails.benefitType;
+  notifyVoucherValue = benefitDetails.cashValue;
+
   console.log(`Card: ${cardRow?.cardName} (••${cardRow?.last4})`);
   console.log(`Benefit: ${benefitDetails.benefitType} - ${benefitDetails.exactBenefit} (${benefitDetails.benefitProvider}) (₹${benefitDetails.cashValue})`);
 
   const cardRecord = cardRow;
+  notifyCardName = cardRow?.cardName;
+  notifyCardLast4 = cardRecord?.lastDigits;
   let paymentDetails = null;
 
   if (currentAccountMapping?.paymentDetailsEncrypted) {
@@ -315,42 +395,10 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
 
   console.log(`Payment Details Mode: ${paymentDetails ? paymentDetails.mode : 'None'}`);
 
-  const telegramChatId = settings?.telegramChatId || null;
+  notifyChatId = settings?.telegramChatId || null;
   // Strictly use the portal account's own registered mobile number:
   const targetPhoneNumber = account.phoneNumber || creds.extra?.phone || creds.extra?.mobile || null;
-  console.log(`[gateway] Portal account mobile number for payment gateway contact: ${targetPhoneNumber || '(not configured, relying on prefill)'}`);
-
-  async function notifyTelegramFailure(reason: string, errorDetail: string, screenshotTarget?: Page | null) {
-    if (!telegramChatId) return;
-    const tg = getTelegramClient();
-    const basePayload = {
-      chatId: telegramChatId,
-      cardName: cardRow?.cardName ?? 'RuPay Card',
-      cardLast4: cardRecord?.lastDigits ?? undefined,
-      portalAccountLabel: account.label,
-      benefitName: benefitDetails.exactBenefit,
-      provider: benefitDetails.benefitProvider || undefined,
-      category: benefitDetails.benefitType || undefined,
-      voucherValue: benefitDetails.cashValue || undefined,
-      reason,
-      errorDetail,
-    };
-    const screenshot =
-      screenshotTarget && !screenshotTarget.isClosed()
-        ? await screenshotTarget
-            .screenshot({ type: 'jpeg', quality: 50, scale: 'css', timeout: 5000 })
-            .catch(() => null)
-        : null;
-    if (screenshot) {
-      await tg
-        .sendOrderFailureWithScreenshot({ ...basePayload, screenshotBuffer: screenshot })
-        .catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-    } else {
-      await tg
-        .sendOrderFailure(basePayload)
-        .catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-    }
-  }
+  console.log(`[gateway] Portal account mobile number for payment gateway contact: ${targetPhoneNumber || '(not configured, relying on prefill)'}`);;
 
   if (!paymentDetails || !isValidPaymentDetails(paymentDetails)) {
     console.error(`\n[runner] ❌ Aborting run: Card "${cardRow?.cardName}" (••${cardRow?.last4}) does not have valid payment details configured.`);
@@ -370,7 +418,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   }
 
   // Pre-order Interactive Confirmation (90s window via Telegram)
-  if (telegramChatId) {
+  if (notifyChatId) {
     const tg = getTelegramClient();
     const PREORDER_WINDOW_MS = 90000;
     const PREORDER_WINDOW_SECS = 90;
@@ -396,7 +444,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
       .values({
         workspaceId: account.workspaceId,
         instanceId: candidate.instanceId,
-        telegramChatId,
+        telegramChatId: notifyChatId,
         status: 'pending',
         expiresAt,
         metadata: {
@@ -460,7 +508,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     ]);
 
     const sendRes = await tg.sendMessageWithInlineKeyboard(
-      telegramChatId,
+      notifyChatId,
       interactiveText,
       inlineKeyboard
     );
@@ -535,7 +583,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
         console.log(`[preorder] User skipped this card.`);
         if (sentMessageId) {
           await tg.editMessageText(
-            telegramChatId,
+            notifyChatId,
             sentMessageId,
             `🛑 *Order Skipped:* Card \`••${cardRecord?.lastDigits ?? '????'}\` was skipped by user request.`
           ).catch(() => {});
@@ -548,21 +596,16 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
         };
       }
 
-      if (finalStatus === 'browsing' || finalStatus === 'selecting' || wasBrowsing) {
-        console.log(`[preorder] Selection window elapsed while browsing. Skipping this card to prevent ordering unwanted default.`);
+      if (finalStatus === 'browsing' || finalStatus === 'selecting' || wasBrowsing || finalStatus === 'pending') {
+        console.log(`[preorder] Selection window elapsed without user response. Auto-proceeding with scheduled benefit.`);
         if (sentMessageId) {
           await tg.editMessageText(
-            telegramChatId,
+            notifyChatId,
             sentMessageId,
-            `⏰ *Selection Window Expired:* No benefit was selected before the timer expired. Order was safely skipped.`
+            `⏱️ *Proceeding with order:* ${PREORDER_WINDOW_SECS}s window elapsed with no response. Auto-proceeding with scheduled benefit.`
           ).catch(() => {});
         }
-        return {
-          attempted: false,
-          accountLabel: account.label,
-          instanceId: candidate.instanceId,
-          reason: 'selection_timeout',
-        };
+        finalStatus = 'proceed';
       }
     }
 
@@ -636,7 +679,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
           : `• *Voucher Details:* ${benefitDetails.exactBenefit}\n`) +
         `\n${statusNote}`;
 
-      await tg.editMessageText(telegramChatId, sentMessageId, summaryText).catch(() => {});
+      await tg.editMessageText(notifyChatId, sentMessageId, summaryText).catch(() => {});
     }
   }
 
@@ -654,7 +697,8 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     };
   }
 
-  console.log('\n--- Step 2: Launching Browser with Isolated Account Profile ---');
+  try {
+    console.log('\n--- Step 2: Launching Browser with Isolated Account Profile ---');
   const userDataDir = getAccountProfilePath(account.id);
   console.log(`Profile Directory: ${userDataDir} (Account: ${account.label})`);
 
@@ -705,11 +749,11 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   activeBrowserContext = context;
   await installPageGlobals(context);
 
-  const page: Page = context.pages().length > 0 ? context.pages()[0] : await context.newPage();
+  page = context.pages().length > 0 ? context.pages()[0] : await context.newPage();
   await installVisualMouseCursor(page);
 
   // Track any new tabs / popups that might open (e.g. payment gateway tab)
-  const popupTracker = { page: null as Page | null };
+  popupTracker = { page: null as Page | null };
   context.on('page', async (newPage) => {
     console.log(`[Popup/New Tab detected]: ${newPage.url()}`);
     popupTracker.page = newPage;
@@ -1149,28 +1193,56 @@ async function addCardToPortalAccount(
 
   const isCardAlreadySelected = currentCardHeader.toLowerCase().includes(bankCoreName.toLowerCase());
 
-  if (!isCardAlreadySelected && triggerVisible) {
-    console.log(`Current card is "${currentCardHeader}". Checking if "${bankCoreName}" is available in dropdown...`);
-    await humanClick(cardDropdownTrigger, { hesitateBeforeMs: 500, pauseAfterMs: 1000 });
+  if (!isCardAlreadySelected) {
+    if (triggerVisible) {
+      console.log(`Current card is "${currentCardHeader}". Checking if "${bankCoreName}" is available in dropdown...`);
+      await humanClick(cardDropdownTrigger, { hesitateBeforeMs: 500, pauseAfterMs: 1000 });
 
-    const targetCardItem = page.locator(`.dropdown-menu.show a.dropdown-item, a.dropdown-item:visible`).filter({
-      hasText: new RegExp(bankCoreName, 'i')
-    }).first();
+      const targetCardItem = page.locator(`.dropdown-menu.show a.dropdown-item, a.dropdown-item:visible`).filter({
+        hasText: new RegExp(bankCoreName, 'i')
+      }).first();
 
-    const cardFoundInDropdown = await targetCardItem.isVisible({ timeout: 2500 }).catch(() => false);
+      const cardFoundInDropdown = await targetCardItem.isVisible({ timeout: 2500 }).catch(() => false);
 
-    if (cardFoundInDropdown) {
-      console.log(`✓ Found "${bankCoreName}" in dropdown. Switching...`);
-      await humanClick(targetCardItem, { hesitateBeforeMs: 500, pauseAfterMs: 2500 });
-      await page.waitForLoadState('domcontentloaded').catch(() => {});
-      await page.waitForTimeout(2000);
-      const newHeader = (await cardDropdownTrigger.textContent().catch(() => ''))?.trim() ?? '';
-      console.log(`✓ Active card dropdown updated to: "${newHeader}"`);
+      if (cardFoundInDropdown) {
+        console.log(`✓ Found "${bankCoreName}" in dropdown. Switching...`);
+        await humanClick(targetCardItem, { hesitateBeforeMs: 500, pauseAfterMs: 2500 });
+        await page.waitForLoadState('domcontentloaded').catch(() => {});
+        await page.waitForTimeout(2000);
+        const newHeader = (await cardDropdownTrigger.textContent().catch(() => ''))?.trim() ?? '';
+        console.log(`✓ Active card dropdown updated to: "${newHeader}"`);
+      } else {
+        // Card is not yet added to this portal account: close dropdown and add it!
+        await page.keyboard.press('Escape').catch(() => {});
+        console.log(`[portal] ⚠️ Card matching "${bankCoreName}" not found in account's card list.`);
+
+        await addCardToPortalAccount(page, {
+          cardName: cardRow?.cardName ?? 'Bank of India RuPay Select Card',
+          cardNumber: paymentDetails.cardNumber ?? '',
+          portalCardType: cardRow?.portalCardType ?? 41,
+          bankCoreName,
+          accountLabel: account.label,
+        });
+
+        // Navigate back to offers and select the new card
+        console.log('Navigating to https://rupayselect.truztee.com/#/offers ...');
+        await page.goto('https://rupayselect.truztee.com/#/offers', { waitUntil: 'domcontentloaded' });
+        await page.waitForTimeout(3000);
+
+        // Re-trigger dropdown and select newly added card
+        await humanClick(cardDropdownTrigger, { hesitateBeforeMs: 500, pauseAfterMs: 1000 });
+        const newCardItem = page.locator(`.dropdown-menu.show a.dropdown-item, a.dropdown-item:visible`).filter({
+          hasText: new RegExp(bankCoreName, 'i')
+        }).first();
+        await newCardItem.waitFor({ state: 'visible', timeout: 8000 });
+        await humanClick(newCardItem, { hesitateBeforeMs: 500, pauseAfterMs: 2500 });
+        await page.waitForTimeout(2000);
+        const updatedHeader = (await cardDropdownTrigger.textContent().catch(() => ''))?.trim() ?? '';
+        console.log(`✓ Active card dropdown updated to: "${updatedHeader}"`);
+      }
     } else {
-      // Card is not yet added to this portal account: close dropdown and add it!
-      await page.keyboard.press('Escape').catch(() => {});
-      console.log(`[portal] ⚠️ Card matching "${bankCoreName}" not found in account's card list.`);
-
+      // Dropdown trigger not found even with LLM help. Navigate to myaccount directly to add the card.
+      console.log(`[portal] Card dropdown trigger not visible. Navigating to myaccount to add card directly.`);
       await addCardToPortalAccount(page, {
         cardName: cardRow?.cardName ?? 'Bank of India RuPay Select Card',
         cardNumber: paymentDetails.cardNumber ?? '',
@@ -1178,22 +1250,9 @@ async function addCardToPortalAccount(
         bankCoreName,
         accountLabel: account.label,
       });
-
-      // Navigate back to offers and select the new card
       console.log('Navigating to https://rupayselect.truztee.com/#/offers ...');
       await page.goto('https://rupayselect.truztee.com/#/offers', { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(3000);
-
-      // Re-trigger dropdown and select newly added card
-      await humanClick(cardDropdownTrigger, { hesitateBeforeMs: 500, pauseAfterMs: 1000 });
-      const newCardItem = page.locator(`.dropdown-menu.show a.dropdown-item, a.dropdown-item:visible`).filter({
-        hasText: new RegExp(bankCoreName, 'i')
-      }).first();
-      await newCardItem.waitFor({ state: 'visible', timeout: 8000 });
-      await humanClick(newCardItem, { hesitateBeforeMs: 500, pauseAfterMs: 2500 });
-      await page.waitForTimeout(2000);
-      const updatedHeader = (await cardDropdownTrigger.textContent().catch(() => ''))?.trim() ?? '';
-      console.log(`✓ Active card dropdown updated to: "${updatedHeader}"`);
     }
   } else {
     console.log(`✓ Target card "${currentCardHeader}" already selected.`);
@@ -1657,29 +1716,55 @@ async function addCardToPortalAccount(
     console.log(`The database has been updated. Next automation run will wait until then.`);
     console.log(`======================================================\n`);
     await finalizeReservedAttempt('cancelled', 'account_cooldown').catch(() => {});
-    return {
-      attempted: true,
-      accountLabel: account.label,
-      instanceId: candidate.instanceId,
-      reason: 'cooldown_detected',
-    };
-  }
-
-  const activePaymentPage: Page = popupTracker.page ?? page;
-  if (!isEmbeddedGateway && activePaymentPage.url().includes('rupayselect.truztee.com')) {
-    console.error('[gateway] Fatal: Gateway did not redirect/open within 30s.');
-    if (process.env.DEBUG_SCREENSHOTS === 'true') {
-      await activePaymentPage.screenshot({ path: 'gateway-redirect-failed.png', timeout: 5000 }).catch(() => {});
+      await notifyTelegramFailure(
+        'Portal cooldown detected',
+        `Account cooldown active until ${cd.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)`
+      );
+      return {
+        attempted: true,
+        accountLabel: account.label,
+        instanceId: candidate.instanceId,
+        reason: 'cooldown_detected',
+      };
     }
 
-    await notifyTelegramFailure('Gateway redirect failed', 'Payment gateway did not redirect within 30s.', activePaymentPage);
-    await finalizeReservedAttempt('failed_pre_submit', 'gateway_redirect_failed').catch(() => {});
+    activePaymentPage = popupTracker.page ?? page;
+    if (!isEmbeddedGateway && activePaymentPage.url().includes('rupayselect.truztee.com')) {
+      console.error('[gateway] Fatal: Gateway did not redirect/open within 30s.');
+      if (process.env.DEBUG_SCREENSHOTS === 'true') {
+        await activePaymentPage.screenshot({ path: 'gateway-redirect-failed.png', timeout: 5000 }).catch(() => {});
+      }
+
+      await notifyTelegramFailure('Gateway redirect failed', 'Payment gateway did not redirect within 30s.', activePaymentPage);
+      await finalizeReservedAttempt('failed_pre_submit', 'gateway_redirect_failed').catch(() => {});
+
+      return {
+        attempted: true,
+        accountLabel: account.label,
+        instanceId: candidate.instanceId,
+        reason: 'gateway_redirect_failed',
+      };
+    }
+  } catch (err: unknown) {
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    const errorStack = err instanceof Error ? err.stack : undefined;
+    console.error(`[runner] Unexpected error before submission start:`, errorMessage);
+    if (errorStack) {
+      console.error(`[runner] Stack:`, errorStack);
+    }
+
+    await notifyTelegramFailure(
+      'Unexpected automation error',
+      `The automation exited before submission: ${errorMessage}`,
+    );
+
+    await finalizeReservedAttempt('failed_pre_submit', 'unexpected_error_before_submit').catch(() => {});
 
     return {
       attempted: true,
       accountLabel: account.label,
       instanceId: candidate.instanceId,
-      reason: 'gateway_redirect_failed',
+      reason: 'unexpected_error_before_submit',
     };
   }
 
@@ -1848,8 +1933,8 @@ async function addCardToPortalAccount(
     // Step 9: 3D-Secure Bank OTP Prompt
     console.log('\n--- Step 9: 3D-Secure Verification / OTP (Confirmed by LLM) ---');
 
-    if (telegramChatId) {
-      console.log(`[gateway] OTP recipient: Telegram Chat ${telegramChatId}`);
+    if (notifyChatId) {
+      console.log(`[gateway] OTP recipient: Telegram Chat ${notifyChatId}`);
     } else if (targetPhoneNumber) {
       console.log(`[gateway] OTP recipient: ${targetPhoneNumber} (${settings?.whatsappPhoneNumber ? 'workspace owner' : 'account default'})`);
     }
@@ -1861,7 +1946,7 @@ async function addCardToPortalAccount(
         portalAccountId: account.id,
         portalAccountLabel: account.label,
         attemptId: attempt.id,
-        telegramChatId,
+        telegramChatId: notifyChatId,
         phoneNumber: targetPhoneNumber,
         cardName: cardRow?.cardName ?? 'RuPay Card',
         cardLast4,
@@ -1883,6 +1968,10 @@ async function addCardToPortalAccount(
       })
       .where(eq(schema.portalOrderAttempts.id, attempt.id));
     attemptFinalized = true;
+    await notifyTelegramFailure(
+      'OTP screen not reached',
+      transitionResult.reason || 'Timeout waiting for bank OTP screen'
+    );
     if (!cooldownDetectedUntil) {
       await recordPortalAccountCooldown(
         db,
@@ -2113,20 +2202,23 @@ async function addCardToPortalAccount(
 
       const cooldown24h = new Date(Date.now() + 24 * 60 * 60 * 1000);
       console.log(`[portal] ⏱️ Account "${account.label}" placed into 24-hour cooldown until: ${cooldown24h.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`);
-      if (telegramChatId) {
+      if (notifyChatId) {
         const tg = getTelegramClient();
-        await tg.sendBookingConfirmation({
-          chatId: telegramChatId,
-          cardName: cardRow?.cardName ?? 'RuPay Card',
-          cardLast4,
-          portalAccountLabel: account.label,
-          benefitName: benefitDetails.exactBenefit,
-          provider: benefitDetails.benefitProvider || undefined,
-          category: benefitDetails.benefitType || undefined,
-          voucherValue: benefitDetails.cashValue || undefined,
-          bookingRef,
-        });
-        console.log(`[gateway] Sent booking confirmation via Telegram to ${telegramChatId}.`);
+        const chatId = notifyChatId;
+        await sendTelegramWithRetry(() =>
+          tg.sendBookingConfirmation({
+            chatId,
+            cardName: cardRow?.cardName ?? 'RuPay Card',
+            cardLast4,
+            portalAccountLabel: account.label,
+            benefitName: benefitDetails.exactBenefit,
+            provider: benefitDetails.benefitProvider || undefined,
+            category: benefitDetails.benefitType || undefined,
+            voucherValue: benefitDetails.cashValue || undefined,
+            bookingRef,
+          })
+        );
+        console.log(`[gateway] Sent booking confirmation via Telegram to ${notifyChatId}.`);
       } else if (targetPhoneNumber) {
         const whatsapp = getWhatsAppClient();
         await whatsapp.sendBookingConfirmation({
@@ -2263,6 +2355,10 @@ async function addCardToPortalAccount(
         attemptFinalized = true;
       } else {
         await finalizeReservedAttempt('cancelled', 'aborted_before_submit').catch(() => {});
+        await notifyTelegramFailure(
+          'Order aborted before submission',
+          'Worker exited unexpectedly before starting portal submission'
+        );
       }
     }
     cleanedUp = true;
