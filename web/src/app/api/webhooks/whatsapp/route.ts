@@ -143,6 +143,8 @@ export async function POST(req: NextRequest) {
 
     if (process.env.WHATSAPP_API_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) {
       try {
+        const abortController = new AbortController();
+        const timeoutId = setTimeout(() => abortController.abort(), 8_000);
         await fetch(`https://graph.facebook.com/v21.0/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
           method: 'POST',
           headers: {
@@ -155,7 +157,9 @@ export async function POST(req: NextRequest) {
             type: 'text',
             text: { body: ackMessage },
           }),
+          signal: abortController.signal,
         });
+        clearTimeout(timeoutId);
       } catch (err) {
         console.error('[whatsapp-webhook] Error sending ack:', err);
       }
