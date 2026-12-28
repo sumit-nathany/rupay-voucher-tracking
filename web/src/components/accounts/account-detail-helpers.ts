@@ -1,13 +1,22 @@
 import type { PortalAccountView } from '@/domain/automation';
 
+const IST_DATE_FORMATTER = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'Asia/Kolkata',
+});
+
+const IST_TIME_FORMATTER = new Intl.DateTimeFormat('en-IN', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: true,
+  timeZone: 'Asia/Kolkata',
+});
+
 export function formatDate(dateStr: string | null): string {
   if (!dateStr) return 'None yet';
-  return new Date(dateStr).toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'Asia/Kolkata',
-  });
+  return IST_DATE_FORMATTER.format(new Date(dateStr));
 }
 
 export function formatCooldown(dateStr: string | null): string | null {
@@ -19,12 +28,7 @@ export function formatCooldown(dateStr: string | null): string | null {
   tomorrow.setDate(tomorrow.getDate() + 1);
   const isTomorrow = cd.toDateString() === tomorrow.toDateString();
 
-  const timeStr = cd.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: 'Asia/Kolkata',
-  });
+  const timeStr = IST_TIME_FORMATTER.format(cd);
 
   const dayPrefix = isToday
     ? 'Today'
