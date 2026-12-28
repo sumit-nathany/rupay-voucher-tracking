@@ -1211,12 +1211,23 @@ export async function dispatchDueRemindersForAllWorkspaces(
   workspaceLoginEmails?: Map<string, string[]>,
 ): Promise<{ workspacesChecked: number; totalRemindersSent: number }> {
   const allWs = await db
-    .select({ id: workspaces.id })
+    .select({
+      id: workspaces.id,
+      muted: workspaceNotificationSettings.muted,
+      digestHourIst: workspaceNotificationSettings.digestHourIst,
+    })
     .from(workspaces)
+    .leftJoin(workspaceNotificationSettings, eq(workspaceNotificationSettings.workspaceId, workspaces.id))
     .orderBy(desc(workspaces.createdAt));
 
   let totalRemindersSent = 0;
+  const hour = currentIstHour(now);
   for (const ws of allWs) {
+    // Avoid a separate settings query for workspaces that cannot dispatch this
+    // sweep. A missing settings row uses the same defaults as the dispatcher.
+    // Unmuting or advancing the digest hour after this snapshot takes effect
+    // on the next sweep; eligible workspaces re-read settings before dispatch.
+    if (ws.muted || hour < (ws.digestHourIst ?? DEFAULT_DIGEST_HOUR_IST)) continue;
     try {
       const fallbackEmails = workspaceLoginEmails?.get(ws.id) ?? [];
       const res = await dispatchDueRemindersForWorkspace(
