@@ -132,12 +132,7 @@ export function diffDaysYmd(targetYmd: string, baseYmd: string): number {
   return Math.round((t - b) / MS_PER_DAY);
 }
 
-const DEFAULT_DAYS_BEFORE_SET = (() => {
-  const src = [...DEFAULT_DAYS_BEFORE];
-  return new Set(
-    Array.from(new Set(src.filter((d) => Number.isInteger(d) && d >= 0 && d <= 90))).sort((a, b) => b - a)
-  );
-})();
+const DEFAULT_DAYS_BEFORE_SET = new Set<number>(DEFAULT_DAYS_BEFORE);
 
 const IST_HOUR_FORMATTER = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
@@ -190,7 +185,11 @@ export function evaluateInstanceReminders(
     daysRemaining: number;
     targetDate: string | null;
   }> = [];
-  const daysSet = DEFAULT_DAYS_BEFORE_SET;
+  const days = thresholds.daysBefore;
+  const daysSet = days.length === 0 ||
+    (days.length === DEFAULT_DAYS_BEFORE.length && days.every((day, i) => day === DEFAULT_DAYS_BEFORE[i]))
+    ? DEFAULT_DAYS_BEFORE_SET
+    : new Set(normalizeDaysBefore(days));
 
   if (row.orderStatus === 'Not Ordered' && row.portalRefusal === null) {
     const daysLeft = diffDaysYmd(row.orderDeadline, todayYmd);
