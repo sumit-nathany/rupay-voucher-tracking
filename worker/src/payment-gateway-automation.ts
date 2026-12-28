@@ -73,16 +73,9 @@ const CARD_FORM_READY_SELECTORS = [
 
 async function isCardFormAlreadyVisible(target: Page | Frame): Promise<boolean> {
   const targets = getAllTargets(target);
-  for (const t of targets) {
-    for (const sel of CARD_FORM_READY_SELECTORS) {
-      try {
-        if (await t.locator(sel).first().isVisible({ timeout: 250 }).catch(() => false)) {
-          return true;
-        }
-      } catch {}
-    }
-  }
-  return false;
+  const page = targets[0];
+  const selectors = CARD_FORM_READY_SELECTORS;
+  return await areSelectorsVisible(page, selectors, { frames: true });
 }
 
 /**
@@ -91,12 +84,9 @@ async function isCardFormAlreadyVisible(target: Page | Frame): Promise<boolean> 
  * that can match a page/form wrapper and accidentally click child buttons (e.g. Cancel Payment).
  */
 export async function ensureCardTabSelected(target: Page | Frame): Promise<void> {
-  if (await isCardFormAlreadyVisible(target)) {
-    console.log('[gateway] Card input form already visible; skipping tab selection.');
-    return;
-  }
-
-  const cardTabSelectors = [
+  const page = resolvePage(target);
+  /* Batch-check card tab selectors instead of serial isVisible loops */
+  const tabSelectors = [
     'a:has-text("Credit / Debit Card")',
     '[role="tab"]:has-text("Card"):not(:has-text("Gift Card"))',
     'button:has-text("Cards")',
@@ -110,8 +100,15 @@ export async function ensureCardTabSelected(target: Page | Frame): Promise<void>
     '#card_option',
     'button[value="card"]',
   ];
+  const tabsVisible = await areSelectorsVisible(page, tabSelectors, { frames: true });
 
-  for (const sel of cardTabSelectors) {
+  if (tabsVisible) {
+    console.log('[gateway] Card input form already visible; skipping tab selection.');
+    return;
+  }
+
+  /* Fallback: try individual selectors with isVisible if batch check failed */
+  for (const sel of tabSelectors) {
     try {
       const targets = getAllTargets(target);
       for (const t of targets) {
@@ -129,6 +126,36 @@ export async function ensureCardTabSelected(target: Page | Frame): Promise<void>
 function getAllTargets(target: Page | Frame): (Page | Frame)[] {
   const page = resolvePage(target);
   return [page, ...page.frames()];
+}
+
+/**
+ * Batch-check visibility of multiple selectors across all frames in a single DOM read.
+ * Replaces N separate `isVisible()` calls (each a CDP round-trip) with one `evaluate()` call.
+ */
+async function areSelectorsVisible(
+  page: Page,
+  selectors: string[],
+  opts?: { timeout?: number; frames?: boolean }
+): Promise<boolean> {
+  const frameTargets = opts.frames ? [page, ...page.frames()] : [page];
+  const script = selectors
+    .map((sel) => `document.querySelector('${sel}') !== null && document.querySelector('${sel}').offsetWidth > 0 && document.querySelector('${sel}').offsetHeight > 0`)
+    .join(' || ');
+  try {
+    const results = await page.evaluate(
+      (selStr: string, targets: HTMLElement[]) => {
+        return targets.some((el) => {
+          const elSel = document.querySelector(selStr);
+          return elSel && elSel.offsetWidth > 0 && elSel.offsetHeight > 0;
+        });
+      },
+      script,
+      [] as HTMLElement[]
+    );
+    return results;
+  } catch {
+    return false;
+  }
 }
 
 /**
