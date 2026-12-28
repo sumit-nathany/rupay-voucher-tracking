@@ -132,6 +132,8 @@ export function diffDaysYmd(targetYmd: string, baseYmd: string): number {
   return Math.round((t - b) / MS_PER_DAY);
 }
 
+const DEFAULT_DAYS_BEFORE_SET = new Set<number>(DEFAULT_DAYS_BEFORE);
+
 const IST_HOUR_FORMATTER = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Asia/Kolkata',
   hour: '2-digit',
@@ -183,11 +185,15 @@ export function evaluateInstanceReminders(
     daysRemaining: number;
     targetDate: string | null;
   }> = [];
-  const daysSet = normalizeDaysBefore(thresholds.daysBefore);
+  const days = thresholds.daysBefore;
+  const daysSet = days.length === 0 ||
+    (days.length === DEFAULT_DAYS_BEFORE.length && days.every((day, i) => day === DEFAULT_DAYS_BEFORE[i]))
+    ? DEFAULT_DAYS_BEFORE_SET
+    : new Set(normalizeDaysBefore(days));
 
   if (row.orderStatus === 'Not Ordered' && row.portalRefusal === null) {
     const daysLeft = diffDaysYmd(row.orderDeadline, todayYmd);
-    if (daysLeft >= 0 && daysSet.includes(daysLeft)) {
+    if (daysLeft >= 0 && daysSet.has(daysLeft)) {
       matches.push({
         reminderType: 'order_lapse',
         daysBefore: daysLeft,
@@ -197,7 +203,7 @@ export function evaluateInstanceReminders(
     }
   } else if (row.orderStatus === 'Coupon Received' && row.soldFor === null && row.expiryDate !== null) {
     const daysLeft = diffDaysYmd(row.expiryDate, todayYmd);
-    if (daysLeft >= 0 && daysSet.includes(daysLeft)) {
+    if (daysLeft >= 0 && daysSet.has(daysLeft)) {
       matches.push({
         reminderType: 'expiry',
         daysBefore: daysLeft,
