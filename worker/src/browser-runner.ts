@@ -107,6 +107,68 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   let attemptFinalized = false;
   let submissionStarted = false;
 
+  // Variables hoisted outside the try block so they are accessible from the
+  // finally block (const/let inside try are block-scoped in strict mode).
+  let notifyChatId: string | null = null;
+  let notifyAccountLabel: string | undefined;
+  let notifyCardName: string | undefined;
+  let notifyCardLast4: string | undefined;
+  let notifyBenefitName: string | undefined;
+  let notifyBenefitProvider: string | undefined;
+  let notifyBenefitCategory: string | undefined;
+  let notifyVoucherValue: string | undefined;
+
+  const sendTelegramWithRetry = async (
+    fn: () => Promise<{ success: boolean; error?: string; messageId?: string }>,
+    maxRetries: number = 5
+  ): Promise<{ success: boolean; error?: string; messageId?: string }> => {
+    let lastError: string | undefined;
+    for (let i = 0; i < maxRetries; i++) {
+      const result = await fn();
+      if (result.success) return result;
+      lastError = result.error;
+      if (i < maxRetries - 1) {
+        const delayMs = Math.min(1000 * 2 ** i, 30000);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+    return { success: false, error: lastError };
+  };
+
+  const notifyTelegramFailure = async (
+    reason: string,
+    errorDetail: string,
+    screenshotTarget?: Page | null
+  ): Promise<void> => {
+    if (!notifyChatId) return;
+    const tg = getTelegramClient();
+    const basePayload = {
+      chatId: notifyChatId,
+      cardName: notifyCardName ?? 'RuPay Card',
+      cardLast4: notifyCardLast4,
+      portalAccountLabel: notifyAccountLabel,
+      benefitName: notifyBenefitName,
+      provider: notifyBenefitProvider,
+      category: notifyBenefitCategory,
+      voucherValue: notifyVoucherValue,
+      reason,
+      errorDetail,
+    };
+    const screenshot =
+      screenshotTarget && !screenshotTarget.isClosed()
+        ? await screenshotTarget
+            .screenshot({ type: 'jpeg', quality: 50, scale: 'css', timeout: 5000 })
+            .catch(() => null)
+        : null;
+    if (screenshot) {
+      await sendTelegramWithRetry(() =>
+        tg.sendOrderFailureWithScreenshot({ ...basePayload, screenshotBuffer: screenshot })
+      );
+    } else {
+      await sendTelegramWithRetry(() => tg.sendOrderFailure(basePayload));
+    }
+  };
+
   async function finalizeReservedAttempt(
     state: 'cancelled' | 'failed_pre_submit',
     failureCode: string,
@@ -146,6 +208,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   }
 
   let account = accounts[0];
+  notifyAccountLabel = account.label;
   let candidate: Awaited<ReturnType<typeof findCandidatesForAccount>> = null;
 
   if (accountArg) {
@@ -275,10 +338,17 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     if (opt.cashValue) benefitDetails.cashValue = opt.cashValue;
   }
 
+  notifyBenefitName = benefitDetails.exactBenefit;
+  notifyBenefitProvider = benefitDetails.benefitProvider;
+  notifyBenefitCategory = benefitDetails.benefitType;
+  notifyVoucherValue = benefitDetails.cashValue;
+
   console.log(`Card: ${cardRow?.cardName} (••${cardRow?.last4})`);
   console.log(`Benefit: ${benefitDetails.benefitType} - ${benefitDetails.exactBenefit} (${benefitDetails.benefitProvider}) (₹${benefitDetails.cashValue})`);
 
   const cardRecord = cardRow;
+  notifyCardName = cardRow?.cardName;
+  notifyCardLast4 = cardRecord?.lastDigits;
   let paymentDetails = null;
 
   if (currentAccountMapping?.paymentDetailsEncrypted) {
@@ -315,42 +385,10 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
 
   console.log(`Payment Details Mode: ${paymentDetails ? paymentDetails.mode : 'None'}`);
 
-  const telegramChatId = settings?.telegramChatId || null;
+  notifyChatId = settings?.telegramChatId || null;
   // Strictly use the portal account's own registered mobile number:
   const targetPhoneNumber = account.phoneNumber || creds.extra?.phone || creds.extra?.mobile || null;
-  console.log(`[gateway] Portal account mobile number for payment gateway contact: ${targetPhoneNumber || '(not configured, relying on prefill)'}`);
-
-  async function notifyTelegramFailure(reason: string, errorDetail: string, screenshotTarget?: Page | null) {
-    if (!telegramChatId) return;
-    const tg = getTelegramClient();
-    const basePayload = {
-      chatId: telegramChatId,
-      cardName: cardRow?.cardName ?? 'RuPay Card',
-      cardLast4: cardRecord?.lastDigits ?? undefined,
-      portalAccountLabel: account.label,
-      benefitName: benefitDetails.exactBenefit,
-      provider: benefitDetails.benefitProvider || undefined,
-      category: benefitDetails.benefitType || undefined,
-      voucherValue: benefitDetails.cashValue || undefined,
-      reason,
-      errorDetail,
-    };
-    const screenshot =
-      screenshotTarget && !screenshotTarget.isClosed()
-        ? await screenshotTarget
-            .screenshot({ type: 'jpeg', quality: 50, scale: 'css', timeout: 5000 })
-            .catch(() => null)
-        : null;
-    if (screenshot) {
-      await tg
-        .sendOrderFailureWithScreenshot({ ...basePayload, screenshotBuffer: screenshot })
-        .catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-    } else {
-      await tg
-        .sendOrderFailure(basePayload)
-        .catch((err) => console.error('[telegram] Failed to send order failure notification:', err));
-    }
-  }
+  console.log(`[gateway] Portal account mobile number for payment gateway contact: ${targetPhoneNumber || '(not configured, relying on prefill)'}`);;
 
   if (!paymentDetails || !isValidPaymentDetails(paymentDetails)) {
     console.error(`\n[runner] ❌ Aborting run: Card "${cardRow?.cardName}" (••${cardRow?.last4}) does not have valid payment details configured.`);
@@ -370,7 +408,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   }
 
   // Pre-order Interactive Confirmation (90s window via Telegram)
-  if (telegramChatId) {
+  if (notifyChatId) {
     const tg = getTelegramClient();
     const PREORDER_WINDOW_MS = 90000;
     const PREORDER_WINDOW_SECS = 90;
@@ -396,7 +434,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
       .values({
         workspaceId: account.workspaceId,
         instanceId: candidate.instanceId,
-        telegramChatId,
+        telegramChatId: notifyChatId,
         status: 'pending',
         expiresAt,
         metadata: {
@@ -460,7 +498,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     ]);
 
     const sendRes = await tg.sendMessageWithInlineKeyboard(
-      telegramChatId,
+      notifyChatId,
       interactiveText,
       inlineKeyboard
     );
@@ -535,7 +573,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
         console.log(`[preorder] User skipped this card.`);
         if (sentMessageId) {
           await tg.editMessageText(
-            telegramChatId,
+            notifyChatId,
             sentMessageId,
             `🛑 *Order Skipped:* Card \`••${cardRecord?.lastDigits ?? '????'}\` was skipped by user request.`
           ).catch(() => {});
@@ -552,7 +590,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
         console.log(`[preorder] Selection window elapsed while browsing. Skipping this card to prevent ordering unwanted default.`);
         if (sentMessageId) {
           await tg.editMessageText(
-            telegramChatId,
+            notifyChatId,
             sentMessageId,
             `⏰ *Selection Window Expired:* No benefit was selected before the timer expired. Order was safely skipped.`
           ).catch(() => {});
@@ -636,7 +674,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
           : `• *Voucher Details:* ${benefitDetails.exactBenefit}\n`) +
         `\n${statusNote}`;
 
-      await tg.editMessageText(telegramChatId, sentMessageId, summaryText).catch(() => {});
+      await tg.editMessageText(notifyChatId, sentMessageId, summaryText).catch(() => {});
     }
   }
 
@@ -1657,6 +1695,10 @@ async function addCardToPortalAccount(
     console.log(`The database has been updated. Next automation run will wait until then.`);
     console.log(`======================================================\n`);
     await finalizeReservedAttempt('cancelled', 'account_cooldown').catch(() => {});
+    await notifyTelegramFailure(
+      'Portal cooldown detected',
+      `Account cooldown active until ${cd.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)`
+    );
     return {
       attempted: true,
       accountLabel: account.label,
@@ -1848,8 +1890,8 @@ async function addCardToPortalAccount(
     // Step 9: 3D-Secure Bank OTP Prompt
     console.log('\n--- Step 9: 3D-Secure Verification / OTP (Confirmed by LLM) ---');
 
-    if (telegramChatId) {
-      console.log(`[gateway] OTP recipient: Telegram Chat ${telegramChatId}`);
+    if (notifyChatId) {
+      console.log(`[gateway] OTP recipient: Telegram Chat ${notifyChatId}`);
     } else if (targetPhoneNumber) {
       console.log(`[gateway] OTP recipient: ${targetPhoneNumber} (${settings?.whatsappPhoneNumber ? 'workspace owner' : 'account default'})`);
     }
@@ -1861,7 +1903,7 @@ async function addCardToPortalAccount(
         portalAccountId: account.id,
         portalAccountLabel: account.label,
         attemptId: attempt.id,
-        telegramChatId,
+        telegramChatId: notifyChatId,
         phoneNumber: targetPhoneNumber,
         cardName: cardRow?.cardName ?? 'RuPay Card',
         cardLast4,
@@ -1883,6 +1925,10 @@ async function addCardToPortalAccount(
       })
       .where(eq(schema.portalOrderAttempts.id, attempt.id));
     attemptFinalized = true;
+    await notifyTelegramFailure(
+      'OTP screen not reached',
+      transitionResult.reason || 'Timeout waiting for bank OTP screen'
+    );
     if (!cooldownDetectedUntil) {
       await recordPortalAccountCooldown(
         db,
@@ -2113,20 +2159,23 @@ async function addCardToPortalAccount(
 
       const cooldown24h = new Date(Date.now() + 24 * 60 * 60 * 1000);
       console.log(`[portal] ⏱️ Account "${account.label}" placed into 24-hour cooldown until: ${cooldown24h.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`);
-      if (telegramChatId) {
+      if (notifyChatId) {
         const tg = getTelegramClient();
-        await tg.sendBookingConfirmation({
-          chatId: telegramChatId,
-          cardName: cardRow?.cardName ?? 'RuPay Card',
-          cardLast4,
-          portalAccountLabel: account.label,
-          benefitName: benefitDetails.exactBenefit,
-          provider: benefitDetails.benefitProvider || undefined,
-          category: benefitDetails.benefitType || undefined,
-          voucherValue: benefitDetails.cashValue || undefined,
-          bookingRef,
-        });
-        console.log(`[gateway] Sent booking confirmation via Telegram to ${telegramChatId}.`);
+        const chatId = notifyChatId;
+        await sendTelegramWithRetry(() =>
+          tg.sendBookingConfirmation({
+            chatId,
+            cardName: cardRow?.cardName ?? 'RuPay Card',
+            cardLast4,
+            portalAccountLabel: account.label,
+            benefitName: benefitDetails.exactBenefit,
+            provider: benefitDetails.benefitProvider || undefined,
+            category: benefitDetails.benefitType || undefined,
+            voucherValue: benefitDetails.cashValue || undefined,
+            bookingRef,
+          })
+        );
+        console.log(`[gateway] Sent booking confirmation via Telegram to ${notifyChatId}.`);
       } else if (targetPhoneNumber) {
         const whatsapp = getWhatsAppClient();
         await whatsapp.sendBookingConfirmation({
@@ -2263,6 +2312,10 @@ async function addCardToPortalAccount(
         attemptFinalized = true;
       } else {
         await finalizeReservedAttempt('cancelled', 'aborted_before_submit').catch(() => {});
+        await notifyTelegramFailure(
+          'Order aborted before submission',
+          'Worker exited unexpectedly before starting portal submission'
+        );
       }
     }
     cleanedUp = true;
