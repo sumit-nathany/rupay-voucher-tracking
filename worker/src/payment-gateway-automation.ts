@@ -72,14 +72,17 @@ const CARD_FORM_READY_SELECTORS = [
 ];
 
 async function isCardFormAlreadyVisible(target: Page | Frame): Promise<boolean> {
-  const targets = getAllTargets(target);
-  for (const t of targets) {
-    for (const sel of CARD_FORM_READY_SELECTORS) {
-      try {
-        if (await t.locator(sel).first().isVisible({ timeout: 250 }).catch(() => false)) {
-          return true;
-        }
-      } catch {}
+  for (const frame of resolvePage(target).frames()) {
+    try {
+      const visible = await frame.evaluate((selectors) => selectors.some((selector) =>
+        Array.from(document.querySelectorAll(selector)).some((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && getComputedStyle(element).visibility === 'visible';
+        }),
+      ), CARD_FORM_READY_SELECTORS);
+      if (visible) return true;
+    } catch {
+      // Frames can detach while the gateway navigates; inspect the remaining frames.
     }
   }
   return false;
@@ -96,7 +99,7 @@ export async function ensureCardTabSelected(target: Page | Frame): Promise<void>
     return;
   }
 
-  const cardTabSelectors = [
+  const tabSelectors = [
     'a:has-text("Credit / Debit Card")',
     '[role="tab"]:has-text("Card"):not(:has-text("Gift Card"))',
     'button:has-text("Cards")',
@@ -110,8 +113,7 @@ export async function ensureCardTabSelected(target: Page | Frame): Promise<void>
     '#card_option',
     'button[value="card"]',
   ];
-
-  for (const sel of cardTabSelectors) {
+  for (const sel of tabSelectors) {
     try {
       const targets = getAllTargets(target);
       for (const t of targets) {
