@@ -90,6 +90,17 @@ beforeAll(async () => {
 afterAll(() => close());
 
 describe('default expiry schedule', () => {
+  it('honours custom reminder thresholds', () => {
+    const row = {
+      instanceId: 'custom', orderStatus: 'Coupon Received' as const, soldFor: null,
+      orderDeadline: '2026-06-30', expiryDate: '2026-06-26', orderDate: '2026-06-01',
+      portalRefusal: null, archived: false, cardActive: true, hasActiveAttempt: false,
+    };
+    expect(evaluateInstanceReminders(row, { daysBefore: [2], staleOrderDays: 7 }, '2026-06-24'))
+      .toMatchObject([{ reminderType: 'expiry', daysBefore: 2 }]);
+    expect(evaluateInstanceReminders(row, { daysBefore: [1], staleOrderDays: 7 }, '2026-06-24'))
+      .toEqual([]);
+  });
   it('defaults to 30, 15, 7, 3, and 1 days before expiry', () => {
     expect(DEFAULT_DAYS_BEFORE).toEqual([30, 15, 7, 3, 1]);
     for (const [offset, expiryDate] of [
