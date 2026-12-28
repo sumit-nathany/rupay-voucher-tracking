@@ -16,6 +16,8 @@ import { CardSummaryTrigger } from './card-summary-trigger';
 import { CardDetailView } from './card-detail-view';
 import { CardEditForm } from './card-edit-form';
 import { CardDeletePanel } from './card-delete-panel';
+import { selectCardAccounts } from './card-account-options';
+import { useCardAccountIndex } from './card-account-provider';
 
 export interface CardPortalAccountOption {
   id: string;
@@ -51,6 +53,7 @@ export function CardDetailSheet({
   redundantOverrides?: RedundantOverrideMatch[];
 }) {
   const [open, setOpen] = React.useState(false);
+  const accountIndex = useCardAccountIndex();
   const [mode, setMode] = React.useState<'view' | 'edit' | 'delete'>('view');
 
   const sheetContentRef = React.useRef<HTMLDivElement | null>(null);
@@ -144,13 +147,9 @@ export function CardDetailSheet({
     lastDigits: card.lastDigits,
   });
 
-  const currentCardMappings = localMappings.filter((m) => m.cardId === card.id);
-  const linkedAccountIds = React.useMemo(
-    () => currentCardMappings.map((m) => m.portalAccountId),
-    [currentCardMappings],
+  const { linkedAccountIds, linkedAccounts, activeUnlinkedAccounts } = selectCardAccounts(
+    accounts, accountIndex, localMappings, card.id, open,
   );
-  const linkedAccounts = accounts.filter((a) => linkedAccountIds.includes(a.id));
-  const activeUnlinkedAccounts = accounts.filter((a) => a.active && !linkedAccountIds.includes(a.id));
 
   const hasValidPaymentDetails = Boolean(
     card.paymentSummary &&

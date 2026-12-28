@@ -6,6 +6,7 @@ import { listPortalCardMappingsAction } from '@/actions/automation';
 import { listRedundantOverridesAction } from '@/actions/overrides';
 import { Badge } from '@/components/ui/badge';
 import { CardDetailSheet } from '@/components/cards/card-detail-sheet';
+import { CardAccountProvider } from '@/components/cards/card-account-provider';
 import { CardFormSheet } from '@/components/cards/card-form';
 import { CatalogRequestSheet } from '@/components/cards/catalog-request-sheet';
 import { ErrorPanel } from '@/components/dashboard/error-panel';
@@ -175,7 +176,7 @@ export default async function CardsPage({
           description="Try clearing your search or switching the card status filter."
         />
       ) : (
-        <ul className="flex flex-col gap-3">
+        <CardAccountProvider accounts={accountOptions}><ul className="flex flex-col gap-3">
           {visibleCards.map((c) => {
             const t = typeById.get(c.bankCardTypeId);
             const holder = holderById.get(c.holderId);
@@ -217,7 +218,7 @@ export default async function CardsPage({
               </li>
             );
           })}
-        </ul>
+        </ul></CardAccountProvider>
       )}
 
       {catalogRequests.length > 0 && (
