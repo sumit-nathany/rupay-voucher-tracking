@@ -80,7 +80,8 @@ export interface BrowserRunResult {
     | 'timeout_unconfirmed'
     | 'portal_refused'
     | 'user_skipped'
-    | 'selection_timeout';
+    | 'selection_timeout'
+    | 'unexpected_error_before_submit';
   /** The instance the run acted on, when one was selected. */
   instanceId?: string;
 }
@@ -117,6 +118,15 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   let notifyBenefitProvider: string | undefined;
   let notifyBenefitCategory: string | undefined;
   let notifyVoucherValue: string | undefined;
+
+  // Variables needed both inside and after the inner try/catch (payment gateway,
+  // cooldown, initiated order tracking). Declared at function level so they are
+  // accessible after the catch block too.
+  let page: Page;
+  let popupTracker: { page: Page | null };
+  let cooldownDetectedUntil: Date | null = null;
+  let initiatedOrderId: string | null = null;
+  let activePaymentPage: Page;
 
   const sendTelegramWithRetry = async (
     fn: () => Promise<{ success: boolean; error?: string; messageId?: string }>,
@@ -692,7 +702,8 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     };
   }
 
-  console.log('\n--- Step 2: Launching Browser with Isolated Account Profile ---');
+  try {
+    console.log('\n--- Step 2: Launching Browser with Isolated Account Profile ---');
   const userDataDir = getAccountProfilePath(account.id);
   console.log(`Profile Directory: ${userDataDir} (Account: ${account.label})`);
 
@@ -743,11 +754,11 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   activeBrowserContext = context;
   await installPageGlobals(context);
 
-  const page: Page = context.pages().length > 0 ? context.pages()[0] : await context.newPage();
+  page = context.pages().length > 0 ? context.pages()[0] : await context.newPage();
   await installVisualMouseCursor(page);
 
   // Track any new tabs / popups that might open (e.g. payment gateway tab)
-  const popupTracker = { page: null as Page | null };
+  popupTracker = { page: null as Page | null };
   context.on('page', async (newPage) => {
     console.log(`[Popup/New Tab detected]: ${newPage.url()}`);
     popupTracker.page = newPage;
@@ -1695,33 +1706,55 @@ async function addCardToPortalAccount(
     console.log(`The database has been updated. Next automation run will wait until then.`);
     console.log(`======================================================\n`);
     await finalizeReservedAttempt('cancelled', 'account_cooldown').catch(() => {});
-    await notifyTelegramFailure(
-      'Portal cooldown detected',
-      `Account cooldown active until ${cd.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)`
-    );
-    return {
-      attempted: true,
-      accountLabel: account.label,
-      instanceId: candidate.instanceId,
-      reason: 'cooldown_detected',
-    };
-  }
-
-  const activePaymentPage: Page = popupTracker.page ?? page;
-  if (!isEmbeddedGateway && activePaymentPage.url().includes('rupayselect.truztee.com')) {
-    console.error('[gateway] Fatal: Gateway did not redirect/open within 30s.');
-    if (process.env.DEBUG_SCREENSHOTS === 'true') {
-      await activePaymentPage.screenshot({ path: 'gateway-redirect-failed.png', timeout: 5000 }).catch(() => {});
+      await notifyTelegramFailure(
+        'Portal cooldown detected',
+        `Account cooldown active until ${cd.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} (IST)`
+      );
+      return {
+        attempted: true,
+        accountLabel: account.label,
+        instanceId: candidate.instanceId,
+        reason: 'cooldown_detected',
+      };
     }
 
-    await notifyTelegramFailure('Gateway redirect failed', 'Payment gateway did not redirect within 30s.', activePaymentPage);
-    await finalizeReservedAttempt('failed_pre_submit', 'gateway_redirect_failed').catch(() => {});
+    activePaymentPage = popupTracker.page ?? page;
+    if (!isEmbeddedGateway && activePaymentPage.url().includes('rupayselect.truztee.com')) {
+      console.error('[gateway] Fatal: Gateway did not redirect/open within 30s.');
+      if (process.env.DEBUG_SCREENSHOTS === 'true') {
+        await activePaymentPage.screenshot({ path: 'gateway-redirect-failed.png', timeout: 5000 }).catch(() => {});
+      }
+
+      await notifyTelegramFailure('Gateway redirect failed', 'Payment gateway did not redirect within 30s.', activePaymentPage);
+      await finalizeReservedAttempt('failed_pre_submit', 'gateway_redirect_failed').catch(() => {});
+
+      return {
+        attempted: true,
+        accountLabel: account.label,
+        instanceId: candidate.instanceId,
+        reason: 'gateway_redirect_failed',
+      };
+    }
+  } catch (err: unknown) {
+    const errorMessage = err instanceof Error ? err.message : String(err);
+    const errorStack = err instanceof Error ? err.stack : undefined;
+    console.error(`[runner] Unexpected error before submission start:`, errorMessage);
+    if (errorStack) {
+      console.error(`[runner] Stack:`, errorStack);
+    }
+
+    await notifyTelegramFailure(
+      'Unexpected automation error',
+      `The automation exited before submission: ${errorMessage}`,
+    );
+
+    await finalizeReservedAttempt('failed_pre_submit', 'unexpected_error_before_submit').catch(() => {});
 
     return {
       attempted: true,
       accountLabel: account.label,
       instanceId: candidate.instanceId,
-      reason: 'gateway_redirect_failed',
+      reason: 'unexpected_error_before_submit',
     };
   }
 
