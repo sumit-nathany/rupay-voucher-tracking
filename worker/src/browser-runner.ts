@@ -596,21 +596,16 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
         };
       }
 
-      if (finalStatus === 'browsing' || finalStatus === 'selecting' || wasBrowsing) {
-        console.log(`[preorder] Selection window elapsed while browsing. Skipping this card to prevent ordering unwanted default.`);
+      if (finalStatus === 'browsing' || finalStatus === 'selecting' || wasBrowsing || finalStatus === 'pending') {
+        console.log(`[preorder] Selection window elapsed without user response. Auto-proceeding with scheduled benefit.`);
         if (sentMessageId) {
           await tg.editMessageText(
             notifyChatId,
             sentMessageId,
-            `⏰ *Selection Window Expired:* No benefit was selected before the timer expired. Order was safely skipped.`
+            `⏱️ *Proceeding with order:* ${PREORDER_WINDOW_SECS}s window elapsed with no response. Auto-proceeding with scheduled benefit.`
           ).catch(() => {});
         }
-        return {
-          attempted: false,
-          accountLabel: account.label,
-          instanceId: candidate.instanceId,
-          reason: 'selection_timeout',
-        };
+        finalStatus = 'proceed';
       }
     }
 
@@ -1198,28 +1193,56 @@ async function addCardToPortalAccount(
 
   const isCardAlreadySelected = currentCardHeader.toLowerCase().includes(bankCoreName.toLowerCase());
 
-  if (!isCardAlreadySelected && triggerVisible) {
-    console.log(`Current card is "${currentCardHeader}". Checking if "${bankCoreName}" is available in dropdown...`);
-    await humanClick(cardDropdownTrigger, { hesitateBeforeMs: 500, pauseAfterMs: 1000 });
+  if (!isCardAlreadySelected) {
+    if (triggerVisible) {
+      console.log(`Current card is "${currentCardHeader}". Checking if "${bankCoreName}" is available in dropdown...`);
+      await humanClick(cardDropdownTrigger, { hesitateBeforeMs: 500, pauseAfterMs: 1000 });
 
-    const targetCardItem = page.locator(`.dropdown-menu.show a.dropdown-item, a.dropdown-item:visible`).filter({
-      hasText: new RegExp(bankCoreName, 'i')
-    }).first();
+      const targetCardItem = page.locator(`.dropdown-menu.show a.dropdown-item, a.dropdown-item:visible`).filter({
+        hasText: new RegExp(bankCoreName, 'i')
+      }).first();
 
-    const cardFoundInDropdown = await targetCardItem.isVisible({ timeout: 2500 }).catch(() => false);
+      const cardFoundInDropdown = await targetCardItem.isVisible({ timeout: 2500 }).catch(() => false);
 
-    if (cardFoundInDropdown) {
-      console.log(`✓ Found "${bankCoreName}" in dropdown. Switching...`);
-      await humanClick(targetCardItem, { hesitateBeforeMs: 500, pauseAfterMs: 2500 });
-      await page.waitForLoadState('domcontentloaded').catch(() => {});
-      await page.waitForTimeout(2000);
-      const newHeader = (await cardDropdownTrigger.textContent().catch(() => ''))?.trim() ?? '';
-      console.log(`✓ Active card dropdown updated to: "${newHeader}"`);
+      if (cardFoundInDropdown) {
+        console.log(`✓ Found "${bankCoreName}" in dropdown. Switching...`);
+        await humanClick(targetCardItem, { hesitateBeforeMs: 500, pauseAfterMs: 2500 });
+        await page.waitForLoadState('domcontentloaded').catch(() => {});
+        await page.waitForTimeout(2000);
+        const newHeader = (await cardDropdownTrigger.textContent().catch(() => ''))?.trim() ?? '';
+        console.log(`✓ Active card dropdown updated to: "${newHeader}"`);
+      } else {
+        // Card is not yet added to this portal account: close dropdown and add it!
+        await page.keyboard.press('Escape').catch(() => {});
+        console.log(`[portal] ⚠️ Card matching "${bankCoreName}" not found in account's card list.`);
+
+        await addCardToPortalAccount(page, {
+          cardName: cardRow?.cardName ?? 'Bank of India RuPay Select Card',
+          cardNumber: paymentDetails.cardNumber ?? '',
+          portalCardType: cardRow?.portalCardType ?? 41,
+          bankCoreName,
+          accountLabel: account.label,
+        });
+
+        // Navigate back to offers and select the new card
+        console.log('Navigating to https://rupayselect.truztee.com/#/offers ...');
+        await page.goto('https://rupayselect.truztee.com/#/offers', { waitUntil: 'domcontentloaded' });
+        await page.waitForTimeout(3000);
+
+        // Re-trigger dropdown and select newly added card
+        await humanClick(cardDropdownTrigger, { hesitateBeforeMs: 500, pauseAfterMs: 1000 });
+        const newCardItem = page.locator(`.dropdown-menu.show a.dropdown-item, a.dropdown-item:visible`).filter({
+          hasText: new RegExp(bankCoreName, 'i')
+        }).first();
+        await newCardItem.waitFor({ state: 'visible', timeout: 8000 });
+        await humanClick(newCardItem, { hesitateBeforeMs: 500, pauseAfterMs: 2500 });
+        await page.waitForTimeout(2000);
+        const updatedHeader = (await cardDropdownTrigger.textContent().catch(() => ''))?.trim() ?? '';
+        console.log(`✓ Active card dropdown updated to: "${updatedHeader}"`);
+      }
     } else {
-      // Card is not yet added to this portal account: close dropdown and add it!
-      await page.keyboard.press('Escape').catch(() => {});
-      console.log(`[portal] ⚠️ Card matching "${bankCoreName}" not found in account's card list.`);
-
+      // Dropdown trigger not found even with LLM help. Navigate to myaccount directly to add the card.
+      console.log(`[portal] Card dropdown trigger not visible. Navigating to myaccount to add card directly.`);
       await addCardToPortalAccount(page, {
         cardName: cardRow?.cardName ?? 'Bank of India RuPay Select Card',
         cardNumber: paymentDetails.cardNumber ?? '',
@@ -1227,22 +1250,9 @@ async function addCardToPortalAccount(
         bankCoreName,
         accountLabel: account.label,
       });
-
-      // Navigate back to offers and select the new card
       console.log('Navigating to https://rupayselect.truztee.com/#/offers ...');
       await page.goto('https://rupayselect.truztee.com/#/offers', { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(3000);
-
-      // Re-trigger dropdown and select newly added card
-      await humanClick(cardDropdownTrigger, { hesitateBeforeMs: 500, pauseAfterMs: 1000 });
-      const newCardItem = page.locator(`.dropdown-menu.show a.dropdown-item, a.dropdown-item:visible`).filter({
-        hasText: new RegExp(bankCoreName, 'i')
-      }).first();
-      await newCardItem.waitFor({ state: 'visible', timeout: 8000 });
-      await humanClick(newCardItem, { hesitateBeforeMs: 500, pauseAfterMs: 2500 });
-      await page.waitForTimeout(2000);
-      const updatedHeader = (await cardDropdownTrigger.textContent().catch(() => ''))?.trim() ?? '';
-      console.log(`✓ Active card dropdown updated to: "${updatedHeader}"`);
     }
   } else {
     console.log(`✓ Target card "${currentCardHeader}" already selected.`);
