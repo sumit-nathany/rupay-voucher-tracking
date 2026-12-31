@@ -31,6 +31,7 @@ import {
   INBOUND_EMAIL_DOMAIN,
   listInboundMailboxes,
   listInboundReviewItems,
+  parseGmailForwardingConfirmation,
   processInboundEmail,
   purgeExpiredInboundPayloads,
   rejectInboundMessage,
@@ -1289,5 +1290,85 @@ describe('workspace-wide inbound mailbox', () => {
     expect(found).toBeDefined();
     expect(found?.portalAccountId).toBeNull();
     expect(found?.portalAccountLabel).toBe(WORKSPACE_MAILBOX_LABEL);
+  });
+
+  it('parses Gmail forwarding confirmation code and allowlists only Google verification URLs', () => {
+    const valid = parseGmailForwardingConfirmation({
+      senderDomain: 'google.com',
+      fromAddress: 'forwarding-noreply@google.com',
+      subject: 'Gmail Forwarding Confirmation - Receive Mail from user@example.com',
+      text: [
+        'Confirmation code: 987654321',
+        'Please click https://mail-settings.google.com/mail/vf-%5Babc%5D to confirm.',
+      ].join('\n'),
+    });
+    expect(valid).toEqual({
+      confirmationCode: '987654321',
+      verificationUrl: 'https://mail-settings.google.com/mail/vf-%5Babc%5D',
+    });
+
+    const spoofedDomain = parseGmailForwardingConfirmation({
+      senderDomain: 'evil-google.com',
+      fromAddress: 'forwarding-noreply@evil-google.com',
+      subject: 'Gmail Forwarding Confirmation',
+      text: 'Confirmation code: 123456789 https://mail-settings.google.com/mail/vf-123',
+    });
+    expect(spoofedDomain).toBeNull();
+
+    const phishingLink = parseGmailForwardingConfirmation({
+      senderDomain: 'google.com',
+      fromAddress: 'forwarding-noreply@google.com',
+      subject: 'Gmail Forwarding Confirmation',
+      text: 'Confirmation code: 123456789 https://phishing.example.com/steal',
+    });
+    expect(phishingLink).toEqual({
+      confirmationCode: '123456789',
+      verificationUrl: null,
+    });
+  });
+
+  it('forwards Gmail forwarding confirmation to workspace admin email without invoking LLM or polluting /inbox', async () => {
+    const wsMailbox = await enableWorkspaceInboundMailbox(ctxA);
+    const { client: tg } = createSpyTelegramClient();
+    const sendDigest = vi.fn(async () => ({
+      success: true,
+      provider: 'brevo' as const,
+      messageId: 'brevo-1',
+    }));
+    const llmExtractor = vi.fn();
+
+    const res = await processInboundEmail(
+      ingestCtx,
+      {
+        providerEventId: 'evt-gmail-verify-1',
+        to: wsMailbox.aliasAddress,
+        from: 'forwarding-noreply@google.com',
+        subject: 'Gmail Forwarding Confirmation - Receive Mail from owner@example.com',
+        text: [
+          'Confirmation code: 445566778',
+          'To confirm, visit https://mail-settings.google.com/mail/vf-xyz123',
+        ].join('\n'),
+      },
+      {
+        telegram: tg,
+        emailClient: { provider: 'brevo', sendDigest },
+        resolveWorkspaceEmails: async () => ['owner@example.com'],
+        llmExtractor,
+      },
+    );
+
+    expect(res.status).toBe('forwarding_verification_forwarded');
+    expect(llmExtractor).not.toHaveBeenCalled();
+    expect(sendDigest).toHaveBeenCalledTimes(1);
+    const sent = (sendDigest.mock.calls[0] as unknown[])[0] as {
+      to: string[];
+      subject: string;
+      text: string;
+      html: string;
+    };
+    expect(sent.to).toEqual(['owner@example.com']);
+    expect(sent.text).toContain('445566778');
+    expect(sent.text).toContain('https://mail-settings.google.com/mail/vf-xyz123');
+    expect(await countPendingInboundReviews(ctxA)).toBe(0);
   });
 });

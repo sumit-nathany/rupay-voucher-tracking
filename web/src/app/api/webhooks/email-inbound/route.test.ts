@@ -195,6 +195,8 @@ describe('Email Inbound Webhook Route (/api/webhooks/email-inbound)', () => {
       payload,
       {
         telegram: mockTelegram,
+        emailClient: expect.objectContaining({ provider: expect.any(String) }),
+        resolveWorkspaceEmails: expect.any(Function),
         appUrl: 'https://app.example.test',
       },
     );

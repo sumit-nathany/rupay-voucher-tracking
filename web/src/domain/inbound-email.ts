@@ -11,6 +11,7 @@ import {
 } from '@/db/tables';
 import { NotFoundError, type Ctx, type Database } from '@/lib/context';
 import { decryptCode, encryptCode } from '@/lib/crypto';
+import type { EmailClient } from '@/lib/email-client';
 import { extractInboundEmailWithLlm } from '@/lib/inbound-email-llm';
 import { redactLogText } from '@/lib/log-redact';
 import { getTelegramClient, type TelegramClient } from '@/lib/telegram-client';
@@ -494,18 +495,94 @@ export interface ProcessInboundEmailDeps {
   telegram?: TelegramClient;
   llmExtractor?: typeof extractInboundEmailWithLlm;
   expiryFiller?: typeof tryFillExpiryForInstance;
+  emailClient?: EmailClient;
+  resolveWorkspaceEmails?: (workspaceId: string) => Promise<string[]>;
   retentionDays?: number;
   appUrl?: string;
   expectedDomain?: string;
 }
 
 export type ProcessInboundEmailResult = {
-  status: 'ignored_mailbox' | 'duplicate' | 'auto_applied' | 'needs_review';
+  status:
+    | 'ignored_mailbox'
+    | 'duplicate'
+    | 'auto_applied'
+    | 'needs_review'
+    | 'forwarding_verification_forwarded'
+    | 'forwarding_verification_no_recipient';
   messageId?: string;
   matchedInstanceId?: string;
   reviewReason?: string;
   parseSource?: 'deterministic' | 'llm' | 'none';
 };
+
+export interface GmailForwardingConfirmation {
+  confirmationCode: string | null;
+  verificationUrl: string | null;
+}
+
+const ALLOWED_GOOGLE_VERIFY_HOSTS = new Set([
+  'mail-settings.google.com',
+  'mail.google.com',
+]);
+
+/**
+ * Detects Gmail forwarding confirmation emails (from forwarding-noreply@google.com)
+ * and extracts only the numeric confirmation code and allowlisted Google verification URL.
+ */
+export function parseGmailForwardingConfirmation(input: {
+  senderDomain: string | null;
+  fromAddress?: string | null;
+  subject: string;
+  text: string;
+}): GmailForwardingConfirmation | null {
+  const domain = (input.senderDomain ?? '').trim().toLowerCase();
+  if (domain !== 'google.com') {
+    return null;
+  }
+
+  const fromLower = (input.fromAddress ?? '').trim().toLowerCase();
+  const isGmailForwardingSender =
+    fromLower.startsWith('forwarding-noreply@') ||
+    /gmail forwarding confirmation/i.test(input.subject);
+
+  if (!isGmailForwardingSender) {
+    return null;
+  }
+
+  const codeMatch = input.text.match(/(?:confirmation\s+code|code)\s*[:#-]?\s*(\d{6,12})\b/i);
+  const confirmationCode = codeMatch ? codeMatch[1] : null;
+
+  let verificationUrl: string | null = null;
+  const urlMatches = input.text.match(/https:\/\/[^\s<>")]+/gi) ?? [];
+  for (const rawUrl of urlMatches) {
+    const cleaned = rawUrl.replace(/[.,;:!?)'"\]]+$/, '');
+    try {
+      const parsed = new URL(cleaned);
+      if (parsed.protocol === 'https:' && ALLOWED_GOOGLE_VERIFY_HOSTS.has(parsed.hostname.toLowerCase())) {
+        verificationUrl = parsed.toString();
+        break;
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  if (!confirmationCode && !verificationUrl) {
+    return null;
+  }
+
+  return { confirmationCode, verificationUrl };
+}
+
+function escapeHtmlBasic(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
 
 type Confidence = 'high' | 'medium' | 'low';
 
@@ -742,6 +819,91 @@ export async function processInboundEmail(
   }
 
   const messageId = insertedMessage.id;
+
+  // Handle Gmail forwarding confirmation emails before voucher parsing / LLM fallback.
+  const gmailConfirmation = parseGmailForwardingConfirmation({
+    senderDomain,
+    fromAddress: payload.from ?? mimeFromAddress ?? null,
+    subject: rawSubject,
+    text: normalizedText,
+  });
+
+  if (gmailConfirmation) {
+    const recipients = deps?.resolveWorkspaceEmails
+      ? await deps.resolveWorkspaceEmails(mailbox.workspaceId).catch(() => [])
+      : [];
+
+    let forwarded = false;
+    if (deps?.emailClient && recipients.length > 0) {
+      const lines = [
+        'Gmail sent a forwarding verification request for your CardPerks inbound email address.',
+        '',
+        ...(gmailConfirmation.confirmationCode
+          ? [`Confirmation code: ${gmailConfirmation.confirmationCode}`]
+          : []),
+        ...(gmailConfirmation.verificationUrl
+          ? [`Verification link: ${gmailConfirmation.verificationUrl}`]
+          : []),
+        '',
+        'Only confirm this if you just added this forwarding address in your Gmail settings.',
+      ];
+      const htmlParts = [
+        '<p>Gmail sent a forwarding verification request for your CardPerks inbound email address.</p>',
+        ...(gmailConfirmation.confirmationCode
+          ? [
+              `<p><strong>Confirmation code:</strong> <code>${escapeHtmlBasic(gmailConfirmation.confirmationCode)}</code></p>`,
+            ]
+          : []),
+        ...(gmailConfirmation.verificationUrl
+          ? [
+              `<p><strong>Verification link:</strong> <a href="${escapeHtmlBasic(gmailConfirmation.verificationUrl)}">Confirm Gmail forwarding</a></p>`,
+            ]
+          : []),
+        '<p>Only confirm this if you just added this forwarding address in your Gmail settings.</p>',
+      ];
+
+      try {
+        const sendRes = await deps.emailClient.sendDigest({
+          to: recipients,
+          subject: 'Gmail Forwarding Confirmation for CardPerks',
+          text: lines.join('\n'),
+          html: htmlParts.join('\n'),
+        });
+        forwarded = sendRes.success;
+      } catch {
+        forwarded = false;
+      }
+    }
+
+    await ingestionCtx.db
+      .update(inboundMessages)
+      .set({
+        parseState: 'parsed',
+        parserId: 'gmail-forwarding-confirmation',
+        parserVersion: '1.0',
+        extractedEncrypted: null,
+        reviewState: 'none',
+        reviewReason: forwarded
+          ? 'gmail_forwarding_verification_forwarded'
+          : 'gmail_forwarding_verification_no_recipient',
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(inboundMessages.id, messageId),
+          eq(inboundMessages.workspaceId, mailbox.workspaceId),
+        ),
+      );
+
+    return {
+      status: forwarded
+        ? 'forwarding_verification_forwarded'
+        : 'forwarding_verification_no_recipient',
+      messageId,
+      parseSource: 'deterministic',
+    };
+  }
+
   const emailInput: InboundEmailInput = {
     senderDomain,
     subject: rawSubject,
