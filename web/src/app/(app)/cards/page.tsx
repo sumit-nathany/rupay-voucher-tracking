@@ -127,7 +127,7 @@ export default async function CardsPage({
   });
 
   return (
-    <ContentStage className="max-w-3xl [.nav-unpinned_&]:max-w-4xl">
+    <ContentStage className="max-w-6xl [.nav-unpinned_&]:max-w-7xl">
       <PageHeader
         eyebrow="Portfolio"
         title="Cards"
@@ -176,7 +176,7 @@ export default async function CardsPage({
           description="Try clearing your search or switching the card status filter."
         />
       ) : (
-        <CardAccountProvider accounts={accountOptions}><ul className="flex flex-col gap-3">
+        <CardAccountProvider accounts={accountOptions}><ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {visibleCards.map((c) => {
             const t = typeById.get(c.bankCardTypeId);
             const holder = holderById.get(c.holderId);

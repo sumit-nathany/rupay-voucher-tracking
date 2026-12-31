@@ -1,56 +1,72 @@
 import Link from 'next/link';
 import { ArrowRight, Banknote } from 'lucide-react';
 import type { DashboardSummary } from '@/domain/instance-queries';
-import { cn } from '@/lib/utils';
 import {
   benefitsRedeemedThisQuarterHref,
   benefitsRedeemedThisYearHref,
 } from './benefits-link';
 import { formatINR } from './format';
 
-const CARDS = [
-  {
-    key: 'redeemedThisQuarter' as const,
-    countKey: 'redeemedThisQuarterCount' as const,
-    title: 'Redeemed this quarter',
-    href: (today: string) => benefitsRedeemedThisQuarterHref(today),
-  },
-  {
-    key: 'redeemedThisYear' as const,
-    countKey: 'redeemedThisYearCount' as const,
-    title: 'Redeemed this year',
-    href: (today: string) => benefitsRedeemedThisYearHref(today),
-  },
-];
-
 export function RedeemedValueCards({ s, today }: { s: DashboardSummary; today: string }) {
+  const qCount = s.redeemedThisQuarterCount;
+  const yCount = s.redeemedThisYearCount;
+
   return (
-    <section aria-label="Redeemed value" className="grid gap-4 md:grid-cols-2">
-      {CARDS.map((c) => {
-        const count = s[c.countKey];
-        return (
-          <Link
-            key={c.key}
-            href={c.href(today)}
-            className={cn(
-              'group flex flex-col gap-3 rounded-xl border border-success/30 bg-success/5 p-5 shadow-sm transition-colors hover:bg-success/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            )}
-          >
-            <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-              <Banknote className="h-4 w-4 shrink-0 text-success" aria-hidden />
-              {c.title}
+    <section
+      aria-label="Redeemed value"
+      className="panel overflow-hidden"
+    >
+      <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border">
+        {/* Primary verdict: redeemed this quarter */}
+        <Link
+          href={benefitsRedeemedThisQuarterHref(today)}
+          className="group md:col-span-2 flex flex-col justify-between gap-4 p-5 sm:p-6 transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <Banknote className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+              Redeemed this quarter
             </div>
-            <p className="font-semibold tracking-tight text-3xl tabular-nums text-foreground">{formatINR(s[c.key])}</p>
+            <div className="flex flex-wrap items-baseline gap-3">
+              <p className="text-4xl sm:text-5xl font-semibold tracking-tight tabular-nums text-foreground">
+                {formatINR(s.redeemedThisQuarter)}
+              </p>
+              <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-primary">
+                {qCount} {qCount === 1 ? 'benefit' : 'benefits'}
+              </span>
+            </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               Coupon Redeemed value — based on today, not the period you are viewing.
             </p>
-            <p className="flex items-center gap-1 text-sm font-medium text-primary">
-              {count === 0 ? 'View benefits' : `${count} benefit${count === 1 ? '' : 's'}`}
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+          </div>
+          <p className="flex items-center gap-1 text-xs font-medium text-primary">
+            {qCount === 0 ? 'View benefits' : `Inspect ${qCount} redeemed benefit${qCount === 1 ? '' : 's'}`}
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
+          </p>
+        </Link>
+
+        {/* Secondary verdict: redeemed this year */}
+        <Link
+          href={benefitsRedeemedThisYearHref(today)}
+          className="group flex flex-col justify-between gap-4 p-5 sm:p-6 bg-muted/20 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Redeemed this year
             </p>
-          </Link>
-        );
-      })}
+            <p className="text-2xl sm:text-3xl font-semibold tracking-tight tabular-nums text-foreground">
+              {formatINR(s.redeemedThisYear)}
+            </p>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {yCount === 0 ? 'No benefits redeemed yet' : `${yCount} benefit${yCount === 1 ? '' : 's'} year-to-date`}
+            </p>
+          </div>
+          <p className="flex items-center gap-1 text-xs font-medium text-primary">
+            View year-to-date
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
+          </p>
+        </Link>
+      </div>
     </section>
   );
 }

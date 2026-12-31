@@ -173,27 +173,16 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* When sidebar is pinned, desktop option to hide nav bar from header as well */}
-            {pinned && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="hidden lg:inline-flex h-8 w-8 text-muted-foreground hover:text-foreground"
-                onClick={togglePinned}
-                title="Hide sidebar"
-                aria-label="Hide sidebar"
-              >
-                <PanelLeftClose className="h-4 w-4" />
-              </Button>
-            )}
-
             {user && (attentionBell ?? <AttentionBell counts={attentionCounts} />)}
 
+            {/* Show profile & sign-out in topbar only when sidebar is unpinned or on mobile (otherwise they live in the sidebar footer) */}
             {user && (
               <Link
                 href="/profile"
-                className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                className={cn(
+                  'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors',
+                  pinned && 'lg:hidden',
+                )}
                 title="View Profile & Settings"
               >
                 <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary font-bold text-[10px] uppercase ring-1 ring-primary/20">
@@ -205,7 +194,7 @@ export function AppShell({
               </Link>
             )}
 
-            <form action={signOut}>
+            <form action={signOut} className={cn(pinned && 'lg:hidden')}>
               <Button
                 type="submit"
                 variant="ghost"

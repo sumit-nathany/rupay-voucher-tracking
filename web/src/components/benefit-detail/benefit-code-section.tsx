@@ -123,7 +123,11 @@ export function CodeSection({ inst, open, editable, applied }: CodeSectionProps)
 
       {inst.hasCode ? (
         revealed ? (
-          <div className="space-y-2">
+          <div className="rounded-xl border border-dashed border-border bg-muted/20 p-3.5 space-y-3">
+            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span>Decrypted Voucher</span>
+              <span>AES-256-GCM</span>
+            </div>
             {revealed.number != null && revealed.pin != null ? (
               <div className="grid gap-2">
                 <CodeRow
@@ -144,28 +148,35 @@ export function CodeSection({ inst, open, editable, applied }: CodeSectionProps)
                 action={<CopyBtn text={revealed.code} k="code" label="code" />}
               />
             )}
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex items-center justify-between border-t border-dashed border-border pt-2.5">
               <span className="text-[11px] text-muted-foreground">Auto-hides in 30 seconds</span>
-              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-muted-foreground" onClick={hide}>
+              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={hide}>
                 <EyeOff className="h-3 w-3" /> Hide
               </Button>
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/25 px-3.5 py-2.5">
-            <span className="font-mono text-base tracking-widest text-muted-foreground/80">
+          <div className="rounded-xl border border-dashed border-border bg-muted/20 p-3.5 space-y-3">
+            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span>Encrypted Stub</span>
+              <span>AES-256-GCM</span>
+            </div>
+            <div className="font-mono text-base font-semibold tracking-widest tabular-nums text-muted-foreground/85">
               {CODE_MASK}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 gap-1.5 px-3 text-xs font-medium"
-              disabled={revealing}
-              onClick={() => void reveal()}
-            >
-              {revealing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
-              Reveal
-            </Button>
+            </div>
+            <div className="flex items-center justify-between gap-2 border-t border-dashed border-border pt-2.5">
+              <span className="text-[11px] text-muted-foreground">Tap reveal to decrypt</span>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 px-3 text-xs font-medium"
+                disabled={revealing}
+                onClick={() => void reveal()}
+              >
+                {revealing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Eye className="h-3.5 w-3.5" />}
+                Reveal
+              </Button>
+            </div>
           </div>
         )
       ) : (

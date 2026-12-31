@@ -43,14 +43,14 @@ export default async function DashboardPage({
       />
 
       <div className="space-y-6">
+        {/* Verdict Hero: Current Quarter & Year Redeemed Values */}
+        <Suspense fallback={<RedeemedValueSkeleton />}>
+          <RedeemedValueSection today={today} view={view} />
+        </Suspense>
+
         {/* Urgent Action Queue: Needs Ordering, Awaiting Coupon, Coupon to Use */}
         <Suspense key={`action-${viewKey}`} fallback={<ActionQueueSkeleton />}>
           <ActionQueueSection view={view} />
-        </Suspense>
-
-        {/* Current Quarter & Year Redeemed Values */}
-        <Suspense fallback={<RedeemedValueSkeleton />}>
-          <RedeemedValueSection today={today} view={view} />
         </Suspense>
 
         {/* Status Mix & Holder Progress Breakdown */}
