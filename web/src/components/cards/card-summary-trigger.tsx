@@ -25,7 +25,7 @@ function bankStyle(name: string): { short: string; gradient: string; logo?: stri
   if (upper.includes('ICICI')) return { short: 'ICICI', logo: '/logos/icici.svg', gradient: 'from-[#4A2311] via-[#9A3412] to-[#2B140A]' };
   if (upper.includes('KOTAK')) return { short: 'KOTAK', logo: '/logos/kotak.svg', gradient: 'from-[#1F2937] via-[#374151] to-[#111827]' };
   if (upper.includes('BOB') || upper.includes('BARODA')) return { short: 'BOB', logo: '/logos/bob.svg', gradient: 'from-[#134E4A] via-[#0F766E] to-[#0A2E2B]' };
-  if (upper.includes('BOI') || upper.includes('BANK OF INDIA')) return { short: 'BOI', logo: '/logos/boi.svg', gradient: 'from-[#1E293B] via-[#334155] to-[#0F172A]' };
+  if (upper.includes('BOI') || upper.includes('BANK OF INDIA')) return { short: 'BOI', logo: '/logos/boi.png', gradient: 'from-[#1E293B] via-[#334155] to-[#0F172A]' };
   if (upper.includes('INDUS')) return { short: 'INDUS', logo: '/logos/indusind.svg', gradient: 'from-[#3B1D38] via-[#6B2158] to-[#231021]' };
   if (upper.includes('AU ')) return { short: 'AU', logo: '/logos/au.svg', gradient: 'from-[#3F204F] via-[#6D28D9] to-[#261133]' };
   if (upper.includes('YES')) return { short: 'YES', logo: '/logos/yes.svg', gradient: 'from-[#172554] via-[#1E40AF] to-[#0F172A]' };
