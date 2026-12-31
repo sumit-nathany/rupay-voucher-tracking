@@ -62,7 +62,7 @@ export const CardSummaryTrigger = React.forwardRef<HTMLButtonElement, CardSummar
         {...buttonProps}
       >
         <Card className="h-full overflow-hidden border border-border/75 transition-all hover:border-foreground/25 hover:shadow-sm">
-          <CardContent className="flex h-full flex-col gap-3 p-3">
+          <CardContent className="flex h-full flex-col gap-3 p-3 sm:p-3 sm:pt-3">
             {/* Tactile mini card face */}
             <div
               aria-hidden

@@ -4,7 +4,6 @@ import { AlertTriangle, Calendar, ChevronRight, CreditCard, Loader2, Mail, Penci
 import { deleteHolder, updateHolder } from '@/actions/holders';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
@@ -87,48 +86,36 @@ export function HolderDetailSheet({
       <SheetTrigger asChild>
         <button
           type="button"
-          className="group w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xl"
+          className="group flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           aria-label={`View details for ${holder.name}`}
         >
-          <Card className="h-full overflow-hidden border border-border/70 transition-all hover:border-foreground/25 hover:shadow-xs group-hover:bg-accent/20">
-            <CardContent className="flex flex-row items-center justify-between gap-3.5 p-4 sm:p-5">
-              <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                <div
-                  aria-hidden
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 text-base font-semibold text-primary shadow-xs transition-transform group-hover:scale-105"
-                >
-                  {initial}
-                </div>
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate font-semibold text-base leading-snug text-foreground group-hover:text-primary transition-colors">
-                      {holder.name}
-                    </span>
-                    {holder.active === false && (
-                      <Badge variant="secondary" className="leading-none text-xs">
-                        Inactive
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
-                    {holder.email ? (
-                      <span className="truncate max-w-[200px] inline-flex items-center gap-1 font-normal">
-                        <Mail className="h-3 w-3 opacity-70" aria-hidden />
-                        {holder.email}
-                      </span>
-                    ) : null}
-                    <Badge variant="secondary" className="gap-1 font-normal text-xs px-2 py-0 h-5">
-                      <CreditCard className="h-3 w-3 opacity-70" aria-hidden />
-                      {cards.length} {cards.length === 1 ? 'card' : 'cards'}
-                    </Badge>
-                  </div>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center pl-1 text-muted-foreground group-hover:text-foreground">
-                <ChevronRight className="h-5 w-5 transition-transform group-hover:translate-x-0.5" aria-hidden />
-              </div>
-            </CardContent>
-          </Card>
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div
+              aria-hidden
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-sm font-semibold text-primary"
+            >
+              {initial}
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
+              <span className="truncate text-sm font-medium text-foreground group-hover:text-primary transition-colors">
+                {holder.name}
+              </span>
+              {holder.email ? (
+                <span className="truncate text-xs text-muted-foreground">
+                  {holder.email}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2.5 text-xs text-muted-foreground">
+            {holder.active === false && (
+              <span className="text-[11px] font-medium text-muted-foreground">Inactive</span>
+            )}
+            <span className="tabular-nums">
+              {cards.length} {cards.length === 1 ? 'card' : 'cards'}
+            </span>
+            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden />
+          </div>
         </button>
       </SheetTrigger>
 

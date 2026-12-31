@@ -30,7 +30,7 @@ export function AccountsView({
   );
 
   const renderList = (items: PortalAccountView[]) => (
-    <ul className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80 bg-card">
+    <ul className="max-w-4xl divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80 bg-card">
       {items.map((account) => (
         <li key={account.id}>
           <AccountDetailSheet

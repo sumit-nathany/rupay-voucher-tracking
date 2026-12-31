@@ -104,7 +104,7 @@ export default async function HoldersPage({
       ) : visibleHolders.length === 0 ? (
         <EmptyState title="No holders match your filter" description="Try clearing the search or switching the status filter." />
       ) : (
-        <ul className="max-w-3xl divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80 bg-card">
+        <ul className="max-w-4xl divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80 bg-card">
           {visibleHolders.map((h) => {
             const holderCards = cardsByHolder.get(h.id) ?? [];
             return (

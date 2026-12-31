@@ -23,6 +23,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { ErrorText, Field, SubmitButton, useRunAction, messageFor } from '@/components/holders/form-kit';
 import { cn } from '@/lib/utils';
@@ -76,25 +77,23 @@ export function CatalogAdmin({
 
   return (
     <div className="flex flex-col gap-6">
-      <div role="group" aria-label="Card variants" className="flex flex-wrap gap-2">
-        {tabs.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            aria-pressed={current?.id === v.id}
-            onClick={() => setSelected(v.id)}
-            className={cn(
-              'rounded-full border px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-              current?.id === v.id
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'bg-card hover:bg-accent',
-              v.active === false && 'opacity-60',
-            )}
-          >
-            {v.name} <span className="opacity-70">({countFor(v.id)})</span>
-          </button>
-        ))}
-      </div>
+      <Tabs value={current?.id ?? ''} onValueChange={setSelected}>
+        <TabsList className="bg-muted/60 p-1 rounded-lg flex-wrap h-auto" aria-label="Card variants">
+          {tabs.map((v) => (
+            <TabsTrigger
+              key={v.id}
+              value={v.id}
+              className={cn(
+                'text-xs font-medium gap-1.5 px-2.5 py-1',
+                v.active === false && 'opacity-60',
+              )}
+            >
+              {v.name}
+              <span className="tabular-nums text-[11px] text-muted-foreground">{countFor(v.id)}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       {current && (
         <VariantPanel
