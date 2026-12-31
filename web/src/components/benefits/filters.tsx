@@ -1,17 +1,27 @@
 'use client';
+
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
-import { AlertTriangle, Filter, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { AlertTriangle, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
 import { isLifetimeScope } from '@/components/dashboard/view-params';
+import { cn } from '@/lib/utils';
 import { buildActiveFilterChips } from './filter-chips';
 import {
   defaultBenefitGroupMode,
   parseBenefitGroupMode,
   type BenefitGroupMode,
 } from './group';
-import { MultiSelectFilter } from './multi-select-filter';
 import { STATUS_OPTIONS } from './statuses';
 import { useBenefitsLoading } from './benefits-loading-provider';
 
@@ -33,7 +43,162 @@ function dedupeNonEmpty(values: string[]): string[] {
   return out;
 }
 
-/** URL-driven filters: holder, card, account, status, category, merchant (multi-select), text search (debounced). */
+const nativeSelectClass =
+  'h-10 w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground shadow-[inset_0_1px_2px_rgba(12,18,34,0.04)] transition-[border-color,box-shadow] duration-200 focus-visible:border-ring/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35 disabled:cursor-not-allowed disabled:opacity-50';
+
+const activeSelectClass = 'border-primary/50 bg-primary/5 text-primary font-medium';
+
+interface DraftFilters {
+  holders: string[];
+  cards: string[];
+  accounts: string[];
+  statuses: string[];
+  categories: string[];
+  merchants: string[];
+  sort: string;
+  discounts: string;
+  groupMode: BenefitGroupMode;
+}
+
+function FilterChecklistSection({
+  id,
+  label,
+  options,
+  selected,
+  disabled = false,
+  defaultOpen = false,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  options: FilterOption[];
+  selected: string[];
+  disabled?: boolean;
+  defaultOpen?: boolean;
+  onChange: (next: string[]) => void;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  const [query, setQuery] = useState('');
+
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const filteredOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((o) => o.label.toLowerCase().includes(q));
+  }, [options, query]);
+
+  function toggle(optionId: string) {
+    if (selectedSet.has(optionId)) {
+      onChange(selected.filter((v) => v !== optionId));
+    } else {
+      onChange([...selected, optionId]);
+    }
+  }
+
+  return (
+    <div
+      className={cn(
+        'rounded-lg border border-border bg-card transition-opacity',
+        disabled && 'opacity-60',
+      )}
+    >
+      <button
+        id={`${id}-toggle`}
+        type="button"
+        aria-expanded={open}
+        aria-controls={`${id}-panel`}
+        onClick={() => setOpen((v) => !v)}
+        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset rounded-lg"
+      >
+        <span className="flex items-center gap-2 min-w-0">
+          <span className="truncate">{label}</span>
+          {selected.length > 0 && (
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/10 px-1.5 text-xs font-semibold text-primary">
+              {selected.length}
+            </span>
+          )}
+        </span>
+        <ChevronDown
+          className={cn(
+            'h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150',
+            open && 'rotate-180',
+          )}
+          aria-hidden
+        />
+      </button>
+
+      {open && (
+        <div id={`${id}-panel`} className="border-t border-border px-3 pb-3 pt-2 space-y-2">
+          {options.length > 7 && (
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                type="search"
+                value={query}
+                disabled={disabled}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={`Filter ${label.toLowerCase()}\u2026`}
+                aria-label={`Filter ${label} options`}
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+          )}
+
+          {selected.length > 0 && !disabled && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              >
+                <X className="h-3 w-3" aria-hidden /> Clear {label.toLowerCase()}
+              </button>
+            </div>
+          )}
+
+          <div
+            className="max-h-52 overflow-y-auto space-y-0.5 pr-1"
+            role="group"
+            aria-label={label}
+          >
+            {filteredOptions.length === 0 ? (
+              <p className="py-2 text-center text-xs text-muted-foreground">No matches</p>
+            ) : (
+              filteredOptions.map((option) => {
+                const checked = selectedSet.has(option.id);
+                const optId = `${id}-opt-${option.id}`;
+                return (
+                  <label
+                    key={option.id}
+                    htmlFor={optId}
+                    className={cn(
+                      'flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-muted/60',
+                      checked && 'bg-primary/5 text-foreground',
+                      disabled && 'pointer-events-none',
+                    )}
+                  >
+                    <Checkbox
+                      id={optId}
+                      checked={checked}
+                      disabled={disabled}
+                      onCheckedChange={() => toggle(option.id)}
+                    />
+                    <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  </label>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Compact search + active chips bar with all refine controls inside a Filters sheet. */
 export function Filters({
   holders,
   cards,
@@ -52,9 +217,11 @@ export function Filters({
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
-  const { startTransition: loadingStart, sortParam, groupParam, setClientViewParams } = useBenefitsLoading();
+  const { startTransition: loadingStart, sortParam, groupParam, setClientViewParams } =
+    useBenefitsLoading();
   const [, localStart] = useTransition();
   const start = loadingStart || localStart;
+
   const holdersSelected = dedupeNonEmpty(sp.getAll('holder'));
   const cardsSelected = dedupeNonEmpty(sp.getAll('card'));
   const accountsSelected = dedupeNonEmpty([
@@ -74,13 +241,33 @@ export function Filters({
   const groupMode = parseBenefitGroupMode(groupRaw) ?? defaultBenefitGroupMode(lifetime);
   const groupDefault = defaultBenefitGroupMode(lifetime);
   const urlSearch = sp.get('q') ?? '';
+  const lapsed = sp.get('lapsed') ?? '';
+  const searchScopeRaw = sp.get('search_scope') ?? '';
+  const searchScope = Boolean(urlSearch) && searchScopeRaw === 'all' ? 'all' : 'current';
+  const isSearchAll = searchScope === 'all' && Boolean(urlSearch);
+
   const [text, setText] = useState(urlSearch);
   const [warningDismissed, setWarningDismissed] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [draft, setDraft] = useState<DraftFilters>({
+    holders: holdersSelected,
+    cards: cardsSelected,
+    accounts: accountsSelected,
+    statuses: statusesSelected,
+    categories: categoriesSelected,
+    merchants: merchantsSelected,
+    sort: sort === 'value-asc' || sort === 'time-asc' || sort === 'time-desc' ? sort : 'value-desc',
+    discounts,
+    groupMode,
+  });
+
   const spRef = useRef(sp);
   spRef.current = sp;
 
   function set(changes: Record<string, string>) {
-    const p = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : spRef.current.toString());
+    const p = new URLSearchParams(
+      typeof window !== 'undefined' ? window.location.search : spRef.current.toString(),
+    );
     if (!Object.prototype.hasOwnProperty.call(changes, 'page')) {
       p.delete('page');
     }
@@ -91,21 +278,10 @@ export function Filters({
     start(() => router.replace(`${pathname}?${p.toString()}`, { scroll: false }));
   }
 
-  function setMulti(changes: Array<{ param: string; aliases?: string[]; values: string[] }>) {
-    const p = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : spRef.current.toString());
-    p.delete('page');
-    for (const { param, aliases, values } of changes) {
-      p.delete(param);
-      for (const a of aliases ?? []) p.delete(a);
-      for (const v of dedupeNonEmpty(values)) {
-        p.append(param, v);
-      }
-    }
-    start(() => router.replace(`${pathname}?${p.toString()}`, { scroll: false }));
-  }
-
   function removeParamValue(param: string, aliases: string[] | undefined, value: string) {
-    const p = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : spRef.current.toString());
+    const p = new URLSearchParams(
+      typeof window !== 'undefined' ? window.location.search : spRef.current.toString(),
+    );
     p.delete('page');
     const current = dedupeNonEmpty([
       ...p.getAll(param),
@@ -125,6 +301,96 @@ export function Filters({
     } else {
       set(changes);
     }
+  }
+
+  function openSheet() {
+    setDraft({
+      holders: holdersSelected,
+      cards: cardsSelected,
+      accounts: accountsSelected,
+      statuses: statusesSelected,
+      categories: categoriesSelected,
+      merchants: merchantsSelected,
+      sort: sort === 'value-asc' || sort === 'time-asc' || sort === 'time-desc' ? sort : 'value-desc',
+      discounts,
+      groupMode,
+    });
+    setSheetOpen(true);
+  }
+
+  function applyDraft() {
+    const nextSort = draft.sort === 'value-desc' ? '' : draft.sort;
+    const nextGroup = draft.groupMode === groupDefault ? '' : draft.groupMode;
+    const p = new URLSearchParams(
+      typeof window !== 'undefined' ? window.location.search : spRef.current.toString(),
+    );
+    p.delete('page');
+
+    const multiParams: Array<{ param: string; aliases?: string[]; values: string[] }> = [
+      { param: 'holder', values: draft.holders },
+      { param: 'card', values: draft.cards },
+      { param: 'account', aliases: ['portal_account'], values: draft.accounts },
+      { param: 'status', values: draft.statuses },
+      { param: 'category', aliases: ['benefit'], values: draft.categories },
+      { param: 'merchant', values: draft.merchants },
+    ];
+    for (const { param, aliases, values } of multiParams) {
+      p.delete(param);
+      for (const a of aliases ?? []) p.delete(a);
+      for (const v of dedupeNonEmpty(values)) {
+        p.append(param, v);
+      }
+    }
+
+    if (draft.discounts) p.set('discounts', draft.discounts);
+    else p.delete('discounts');
+
+    if (!setClientViewParams) {
+      if (nextSort) p.set('sort', nextSort);
+      else p.delete('sort');
+      if (nextGroup) p.set('group', nextGroup);
+      else p.delete('group');
+    } else {
+      setClientViewParams({ sort: nextSort, group: nextGroup });
+    }
+
+    setSheetOpen(false);
+    start(() => router.replace(`${pathname}?${p.toString()}`, { scroll: false }));
+  }
+
+  function resetDraft() {
+    setDraft({
+      holders: [],
+      cards: [],
+      accounts: [],
+      statuses: [],
+      categories: [],
+      merchants: [],
+      sort: 'value-desc',
+      discounts: '',
+      groupMode: groupDefault,
+    });
+  }
+
+  function clearAll() {
+    setText('');
+    setClientViewParams?.({ sort: '', group: '' });
+    set({
+      holder: '',
+      card: '',
+      account: '',
+      portal_account: '',
+      category: '',
+      benefit: '',
+      merchant: '',
+      status: '',
+      sort: '',
+      discounts: '',
+      q: '',
+      lapsed: '',
+      group: '',
+      search_scope: '',
+    });
   }
 
   useEffect(() => {
@@ -148,14 +414,11 @@ export function Filters({
   }, [text]);
 
   const hasSearch = Boolean(text.trim());
-  const visibleCards =
-    holdersSelected.length > 0
-      ? cards.filter((c) => c.holderId && holdersSelected.includes(c.holderId))
+  const draftVisibleCards =
+    draft.holders.length > 0
+      ? cards.filter((c) => c.holderId && draft.holders.includes(c.holderId))
       : cards;
-  const lapsed = sp.get('lapsed') ?? '';
-  const searchScopeRaw = sp.get('search_scope') ?? '';
-  const searchScope = Boolean(urlSearch) && searchScopeRaw === 'all' ? 'all' : 'current';
-  const isSearchAll = searchScope === 'all' && Boolean(urlSearch);
+
   const chips = buildActiveFilterChips({
     holdersSelected,
     cardsSelected,
@@ -178,13 +441,20 @@ export function Filters({
     portalAccounts,
   });
   const active = chips.length > 0;
-
-  /** Applied to a SelectTrigger when it has a non-default value selected. */
-  const activeFilter = 'border-primary/50 bg-primary/5 text-primary font-medium';
-  const base = 'w-full min-w-0 sm:w-fit sm:max-w-full';
+  const sheetActiveCount = chips.filter((c) => c.key !== 'q' && c.key !== 'search_scope').length;
+  const draftActiveCount =
+    draft.holders.length +
+    draft.cards.length +
+    draft.accounts.length +
+    draft.statuses.length +
+    draft.categories.length +
+    draft.merchants.length +
+    (draft.discounts ? 1 : 0) +
+    (draft.sort !== 'value-desc' ? 1 : 0) +
+    (draft.groupMode !== groupDefault ? 1 : 0);
 
   return (
-    <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-3">
+    <div className="space-y-2.5">
       {loadError && !warningDismissed && (
         <div
           role="status"
@@ -205,45 +475,82 @@ export function Filters({
         </div>
       )}
 
+      {/* Compact single-row toolbar */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          <Filter className="h-3.5 w-3.5" aria-hidden /> Refine list
+        <div className="relative min-w-[180px] flex-1 sm:max-w-md">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden
+          />
+          <Input
+            id="filter-search"
+            type="search"
+            aria-label="Search benefits"
+            placeholder={isSearchAll ? 'Search everything\u2026' : 'Search benefits\u2026'}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                set({ q: text.trim() });
+              }
+            }}
+            className="pl-9 w-full"
+          />
         </div>
-        {isSearchAll && (
-          <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-            Across everything
-          </span>
+
+        {hasSearch && (
+          <select
+            id="filter-scope"
+            aria-label="Search scope"
+            value={searchScopeRaw === 'all' ? 'all' : 'current'}
+            onChange={(e) => {
+              if (!text.trim()) return;
+              set({
+                search_scope: e.target.value === 'all' ? 'all' : '',
+                q: text.trim(),
+              });
+            }}
+            className={cn(
+              'h-10 w-auto rounded-lg border border-input bg-card px-3 text-sm text-foreground shadow-[inset_0_1px_2px_rgba(12,18,34,0.04)] focus-visible:border-ring/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/35',
+              searchScopeRaw === 'all' && activeSelectClass,
+            )}
+          >
+            <option value="current">Current filters</option>
+            <option value="all">Across everything</option>
+          </select>
         )}
+
+        <Button
+          type="button"
+          variant={sheetActiveCount > 0 ? 'secondary' : 'outline'}
+          onClick={openSheet}
+          className={cn(
+            'h-10 gap-2',
+            sheetActiveCount > 0 && 'border-primary/40 bg-primary/5 text-primary hover:bg-primary/10',
+          )}
+        >
+          <SlidersHorizontal className="h-4 w-4" aria-hidden />
+          <span>Filters</span>
+          {sheetActiveCount > 0 && (
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">
+              {sheetActiveCount}
+            </span>
+          )}
+        </Button>
+
         {active && (
           <button
             type="button"
-            className="ml-auto inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-            onClick={() => {
-              setText('');
-              setClientViewParams?.({ sort: '', group: '' });
-              set({
-                holder: '',
-                card: '',
-                account: '',
-                portal_account: '',
-                category: '',
-                benefit: '',
-                merchant: '',
-                status: '',
-                sort: '',
-                discounts: '',
-                q: '',
-                lapsed: '',
-                group: '',
-                search_scope: '',
-              });
-            }}
+            className="inline-flex items-center gap-1 px-2 text-sm font-medium text-primary hover:underline"
+            onClick={clearAll}
           >
-            <X className="h-3.5 w-3.5" aria-hidden /> Clear all filters
+            <X className="h-3.5 w-3.5" aria-hidden /> Clear all
           </button>
         )}
       </div>
 
+      {/* Active filter chips */}
       {active && (
         <ul className="flex flex-wrap items-center gap-1.5" aria-label="Active filters">
           {chips.map((chip) => (
@@ -276,285 +583,220 @@ export function Filters({
         </ul>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-2">
-        <div
-          className={`grid grid-cols-2 gap-2 sm:flex sm:min-w-0 sm:flex-1 sm:flex-wrap sm:items-end transition-opacity ${
-            isSearchAll ? 'opacity-60' : ''
-          }`}
-        >
-          {/* Holder */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor="filter-holder" className="text-[11px] font-medium text-muted-foreground leading-none">
-              Holder
-            </label>
-            <MultiSelectFilter
-              id="filter-holder"
-              ariaLabel="Holder"
-              allLabel="All holders"
-              options={holders}
-              selected={holdersSelected}
-              disabled={isSearchAll}
-              className={base}
-              activeClassName={activeFilter}
-              onChange={(nextHolders) => {
-                const nextCards =
-                  nextHolders.length === 0
-                    ? cardsSelected
-                    : cardsSelected.filter((cId) => {
-                        const cardOpt = cards.find((c) => c.id === cId);
-                        return cardOpt?.holderId && nextHolders.includes(cardOpt.holderId);
-                      });
-                setMulti([
-                  { param: 'holder', values: nextHolders },
-                  { param: 'card', values: nextCards },
-                ]);
-              }}
-            />
-          </div>
-
-          {/* Card */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor="filter-card" className="text-[11px] font-medium text-muted-foreground leading-none">
-              Card
-            </label>
-            <MultiSelectFilter
-              id="filter-card"
-              ariaLabel="Card"
-              allLabel="All cards"
-              options={visibleCards}
-              selected={cardsSelected}
-              disabled={isSearchAll}
-              className={base}
-              activeClassName={activeFilter}
-              onChange={(nextCards) => setMulti([{ param: 'card', values: nextCards }])}
-            />
-          </div>
-
-          {/* RuPay Account */}
-          {portalAccounts && portalAccounts.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <label htmlFor="filter-account" className="text-[11px] font-medium text-muted-foreground leading-none">
-                RuPay account
-              </label>
-              <MultiSelectFilter
-                id="filter-account"
-                ariaLabel="RuPay Account"
-                allLabel="All RuPay accounts"
-                options={portalAccounts}
-                selected={accountsSelected}
-                disabled={isSearchAll}
-                className={base}
-                activeClassName={activeFilter}
-                onChange={(nextAccounts) =>
-                  setMulti([{ param: 'account', aliases: ['portal_account'], values: nextAccounts }])
-                }
-              />
-            </div>
-          )}
-
-          {/* Status */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor="filter-status" className="text-[11px] font-medium text-muted-foreground leading-none">
-              Status
-            </label>
-            <MultiSelectFilter
-              id="filter-status"
-              ariaLabel="Status"
-              allLabel="All statuses"
-              options={STATUS_OPTIONS.map((s) => ({ id: s, label: s }))}
-              selected={statusesSelected}
-              disabled={isSearchAll}
-              className={base}
-              activeClassName={activeFilter}
-              onChange={(nextStatuses) => setMulti([{ param: 'status', values: nextStatuses }])}
-            />
-          </div>
-
-          {/* Category */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor="filter-category" className="text-[11px] font-medium text-muted-foreground leading-none">
-              Category
-            </label>
-            <MultiSelectFilter
-              id="filter-category"
-              ariaLabel="Category"
-              allLabel="All categories"
-              options={categories}
-              selected={categoriesSelected}
-              disabled={isSearchAll}
-              className={base}
-              activeClassName={activeFilter}
-              onChange={(nextCategories) =>
-                setMulti([{ param: 'category', aliases: ['benefit'], values: nextCategories }])
-              }
-            />
-          </div>
-
-          {/* Merchant */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor="filter-merchant" className="text-[11px] font-medium text-muted-foreground leading-none">
-              Merchant
-            </label>
-            <MultiSelectFilter
-              id="filter-merchant"
-              ariaLabel="Merchant"
-              allLabel="All merchants"
-              options={merchants ?? []}
-              selected={merchantsSelected}
-              disabled={isSearchAll}
-              className={base}
-              activeClassName={activeFilter}
-              onChange={(nextMerchants) => setMulti([{ param: 'merchant', values: nextMerchants }])}
-            />
-          </div>
-
-          {/* Sort */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor="filter-sort" className="text-[11px] font-medium text-muted-foreground leading-none">
-              Sort
-            </label>
-            <Select
-              value={sort === 'value-asc' || sort === 'time-asc' || sort === 'time-desc' ? sort : 'value-desc'}
-              onValueChange={(v) => setClientOnly({ sort: v === 'value-desc' ? '' : v })}
-            >
-              <SelectTrigger id="filter-sort" aria-label="Sort by" className={`${base} ${sort && sort !== 'value-desc' ? activeFilter : ''}`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="value-desc">Value: high &#x2192; low</SelectItem>
-                <SelectItem value="value-asc">Value: low &#x2192; high</SelectItem>
-                <SelectItem value="time-asc">Time range: earliest &#x2192; latest</SelectItem>
-                <SelectItem value="time-desc">Time range: latest &#x2192; earliest</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Offer type */}
-          <div className="flex flex-col gap-1">
-            <label htmlFor="filter-offers" className="text-[11px] font-medium text-muted-foreground leading-none">
-              Offers
-            </label>
-            <Select
-              disabled={isSearchAll}
-              value={discounts === '1' ? 'all' : discounts === 'only' ? 'discount-only' : 'vouchers'}
-              onValueChange={(v) =>
-                set({ discounts: v === 'all' ? '1' : v === 'discount-only' ? 'only' : '' })
-              }
-            >
-              <SelectTrigger
-                id="filter-offers"
-                aria-label="Offer type"
-                disabled={isSearchAll}
-                aria-disabled={isSearchAll || undefined}
-                className={`${base} ${discounts ? activeFilter : ''}`}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="vouchers">Gift vouchers only</SelectItem>
-                <SelectItem value="all">Gift Vouchers + Discount Coupons</SelectItem>
-                <SelectItem value="discount-only">Discount coupons only</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        <div className="flex w-full flex-col gap-2 border-border border-t pt-2 sm:border-t-0 sm:pt-0 sm:ml-auto sm:w-auto sm:shrink-0 sm:border-l sm:pl-4">
-          {/* Row 1: Group by */}
-          <div className="flex flex-col items-stretch sm:items-end gap-1">
-            <label htmlFor="filter-group" className="text-[11px] font-medium text-muted-foreground leading-none">
-              Group by
-            </label>
-            <Select
-              value={groupMode}
-              onValueChange={(v) => {
-                const mode = v as BenefitGroupMode;
-                setClientOnly({ group: mode === groupDefault ? '' : mode });
-              }}
-            >
-              <SelectTrigger
-                id="filter-group"
-                aria-label="Group by"
-                className={`w-full sm:w-fit sm:self-end ${groupRaw && groupMode !== groupDefault ? activeFilter : ''}`}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="period">Group: period</SelectItem>
-                <SelectItem value="category">Group: category</SelectItem>
-                <SelectItem value="card">Group: card</SelectItem>
-                <SelectItem value="holder">Group: holder</SelectItem>
-                <SelectItem value="benefit">Group: benefit</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Row 2: Search input + scope */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-end gap-2">
-            <div className="flex flex-col gap-1 w-full sm:w-auto">
-              <label htmlFor="filter-search" className="text-[11px] font-medium text-muted-foreground leading-none">
-                Search
-              </label>
-              <div className="relative w-full sm:w-44 focus-within:sm:w-60 transition-all duration-200">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input
-                  id="filter-search"
-                  type="search"
-                  aria-label="Search benefits"
-                  placeholder={isSearchAll ? 'Search everything\u2026' : 'Search\u2026'}
-                  value={text}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      set({ q: text.trim() });
-                    }
-                  }}
-                  className="pl-9 w-full"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label htmlFor="filter-scope" className="text-[11px] font-medium text-muted-foreground leading-none">
-                Scope
-              </label>
-              <Select
-                value={hasSearch && searchScopeRaw === 'all' ? 'all' : 'current'}
-                disabled={!hasSearch}
-                onValueChange={(v) => {
-                  if (!text.trim()) return;
-                  set({
-                    search_scope: v === 'all' ? 'all' : '',
-                    q: text.trim(),
-                  });
-                }}
-              >
-                <SelectTrigger
-                  id="filter-scope"
-                  aria-label="Search scope"
-                  disabled={!hasSearch}
-                  title={!hasSearch ? 'Enter search terms to search across everything' : undefined}
-                  className={hasSearch && searchScopeRaw === 'all' ? activeFilter : ''}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="current">Current filters</SelectItem>
-                  <SelectItem value="all">Across everything</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </div>
-      </div>
       {isSearchAll && (
         <p className="text-xs text-muted-foreground" role="status">
           Searching every period, holder, and card. Holder, card, account, status, category, merchant, and offer type filters are off.
         </p>
       )}
+
+      {/* Filters Sheet */}
+      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+        <SheetContent className="flex flex-col gap-0 p-0">
+          <SheetHeader className="border-b border-border px-6 py-4 pr-12">
+            <SheetTitle className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-muted-foreground" aria-hidden />
+              Filters &amp; display
+            </SheetTitle>
+            <SheetDescription>
+              Refine which benefits are shown, and how they are sorted and grouped.
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="flex-1 overflow-y-auto px-6 py-4 space-y-5">
+            {isSearchAll && (
+              <div
+                role="status"
+                className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground"
+              >
+                Global search is active. Switch search scope to <strong>Current filters</strong> to apply holder, card, account, status, category, merchant, or offer filters.
+              </div>
+            )}
+
+            {/* Display options (styled native <select> per drawer guidelines) */}
+            <section className="space-y-3" aria-label="Display options">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Display
+              </h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="sheet-filter-sort" className="text-xs font-medium text-muted-foreground">
+                    Sort
+                  </label>
+                  <select
+                    id="sheet-filter-sort"
+                    value={draft.sort}
+                    onChange={(e) => setDraft((d) => ({ ...d, sort: e.target.value }))}
+                    className={cn(nativeSelectClass, draft.sort !== 'value-desc' && activeSelectClass)}
+                  >
+                    <option value="value-desc">Value: high &#x2192; low</option>
+                    <option value="value-asc">Value: low &#x2192; high</option>
+                    <option value="time-asc">Time range: earliest &#x2192; latest</option>
+                    <option value="time-desc">Time range: latest &#x2192; earliest</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label htmlFor="sheet-filter-group" className="text-xs font-medium text-muted-foreground">
+                    Group by
+                  </label>
+                  <select
+                    id="sheet-filter-group"
+                    value={draft.groupMode}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, groupMode: e.target.value as BenefitGroupMode }))
+                    }
+                    className={cn(
+                      nativeSelectClass,
+                      draft.groupMode !== groupDefault && activeSelectClass,
+                    )}
+                  >
+                    <option value="period">Period</option>
+                    <option value="category">Category</option>
+                    <option value="card">Card</option>
+                    <option value="holder">Holder</option>
+                    <option value="benefit">Benefit</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1 sm:col-span-2">
+                  <label htmlFor="sheet-filter-offers" className="text-xs font-medium text-muted-foreground">
+                    Offers
+                  </label>
+                  <select
+                    id="sheet-filter-offers"
+                    disabled={isSearchAll}
+                    value={
+                      draft.discounts === '1'
+                        ? 'all'
+                        : draft.discounts === 'only'
+                          ? 'discount-only'
+                          : 'vouchers'
+                    }
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setDraft((d) => ({
+                        ...d,
+                        discounts: v === 'all' ? '1' : v === 'discount-only' ? 'only' : '',
+                      }));
+                    }}
+                    className={cn(nativeSelectClass, draft.discounts && activeSelectClass)}
+                  >
+                    <option value="vouchers">Gift vouchers only</option>
+                    <option value="all">Gift Vouchers + Discount Coupons</option>
+                    <option value="discount-only">Discount coupons only</option>
+                  </select>
+                </div>
+              </div>
+            </section>
+
+            {/* Filter checklists */}
+            <section className="space-y-2.5" aria-label="Filter criteria">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Filters
+              </h3>
+
+              <FilterChecklistSection
+                id="sheet-filter-holder"
+                label="Holder"
+                options={holders}
+                selected={draft.holders}
+                disabled={isSearchAll}
+                defaultOpen={draft.holders.length > 0}
+                onChange={(nextHolders) => {
+                  setDraft((d) => ({
+                    ...d,
+                    holders: nextHolders,
+                    cards:
+                      nextHolders.length === 0
+                        ? d.cards
+                        : d.cards.filter((cId) => {
+                            const cardOpt = cards.find((c) => c.id === cId);
+                            return cardOpt?.holderId && nextHolders.includes(cardOpt.holderId);
+                          }),
+                  }));
+                }}
+              />
+
+              <FilterChecklistSection
+                id="sheet-filter-card"
+                label="Card"
+                options={draftVisibleCards}
+                selected={draft.cards}
+                disabled={isSearchAll}
+                defaultOpen={draft.cards.length > 0}
+                onChange={(nextCards) => setDraft((d) => ({ ...d, cards: nextCards }))}
+              />
+
+              {portalAccounts && portalAccounts.length > 0 && (
+                <FilterChecklistSection
+                  id="sheet-filter-account"
+                  label="RuPay account"
+                  options={portalAccounts}
+                  selected={draft.accounts}
+                  disabled={isSearchAll}
+                  defaultOpen={draft.accounts.length > 0}
+                  onChange={(nextAccounts) => setDraft((d) => ({ ...d, accounts: nextAccounts }))}
+                />
+              )}
+
+              <FilterChecklistSection
+                id="sheet-filter-status"
+                label="Status"
+                options={STATUS_OPTIONS.map((s) => ({ id: s, label: s }))}
+                selected={draft.statuses}
+                disabled={isSearchAll}
+                defaultOpen={draft.statuses.length > 0}
+                onChange={(nextStatuses) => setDraft((d) => ({ ...d, statuses: nextStatuses }))}
+              />
+
+              <FilterChecklistSection
+                id="sheet-filter-category"
+                label="Category"
+                options={categories}
+                selected={draft.categories}
+                disabled={isSearchAll}
+                defaultOpen={draft.categories.length > 0}
+                onChange={(nextCategories) =>
+                  setDraft((d) => ({ ...d, categories: nextCategories }))
+                }
+              />
+
+              <FilterChecklistSection
+                id="sheet-filter-merchant"
+                label="Merchant"
+                options={merchants ?? []}
+                selected={draft.merchants}
+                disabled={isSearchAll}
+                defaultOpen={draft.merchants.length > 0}
+                onChange={(nextMerchants) =>
+                  setDraft((d) => ({ ...d, merchants: nextMerchants }))
+                }
+              />
+            </section>
+          </div>
+
+          <SheetFooter className="border-t border-border bg-card px-6 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={draftActiveCount === 0}
+              onClick={resetDraft}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              Reset all
+            </Button>
+            <div className="flex items-center justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setSheetOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={applyDraft}>
+                Apply filters
+              </Button>
+            </div>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

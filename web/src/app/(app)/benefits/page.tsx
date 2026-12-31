@@ -99,7 +99,7 @@ async function FiltersSection({
 }
 
 function FiltersSkeleton() {
-  return <div className="h-[102px] animate-pulse rounded-lg border border-border bg-muted/40" />;
+  return <div className="h-[40px] animate-pulse rounded-lg border border-border bg-muted/40" />;
 }
 
 export const dynamic = 'force-dynamic';
