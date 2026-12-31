@@ -33,6 +33,7 @@ export interface AccountForwardingCardProps {
   portalAccountId?: string | null;
   accountLabel: string;
   initialMailbox: InboundMailboxView | null;
+  showInboxLink?: boolean;
 }
 
 type ConfirmAction = 'rotate' | 'revoke' | null;
@@ -41,6 +42,7 @@ export function AccountForwardingCard({
   portalAccountId,
   accountLabel,
   initialMailbox,
+  showInboxLink = true,
 }: AccountForwardingCardProps) {
   const router = useRouter();
   const [mailbox, setMailbox] = React.useState<InboundMailboxView | null>(initialMailbox);
@@ -183,13 +185,15 @@ export function AccountForwardingCard({
           </Badge>
         </div>
 
-        <Link
-          href="/inbox"
-          className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-1 shrink-0"
-        >
-          Review inbox
-          <ExternalLink className="h-3 w-3" aria-hidden />
-        </Link>
+        {showInboxLink && (
+          <Link
+            href="/inbox"
+            className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-1 shrink-0"
+          >
+            Review inbox
+            <ExternalLink className="h-3 w-3" aria-hidden />
+          </Link>
+        )}
       </div>
 
       <p className="text-[11px] text-muted-foreground leading-relaxed">
