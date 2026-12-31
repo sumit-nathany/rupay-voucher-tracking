@@ -21,14 +21,6 @@ usage before removing them. Preserve domain authorization and tenant isolation.
 | [generation.ts](../web/src/actions/generation.ts) | `ensureInstancesAction` | Explicit generation entry point alongside page-load generation. Check callers that rely on cooldown invalidation. |
 | [benefit-values.ts](../web/src/actions/benefit-values.ts) | `checkIsSystemAdminAction` | Admin status query. Verify any older admin UI before removal. |
 
-## Worker
-
-[askLlmToAdvancePayment](../worker/src/llm-gateway-agent.ts#L839) spans 188
-lines and has no direct repository caller. It concerns payment automation,
-so review worker entry points, dynamic loading, deployed versions and operational
-dependencies before deciding whether to remove it. Its result interface may
-be removable with it if no consumers remain.
-
 ## UI primitives
 
 Seven exports have no consumers outside their defining files in the scan.
