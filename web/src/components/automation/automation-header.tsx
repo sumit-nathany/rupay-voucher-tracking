@@ -116,26 +116,25 @@ export function AutomationHeader({
   const eligibleCount = eligibleAccounts.length;
 
   return (
-    <div className="space-y-6 sm:space-y-8">
+    <div className="space-y-3">
       <PageHeader
-        eyebrow="Automation"
-        title="Automated Ordering"
-        description="Automatically orders eligible RuPay vouchers in your priority queue."
+        title="Automation"
+        className="mb-1"
         actions={
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Run Order Now Action */}
             <Button
               variant="outline"
               size="sm"
               disabled={triggeringOrder || busy || !enabled}
               onClick={() => void handleRunOrderNow()}
-              className="h-10 px-4 text-sm font-medium gap-2 border-primary/40 bg-primary/5 hover:bg-primary/10 text-primary rounded-xl"
+              className="h-9 px-3 text-xs font-medium gap-1.5 border-primary/40 bg-primary/5 hover:bg-primary/10 text-primary rounded-lg"
               title="Trigger an automated order run immediately"
             >
               {triggeringOrder ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Play className="h-4 w-4 fill-current" />
+                <Play className="h-3.5 w-3.5 fill-current" />
               )}
               Run Order Now
             </Button>
@@ -147,10 +146,10 @@ export function AutomationHeader({
                 size="sm"
                 disabled={busy}
                 onClick={() => void handleToggle(false)}
-                className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive h-10 px-4 text-sm font-medium gap-2 rounded-xl"
+                className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive h-9 px-3 text-xs font-medium gap-1.5 rounded-lg"
               >
-                <PauseCircle className="h-4 w-4" />
-                Pause Automation
+                <PauseCircle className="h-3.5 w-3.5" />
+                Pause
               </Button>
             ) : (
               <Button
@@ -158,24 +157,24 @@ export function AutomationHeader({
                 size="sm"
                 disabled={busy}
                 onClick={() => void handleToggle(true)}
-                className="h-10 px-4 text-sm font-medium gap-2 rounded-xl"
+                className="h-9 px-3 text-xs font-medium gap-1.5 rounded-lg"
               >
-                <PlayCircle className="h-4 w-4" />
-                Enable Automation
+                <PlayCircle className="h-3.5 w-3.5" />
+                Enable
               </Button>
             )}
 
             {/* Super Admin Cloud Worker Link */}
             {isSuperAdmin && (
               <Button
-                variant="outline"
+                variant="ghost"
                 size="sm"
                 asChild
-                className="h-10 px-4 text-sm font-medium gap-2 border-border/80 bg-muted/40 hover:bg-muted text-foreground rounded-xl"
+                className="h-9 px-2.5 text-xs font-medium gap-1.5 text-muted-foreground hover:text-foreground rounded-lg"
                 title="Super Admin: Google Cloud Worker & Scheduler Controls"
               >
                 <Link href="/admin/worker">
-                  <Cpu className="h-4 w-4 text-primary" />
+                  <Cpu className="h-3.5 w-3.5 text-primary" />
                   <span>Cloud Worker</span>
                 </Link>
               </Button>
@@ -186,51 +185,36 @@ export function AutomationHeader({
 
       {/* Schedule / Cooldown Status Strip */}
       {isCooldownActive && formattedUnlockLabel ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-warning/25 bg-warning/5 p-4 sm:p-5 text-sm text-foreground shadow-xs">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-warning/15 text-warning dark:text-warning shrink-0">
-              <Clock className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="font-semibold text-foreground text-sm sm:text-base">
-                Next eligible run: {formattedUnlockLabel}
-              </p>
-              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                Waiting for {nextRun?.accountLabel} portal cooldown
-              </p>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/25 bg-warning/5 px-3.5 py-2 text-xs text-foreground">
+          <div className="flex items-center gap-2">
+            <Clock className="h-3.5 w-3.5 text-warning shrink-0" />
+            <span className="font-medium">Next run: {formattedUnlockLabel}</span>
+            <span className="text-muted-foreground">· {nextRun?.accountLabel} cooldown</span>
           </div>
-          <Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning dark:text-warning text-xs font-medium px-3 py-1 self-start sm:self-auto">
-            Cooldown active
+          <Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning text-[11px] font-medium py-0">
+            Cooldown
           </Badge>
         </div>
       ) : !enabled ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-warning/25 bg-warning/5 p-4 sm:p-5 text-sm text-foreground shadow-xs">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-warning/15 text-warning dark:text-warning shrink-0">
-              <PauseCircle className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="font-semibold text-foreground text-sm sm:text-base">Automation is paused</p>
-              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">Scheduled orders are suspended until resumed.</p>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/25 bg-warning/5 px-3.5 py-2 text-xs text-foreground">
+          <div className="flex items-center gap-2">
+            <PauseCircle className="h-3.5 w-3.5 text-warning shrink-0" />
+            <span className="font-medium">Automation paused</span>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void handleToggle(true)} className="h-9 px-3.5 text-xs font-medium bg-card rounded-xl">
+          <Button variant="outline" size="sm" onClick={() => void handleToggle(true)} className="h-7 px-2.5 text-xs bg-card rounded-lg">
             Resume
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-border/80 bg-muted/20 px-5 py-3.5 text-sm text-muted-foreground">
-          <div className="flex items-center gap-3">
-            <span className="flex h-2.5 w-2.5 rounded-full bg-primary shrink-0" />
-            <span className="font-medium text-foreground text-sm sm:text-base">
-              Automation active
-            </span>
-            <span className="text-muted-foreground text-xs sm:text-sm">•</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
+            <span className="font-medium text-foreground">Active</span>
+            <span>·</span>
             {nextRun?.reason === 'ready_now' ? (
               eligibleCount > 1 ? (
-                <span className="text-xs sm:text-sm text-muted-foreground inline-flex items-center gap-1 flex-wrap">
-                  <span>Ready to order (</span>
+                <span className="inline-flex items-center gap-1 flex-wrap">
+                  <span>Ready (</span>
                   <TooltipProvider delayDuration={150}>
                     <Tooltip>
                       <TooltipTrigger asChild>
@@ -238,7 +222,7 @@ export function AutomationHeader({
                           type="button"
                           className="inline text-primary font-medium underline underline-offset-2 hover:text-primary/80 transition-colors cursor-pointer p-0 bg-transparent border-0"
                         >
-                          {eligibleCount} Accounts
+                          {eligibleCount} accounts
                         </button>
                       </TooltipTrigger>
                       <TooltipContent
@@ -265,20 +249,18 @@ export function AutomationHeader({
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
-                  <span>are eligible)</span>
+                  <span>eligible)</span>
                 </span>
               ) : (
-                <span className="text-xs sm:text-sm text-muted-foreground">
-                  Ready to order ({eligibleAccounts[0]?.label || nextRun.accountLabel || 'Account'} is eligible)
+                <span>
+                  Ready ({eligibleAccounts[0]?.label || nextRun.accountLabel || 'Account'})
                 </span>
               )
             ) : (
-              <span className="text-xs sm:text-sm text-muted-foreground">
-                Scheduled daily at 02:00 AM IST
-              </span>
+              <span>Daily at 02:00 AM IST</span>
             )}
           </div>
-          <span className="text-xs sm:text-sm text-muted-foreground">Max 1 order / account / 24h</span>
+          <span>1 order / account / 24h</span>
         </div>
       )}
 

@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/layout/empty-state';
 import { messageFor } from '@/components/holders/form-kit';
 import type { QueueItemView } from '@/domain/ordering-queue';
@@ -382,25 +381,16 @@ export function OrderQueueSection({
     .reduce((sum, i) => sum + i.cashValue, 0);
 
   return (
-    <div className="space-y-5">
-      {/* 1. Header: Section title, description & stats */}
-      <div className="space-y-1">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
-            Order Queue
-          </h2>
-          <Badge variant="secondary" className="text-xs font-semibold px-2 py-0.5">
-            {displayedItems.length} {displayedItems.length === 1 ? 'voucher' : 'vouchers'}
-          </Badge>
-          {totalValue > 0 && (
-            <Badge className="bg-primary/10 text-primary dark:text-primary border border-primary/20 text-xs font-semibold px-2 py-0.5">
-              ₹{Math.round(totalValue)} queued
-            </Badge>
-          )}
-        </div>
-        <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-2xl">
-          The worker orders these vouchers top-to-bottom, one per account every 24h. Reorder, skip, or pick a benefit option.
-        </p>
+    <div className="space-y-3">
+      {/* Compact queue summary */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <h2 className="text-sm font-semibold text-foreground">
+          Order Queue
+        </h2>
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {displayedItems.length} {displayedItems.length === 1 ? 'voucher' : 'vouchers'}
+          {totalValue > 0 ? ` · ₹${Math.round(totalValue)} queued` : ''}
+        </span>
       </div>
 
       {actionError && (

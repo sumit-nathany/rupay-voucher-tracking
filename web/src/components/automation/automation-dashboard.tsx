@@ -62,52 +62,54 @@ export function AutomationDashboard({
   }
 
   const enabledCount = queue.filter((i) => i.enabled).length;
+  const queueBadgeLabel =
+    enabledCount === queue.length ? String(queue.length) : `${enabledCount}/${queue.length}`;
 
   return (
-    <div className="space-y-6 sm:space-y-8">
+    <div className="space-y-4">
       {/* Actionable alerts (only visible when action is required) */}
       <AttentionSection attention={attention} onNavigate={handleNavigate} />
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as TabValue)} className="space-y-6 sm:space-y-8">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as TabValue)} className="space-y-4">
         <div className="flex items-center justify-between gap-4">
-          <TabsList className="bg-muted/50 p-1.5 h-auto sm:h-12 rounded-2xl gap-1.5 border border-border/60 flex flex-wrap sm:inline-flex w-full sm:w-auto">
+          <TabsList className="bg-muted/60 p-1 rounded-lg gap-1 flex flex-wrap sm:inline-flex w-full sm:w-auto">
             <TabsTrigger
               value="queue"
-              className="gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-xl"
+              className="gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md"
             >
-              <ListOrdered className="h-4 w-4 text-muted-foreground" />
+              <ListOrdered className="h-3.5 w-3.5 text-muted-foreground" />
               <span>Order Queue</span>
-              <Badge variant="secondary" className="ml-1 px-2 py-0 text-xs font-semibold">
-                {enabledCount}
-              </Badge>
+              <span className="tabular-nums text-[11px] text-muted-foreground">
+                {queueBadgeLabel}
+              </span>
             </TabsTrigger>
 
             <TabsTrigger
               value="activity"
-              className="gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-xl"
+              className="gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md"
             >
-              <History className="h-4 w-4 text-muted-foreground" />
+              <History className="h-3.5 w-3.5 text-muted-foreground" />
               <span>Activity</span>
               {uncertainCount > 0 ? (
-                <Badge variant="destructive" className="ml-1 px-2 py-0 text-xs font-medium">
+                <Badge variant="destructive" className="ml-0.5 px-1.5 py-0 text-[10px] font-medium">
                   {uncertainCount}
                 </Badge>
               ) : (
-                <Badge variant="secondary" className="ml-1 px-2 py-0 text-xs font-medium">
+                <span className="tabular-nums text-[11px] text-muted-foreground">
                   {attempts.length}
-                </Badge>
+                </span>
               )}
             </TabsTrigger>
 
             <TabsTrigger
               value="setup"
-              className="gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-xl"
+              className="gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md"
             >
-              <KeyRound className="h-4 w-4 text-muted-foreground" />
+              <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
               <span>Setup & Channels</span>
-              <Badge variant="secondary" className="ml-1 px-2 py-0 text-xs font-medium">
+              <span className="tabular-nums text-[11px] text-muted-foreground">
                 {accounts.length}
-              </Badge>
+              </span>
             </TabsTrigger>
           </TabsList>
         </div>

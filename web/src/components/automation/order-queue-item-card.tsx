@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -9,6 +9,7 @@ import {
   ArrowUpToLine,
   Calendar,
   CheckCircle2,
+  ChevronDown,
   Clock,
   CreditCard,
   KeyRound,
@@ -144,6 +145,7 @@ export function OrderQueueItemCard({
   const isUrgent = item.daysRemaining <= 7;
   const hasOptions = item.availableOptions.length > 0;
   const optionNeeded = hasOptions && !item.chosenOptionId;
+  const [expanded, setExpanded] = useState(optionNeeded && item.enabled);
 
   // Mapped accounts for this card
   const mappedAccounts = (item.suggestedAccounts || []).filter((a) => a.isMapped);
@@ -163,19 +165,19 @@ export function OrderQueueItemCard({
   return (
     <div
       className={cn(
-        'relative flex flex-col gap-3 p-4 sm:p-5 rounded-2xl border transition-all shadow-xs',
+        'relative flex flex-col gap-2.5 p-3.5 rounded-xl border transition-all',
         item.enabled
           ? isGlobalFirst
-            ? 'bg-primary/[0.03] border-primary/40 ring-1 ring-primary/20'
+            ? 'bg-primary/[0.025] border-primary/35'
             : 'bg-card border-border/80 hover:border-border'
-          : 'bg-muted/20 border-dashed border-border/60 opacity-60',
+          : 'bg-muted/20 border-dashed border-border/60 opacity-65',
       )}
     >
-      {/* Row 1: Position, Benefit Details, and Active Switch */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0 flex-1">
+      {/* Row 1: Position, Benefit Details, Expand & Skip Switch */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           {/* Position Badge & Controls */}
-          <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+          <div className="flex items-center gap-1 shrink-0">
             <div className="flex flex-col items-center justify-center -space-y-0.5">
               <Button
                 variant="ghost"
@@ -213,9 +215,9 @@ export function OrderQueueItemCard({
 
             <div
               className={cn(
-                'flex items-center justify-center h-8 min-w-8 px-2 rounded-xl font-bold text-xs sm:text-sm tracking-tight',
+                'flex items-center justify-center h-7 min-w-7 px-1.5 rounded-lg font-semibold text-xs tabular-nums',
                 isGlobalFirst && item.enabled
-                  ? 'bg-primary text-primary-foreground shadow-2xs'
+                  ? 'bg-primary text-primary-foreground'
                   : 'bg-muted text-muted-foreground',
               )}
               title={`Queue position #${item.position}`}
@@ -225,60 +227,52 @@ export function OrderQueueItemCard({
           </div>
 
           {/* Benefit Details & Title */}
-          <div className="min-w-0 flex-1 space-y-1">
+          <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex items-center gap-2 flex-wrap">
-              {item.benefitType && (
-                <Badge variant="outline" className="text-xs font-semibold shrink-0 bg-muted/40">
-                  {item.benefitType}
-                </Badge>
-              )}
-
-              <span className="font-semibold text-sm sm:text-base text-foreground truncate">
+              <span className="font-semibold text-sm text-foreground truncate">
                 {item.benefitProvider
                   ? `${item.benefitProvider} - ${item.exactBenefit}`
                   : item.exactBenefit}
               </span>
-
               {item.cashValue > 0 && (
-                <span className="text-xs font-semibold text-primary dark:text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md shrink-0">
+                <span className="text-xs font-medium tabular-nums text-muted-foreground shrink-0">
                   ₹{Math.round(item.cashValue)}
+                </span>
+              )}
+              {optionNeeded && item.enabled && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warning">
+                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                  Choice required
                 </span>
               )}
             </div>
 
-            {/* Card & Expiry Meta Line */}
-            <div className="flex items-center gap-x-3 gap-y-1 text-xs text-muted-foreground flex-wrap">
-              <span className="flex items-center gap-1 font-medium text-foreground/80">
-                <CreditCard className="h-3.5 w-3.5 text-muted-foreground" />
+            <div className="flex items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground flex-wrap">
+              <span className="flex items-center gap-1">
+                <CreditCard className="h-3 w-3" />
                 <span>{item.cardName} ••{item.cardLast4} · {item.holderName}</span>
               </span>
-
-              <span
-                className={cn(
-                  'flex items-center gap-1',
-                  isUrgent ? 'text-warning dark:text-warning font-semibold' : '',
-                )}
-              >
-                <Calendar className="h-3.5 w-3.5" />
-                <span>
-                  Expires {item.orderDeadline} ({item.daysRemaining}d left)
-                </span>
+              <span className={cn('flex items-center gap-1 tabular-nums', isUrgent && 'text-warning font-medium')}>
+                <Calendar className="h-3 w-3" />
+                <span>{item.orderDeadline} ({item.daysRemaining}d)</span>
               </span>
-
-              {!item.enabled && (
-                <Badge variant="outline" className="text-[10px] text-muted-foreground py-0">
-                  Skipped
-                </Badge>
-              )}
             </div>
           </div>
         </div>
 
-        {/* Toggle Active Switch (Top Right) */}
-        <div className="flex items-center gap-2 shrink-0 pt-0.5">
-          <span className="text-xs text-muted-foreground hidden sm:inline font-medium">
-            {item.enabled ? 'Active' : 'Skipped'}
-          </span>
+        {/* Right Controls: Expand options + Skip switch */}
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <span className="hidden sm:inline">{expanded ? 'Hide' : 'Options'}</span>
+            <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-180')} />
+          </Button>
           <button
             type="button"
             role="switch"
@@ -286,7 +280,7 @@ export function OrderQueueItemCard({
             disabled={isPending}
             onClick={() => onToggleEnabled(item.instanceId, !item.enabled)}
             className={cn(
-              'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+              'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
               item.enabled ? 'bg-primary' : 'bg-muted-foreground/30',
             )}
             title={item.enabled ? 'Click to skip this voucher' : 'Click to enable this voucher in queue'}
@@ -294,109 +288,87 @@ export function OrderQueueItemCard({
             <span
               aria-hidden="true"
               className={cn(
-                'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-2xs ring-0 transition duration-200 ease-in-out',
-                item.enabled ? 'translate-x-5' : 'translate-x-0',
+                'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-2xs ring-0 transition duration-200 ease-in-out',
+                item.enabled ? 'translate-x-4' : 'translate-x-0',
               )}
             />
           </button>
         </div>
       </div>
 
-      {/* Row 2: Actions & Redemption Controls (Clean, Compact, No Clutter) */}
-      <div className="pt-2.5 border-t border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 flex-wrap">
-        {/* Pick-One Category Option Selector */}
-        {hasOptions ? (
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-muted-foreground font-medium shrink-0">Offer:</span>
-            <div className="min-w-[210px] max-w-sm">
-              <Select
-                value={item.chosenOptionId ?? ''}
-                onValueChange={(val) => onSelectOption(item.instanceId, val)}
-                disabled={!item.enabled || isPending}
-              >
-                <SelectTrigger
-                  className="h-8 text-xs rounded-xl border-border/80 bg-card font-medium"
-                  aria-label={`Pick ${item.benefitType || 'benefit'} option`}
+      {/* Expandable Row 2: Offer & Account controls */}
+      {expanded && (
+        <div className="pt-2.5 border-t border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 flex-wrap">
+          {hasOptions ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs text-muted-foreground font-medium shrink-0">Offer:</span>
+              <div className="min-w-[200px] max-w-sm">
+                <Select
+                  value={item.chosenOptionId ?? ''}
+                  onValueChange={(val) => onSelectOption(item.instanceId, val)}
+                  disabled={!item.enabled || isPending}
                 >
-                  <SelectValue placeholder={`Pick ${item.benefitType || 'benefit'} option...`} />
-                </SelectTrigger>
-                <SelectContent className="rounded-xl">
-                  {item.availableOptions.map((opt) => (
-                    <SelectItem key={opt.id} value={opt.id} className="text-xs">
-                      {opt.provider} - {opt.offerName}
-                      {opt.cashValue ? ` (₹${Math.round(opt.cashValue)})` : ''}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                  <SelectTrigger
+                    className="h-8 text-xs rounded-lg border-border/80 bg-background font-medium"
+                    aria-label={`Pick ${item.benefitType || 'benefit'} option`}
+                  >
+                    <SelectValue placeholder={`Pick ${item.benefitType || 'benefit'} option...`} />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    {item.availableOptions.map((opt) => (
+                      <SelectItem key={opt.id} value={opt.id} className="text-xs">
+                        {opt.provider} - {opt.offerName}
+                        {opt.cashValue ? ` (₹${Math.round(opt.cashValue)})` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            {optionNeeded ? (
-              <span className="flex items-center gap-1 text-[11px] text-warning dark:text-warning font-medium">
-                <AlertTriangle className="h-3 w-3 shrink-0" />
-                Choice required
+          ) : (
+            <div />
+          )}
+
+          <div className="flex items-center gap-2 flex-wrap ml-auto sm:ml-0">
+            <span className="text-xs text-muted-foreground font-medium flex items-center gap-1 shrink-0">
+              <KeyRound className="h-3.5 w-3.5 text-primary" />
+              Account:
+            </span>
+            <select
+              value={item.chosenPortalAccountId || ''}
+              onChange={(e) => onSelectAccount(item.instanceId, e.target.value || null)}
+              className="h-8 text-xs rounded-lg border border-input bg-background px-2.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+            >
+              <option value="">
+                Auto ({activeAccount?.accountLabel || 'First eligible'})
+              </option>
+              {eligibleMappedAccounts.map((acc) => {
+                const statusLabel =
+                  acc.status === 'ready'
+                    ? 'Ready'
+                    : acc.status === 'cooldown'
+                    ? 'Cooldown'
+                    : acc.status === 'conflict'
+                    ? 'Used this period'
+                    : acc.status === 'missing_details'
+                    ? 'Missing CVV'
+                    : acc.status;
+                return (
+                  <option key={acc.accountId} value={acc.accountId}>
+                    {acc.accountLabel} ({statusLabel})
+                  </option>
+                );
+              })}
+            </select>
+            {activeStatusBadge}
+            {mappedAccounts.length > 1 && (
+              <span className="text-[11px] text-muted-foreground/75">
+                {mappedAccounts.length} mapped
               </span>
-            ) : (
-              item.chosenOptionName && (
-                <span className="flex items-center gap-1 text-[11px] text-primary dark:text-primary">
-                  <CheckCircle2 className="h-3 w-3" />
-                  Selected
-                </span>
-              )
             )}
           </div>
-        ) : (
-          <div />
-        )}
-
-        {/* RuPay Account Redemption Selector */}
-        <div className="flex items-center gap-2 flex-wrap ml-auto sm:ml-0">
-          <span className="text-xs text-muted-foreground font-medium flex items-center gap-1.5 shrink-0">
-            <KeyRound className="h-3.5 w-3.5 text-primary" />
-            Redeem with:
-          </span>
-
-          <select
-            value={item.chosenPortalAccountId || ''}
-            onChange={(e) => onSelectAccount(item.instanceId, e.target.value || null)}
-            className="h-8 text-xs rounded-xl border border-input bg-card px-2.5 py-1 text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
-          >
-            <option value="">
-              Auto-select ({activeAccount?.accountLabel || 'First eligible'})
-            </option>
-            {eligibleMappedAccounts.map((acc) => {
-              const statusLabel =
-                acc.status === 'ready'
-                  ? 'Ready'
-                  : acc.status === 'cooldown'
-                  ? 'Cooldown'
-                  : acc.status === 'conflict'
-                  ? 'Used this period'
-                  : acc.status === 'missing_details'
-                  ? 'Missing CVV'
-                  : acc.status;
-              return (
-                <option key={acc.accountId} value={acc.accountId}>
-                  {acc.accountLabel} ({statusLabel})
-                </option>
-              );
-            })}
-          </select>
-
-          {item.chosenPortalAccountId && (
-            <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/20 shrink-0 font-medium">
-              Explicit
-            </Badge>
-          )}
-
-          {activeStatusBadge}
-
-          {mappedAccounts.length > 1 && (
-            <span className="text-[11px] text-muted-foreground/70 hidden md:inline">
-              ({mappedAccounts.length} mapped)
-            </span>
-          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

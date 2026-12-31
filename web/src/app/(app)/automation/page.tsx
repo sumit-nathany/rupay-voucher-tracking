@@ -30,12 +30,8 @@ export default async function AutomationPage() {
     unstable_rethrow(err);
     console.error('[automation] page load failed:', err);
     return (
-      <ContentStage className="max-w-5xl space-y-8 sm:space-y-10 p-6 sm:p-10 [.nav-unpinned_&]:max-w-6xl [.nav-unpinned_&]:2xl:max-w-7xl">
-        <PageHeader
-          eyebrow="Ordering"
-          title="RuPay Automation"
-          description="Automated portal ordering status, accounts, and priority queue."
-        />
+      <ContentStage className="space-y-4">
+        <PageHeader title="Automation" />
         <ErrorPanel message={sanitizeErrorMessage(err, 'Could not load automation dashboard.')} />
       </ContentStage>
     );
@@ -80,7 +76,7 @@ export default async function AutomationPage() {
     ) || dashboard.attempts.some((att) => att.state === 'uncertain');
 
   return (
-    <ContentStage className="max-w-5xl space-y-8 sm:space-y-10 p-6 sm:p-10 [.nav-unpinned_&]:max-w-6xl [.nav-unpinned_&]:2xl:max-w-7xl">
+    <ContentStage className="space-y-4">
       <AutomationHeader
         enabled={dashboard.settings.enabled}
         hasAttentionAccounts={hasAttentionAccounts}
