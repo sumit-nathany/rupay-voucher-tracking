@@ -51,21 +51,13 @@ export default async function InboxPage() {
     <ContentStage className="space-y-4">
       <PageHeader
         title="Email Inbox"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <ForwardingSettingsSheet initialMailbox={workspaceMailbox} />
-            <Button variant="ghost" size="sm" asChild className="text-muted-foreground hover:text-foreground">
-              <Link href="/accounts">Per-account setup</Link>
-            </Button>
-          </div>
-        }
+        actions={<ForwardingSettingsSheet initialMailbox={workspaceMailbox} />}
       />
 
       {items.length === 0 ? (
         <EmptyState
           title="Inbox is clear"
           description="No forwarded order confirmations or voucher emails need review."
-          action={<ForwardingSettingsSheet initialMailbox={workspaceMailbox} />}
         />
       ) : (
         <ReviewQueue items={items} />

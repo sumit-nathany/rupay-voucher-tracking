@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import * as React from 'react';
 import { Settings2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,14 @@ export function ForwardingSettingsSheet({
           initialMailbox={initialMailbox}
           showInboxLink={false}
         />
+        <div className="mt-4 border-t border-border/60 pt-3">
+          <Link
+            href="/accounts"
+            className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-2"
+          >
+            Configure per-account forwarding →
+          </Link>
+        </div>
       </SheetContent>
     </Sheet>
   );

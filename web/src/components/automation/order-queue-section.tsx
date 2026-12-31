@@ -29,7 +29,7 @@ import {
 } from './order-queue-filters';
 import { OrderQueueItemCard } from './order-queue-item-card';
 
-const DEFAULT_PAGE_SIZE = 5;
+const DEFAULT_PAGE_SIZE = 12;
 
 export interface OrderQueueSectionProps {
   initialQueue: QueueItemView[];
@@ -383,10 +383,7 @@ export function OrderQueueSection({
   return (
     <div className="space-y-3">
       {/* Compact queue summary */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <h2 className="text-sm font-semibold text-foreground">
-          Order Queue
-        </h2>
+      <div className="flex items-center justify-end gap-2 flex-wrap">
         <span className="text-xs tabular-nums text-muted-foreground">
           {displayedItems.length} {displayedItems.length === 1 ? 'voucher' : 'vouchers'}
           {totalValue > 0 ? ` · ₹${Math.round(totalValue)} queued` : ''}
@@ -494,6 +491,7 @@ export function OrderQueueSection({
             <OrderQueueItemCard
               key={item.instanceId}
               item={item}
+              hideCardMeta={selectedCardId !== 'all'}
               isFirstInDisplay={index === 0}
               isLastInDisplay={index === displayedItems.length - 1}
               isPending={isPending}

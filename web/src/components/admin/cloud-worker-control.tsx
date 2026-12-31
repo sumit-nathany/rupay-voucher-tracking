@@ -444,13 +444,13 @@ export function CloudWorkerControl({
         )}
       </div>
 
-      {/* Compact CLI streaming note */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/20 px-4 py-2.5 text-xs">
-        <span className="flex items-center gap-1.5 text-muted-foreground">
-          <Terminal className="h-3.5 w-3.5 text-primary" />
-          Live CLI logs:
+      {/* Subtle CLI streaming note */}
+      <div className="flex flex-wrap items-center justify-end gap-2 px-1 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1">
+          <Terminal className="h-3 w-3" />
+          Live logs:
         </span>
-        <code className="rounded bg-zinc-950 px-2.5 py-1 font-mono text-[11px] text-zinc-200">
+        <code className="rounded bg-muted px-2 py-0.5 font-mono text-[11px] text-foreground">
           ./worker/infra/logs.sh -f
         </code>
       </div>

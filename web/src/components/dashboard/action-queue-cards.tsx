@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Clock, Package, Ticket } from 'lucide-react';
+import { Clock, Package, Ticket } from 'lucide-react';
 import type { DashboardSummary } from '@/domain/instance-queries';
 import type { ViewedPeriod } from '@/lib/periods';
 import { cn } from '@/lib/utils';
@@ -66,7 +66,6 @@ export function ActionQueueCards({ view, s }: { view: ViewedPeriod; s: Dashboard
                 </span>
               </div>
             </div>
-            <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground/50 transition-all group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden />
           </Link>
         );
       })}

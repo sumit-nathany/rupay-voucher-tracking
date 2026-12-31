@@ -66,7 +66,12 @@ export function StatusBadge({
         </Badge>
       );
     case 'Not Ordered':
-      return <Badge variant="outline" className={className}>Not ordered</Badge>;
+      return (
+        <span className={cn('inline-flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap', className)}>
+          <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/45" aria-hidden />
+          Not ordered
+        </span>
+      );
     case 'Ordered but Coupon not received':
       return <Badge variant="warning" className={className}>Ordered, awaiting coupon</Badge>;
     case 'Coupon Received':

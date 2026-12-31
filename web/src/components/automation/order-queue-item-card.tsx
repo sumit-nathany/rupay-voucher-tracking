@@ -29,6 +29,7 @@ import type { AccountSuggestion, QueueItemView } from '@/domain/ordering-queue';
 
 export interface OrderQueueItemCardProps {
   item: QueueItemView;
+  hideCardMeta?: boolean;
   isFirstInDisplay: boolean;
   isLastInDisplay: boolean;
   isPending: boolean;
@@ -132,6 +133,7 @@ function renderActiveStatusBadge(
 
 export function OrderQueueItemCard({
   item,
+  hideCardMeta = false,
   isFirstInDisplay,
   isLastInDisplay,
   isPending,
@@ -248,10 +250,12 @@ export function OrderQueueItemCard({
             </div>
 
             <div className="flex items-center gap-x-2.5 gap-y-0.5 text-xs text-muted-foreground flex-wrap">
-              <span className="flex items-center gap-1">
-                <CreditCard className="h-3 w-3" />
-                <span>{item.cardName} ••{item.cardLast4} · {item.holderName}</span>
-              </span>
+              {!hideCardMeta && (
+                <span className="flex items-center gap-1">
+                  <CreditCard className="h-3 w-3" />
+                  <span>{item.cardName} ••{item.cardLast4} · {item.holderName}</span>
+                </span>
+              )}
               <span className={cn('flex items-center gap-1 tabular-nums', isUrgent && 'text-warning font-medium')}>
                 <Calendar className="h-3 w-3" />
                 <span>{item.orderDeadline} ({item.daysRemaining}d)</span>

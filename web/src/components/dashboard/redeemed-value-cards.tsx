@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Banknote } from 'lucide-react';
+import { Banknote } from 'lucide-react';
 import type { DashboardSummary } from '@/domain/instance-queries';
 import {
   benefitsRedeemedThisQuarterHref,
@@ -32,7 +32,6 @@ export function RedeemedValueCards({ s, today }: { s: DashboardSummary; today: s
                 <Banknote className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
                 Redeemed this quarter
               </span>
-              <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/60 transition-all group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden />
             </div>
             <div className="flex flex-wrap items-baseline gap-2.5">
               <p className="font-sans text-3xl sm:text-4xl font-semibold tracking-tight leading-none tabular-nums text-foreground">
@@ -68,7 +67,6 @@ export function RedeemedValueCards({ s, today }: { s: DashboardSummary; today: s
               <p className="text-xs font-medium text-muted-foreground">
                 Redeemed this year
               </p>
-              <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/60 transition-all group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden />
             </div>
             <p className="font-sans text-2xl sm:text-3xl font-semibold tracking-tight leading-tight tabular-nums text-foreground">
               {formatINR(s.redeemedThisYear)}

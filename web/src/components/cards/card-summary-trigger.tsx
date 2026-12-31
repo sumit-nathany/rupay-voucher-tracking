@@ -25,6 +25,7 @@ function bankStyle(name: string): { short: string; gradient: string } {
   if (upper.includes('ICICI')) return { short: 'ICICI', gradient: 'from-[#4A2311] via-[#9A3412] to-[#2B140A]' };
   if (upper.includes('KOTAK')) return { short: 'KOTAK', gradient: 'from-[#1F2937] via-[#374151] to-[#111827]' };
   if (upper.includes('BOB') || upper.includes('BARODA')) return { short: 'BOB', gradient: 'from-[#134E4A] via-[#0F766E] to-[#0A2E2B]' };
+  if (upper.includes('BOI') || upper.includes('BANK OF INDIA')) return { short: 'BOI', gradient: 'from-[#1E293B] via-[#334155] to-[#0F172A]' };
   if (upper.includes('INDUS')) return { short: 'INDUS', gradient: 'from-[#3B1D38] via-[#6B2158] to-[#231021]' };
   if (upper.includes('AU ')) return { short: 'AU', gradient: 'from-[#3F204F] via-[#6D28D9] to-[#261133]' };
   if (upper.includes('YES')) return { short: 'YES', gradient: 'from-[#172554] via-[#1E40AF] to-[#0F172A]' };
@@ -44,7 +45,6 @@ export const CardSummaryTrigger = React.forwardRef<HTMLButtonElement, CardSummar
     const last4 = card.lastDigits?.trim();
     const holderPrefix = label.includes('•') ? label.split('•')[0].trim() : label;
     const hasExceptionBadge =
-      card.active === false ||
       card.automationEnabled === false ||
       card.paymentDetailsCorrupted ||
       bankCardType?.curationStatus === 'uncurated' ||
@@ -75,7 +75,14 @@ export const CardSummaryTrigger = React.forwardRef<HTMLButtonElement, CardSummar
               <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(125deg,rgba(255,255,255,0.18)_0%,transparent_45%,rgba(0,0,0,0.2)_100%)]" />
               <div className="relative z-10 flex items-start justify-between">
                 <span className="text-[11px] font-bold tracking-[0.18em] text-white/90">{bank.short}</span>
-                <span className="text-[11px] font-semibold tracking-wide text-white/80">RuPay</span>
+                <div className="flex items-center gap-1.5">
+                  {card.active === false && (
+                    <span className="rounded bg-black/40 px-1.5 py-0.5 text-[10px] font-medium text-white/90">
+                      Inactive
+                    </span>
+                  )}
+                  <span className="text-[11px] font-semibold tracking-wide text-white/80">RuPay</span>
+                </div>
               </div>
               <div className="relative z-10 space-y-0.5">
                 <div className="truncate text-xs text-white/85">{card.displayName}</div>
@@ -104,11 +111,6 @@ export const CardSummaryTrigger = React.forwardRef<HTMLButtonElement, CardSummar
 
               {hasExceptionBadge && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {card.active === false && (
-                    <Badge variant="secondary" className="leading-none text-[11px]">
-                      Inactive
-                    </Badge>
-                  )}
                   {card.automationEnabled === false && (
                     <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning font-normal text-[11px] leading-none flex items-center gap-1">
                       <Pause className="h-2.5 w-2.5" />
