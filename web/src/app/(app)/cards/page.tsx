@@ -71,12 +71,8 @@ export default async function CardsPage({
     unstable_rethrow(err);
     console.error('[cards] page load failed:', err);
     return (
-      <ContentStage className="max-w-3xl [.nav-unpinned_&]:max-w-4xl">
-        <PageHeader
-          eyebrow="Portfolio"
-          title="Cards"
-          description="Physical cards linked to catalog types and holders — benefits flow from here."
-        />
+      <ContentStage className="max-w-3xl">
+        <PageHeader title="Cards" />
         <ErrorPanel message={sanitizeErrorMessage(err, 'Could not load cards.')} />
       </ContentStage>
     );
@@ -127,11 +123,9 @@ export default async function CardsPage({
   });
 
   return (
-    <ContentStage className="max-w-6xl [.nav-unpinned_&]:max-w-7xl">
+    <ContentStage>
       <PageHeader
-        eyebrow="Portfolio"
         title="Cards"
-        description="Physical cards linked to catalog types and holders — benefits flow from here."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <CatalogRequestSheet />
@@ -176,7 +170,7 @@ export default async function CardsPage({
           description="Try clearing your search or switching the card status filter."
         />
       ) : (
-        <CardAccountProvider accounts={accountOptions}><ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <CardAccountProvider accounts={accountOptions}><ul className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visibleCards.map((c) => {
             const t = typeById.get(c.bankCardTypeId);
             const holder = holderById.get(c.holderId);

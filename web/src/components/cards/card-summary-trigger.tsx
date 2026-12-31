@@ -1,13 +1,12 @@
 'use client';
 
 import * as React from 'react';
-import { AlertTriangle, Calendar, ChevronRight, KeyRound, Pause } from 'lucide-react';
+import { AlertTriangle, ChevronRight, KeyRound, Pause } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import type { CardRow } from './card-form';
 import type { CardTypeOption } from './card-type-combobox';
-import { CurationBadge } from './curation-badge';
 import type { CardPortalAccountOption } from './card-detail-sheet';
 
 export interface CardSummaryTriggerProps
@@ -43,6 +42,13 @@ export const CardSummaryTrigger = React.forwardRef<HTMLButtonElement, CardSummar
   ) {
     const bank = bankStyle(`${bankCardType?.displayName ?? ''} ${card.displayName}`);
     const last4 = card.lastDigits?.trim();
+    const holderPrefix = label.includes('•') ? label.split('•')[0].trim() : label;
+    const hasExceptionBadge =
+      card.active === false ||
+      card.automationEnabled === false ||
+      card.paymentDetailsCorrupted ||
+      bankCardType?.curationStatus === 'uncurated' ||
+      !bankCardType;
 
     return (
       <button
@@ -56,12 +62,12 @@ export const CardSummaryTrigger = React.forwardRef<HTMLButtonElement, CardSummar
         {...buttonProps}
       >
         <Card className="h-full overflow-hidden border border-border/75 transition-all hover:border-foreground/25 hover:shadow-sm">
-          <CardContent className="flex h-full flex-col gap-3.5 p-3.5">
+          <CardContent className="flex h-full flex-col gap-3 p-3">
             {/* Tactile mini card face */}
             <div
               aria-hidden
               className={cn(
-                'relative flex h-28 flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-4 text-white shadow-sm transition-transform duration-200 group-hover:-translate-y-0.5',
+                'relative flex h-28 flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-3.5 text-white shadow-sm transition-transform duration-200 group-hover:-translate-y-0.5',
                 bank.gradient,
                 card.active === false && 'opacity-65 grayscale-[35%]',
               )}
@@ -72,65 +78,61 @@ export const CardSummaryTrigger = React.forwardRef<HTMLButtonElement, CardSummar
                 <span className="text-[11px] font-semibold tracking-wide text-white/80">RuPay</span>
               </div>
               <div className="relative z-10 space-y-0.5">
-                <div className="truncate text-xs text-white/80">{card.displayName}</div>
+                <div className="truncate text-xs text-white/85">{card.displayName}</div>
                 <div className="font-mono text-sm font-semibold tracking-widest tabular-nums text-white">
                   {last4 ? `•••• ${last4}` : '•••• ••••'}
                 </div>
               </div>
             </div>
 
-            {/* Metadata & badges */}
-            <div className="flex flex-1 flex-col justify-between gap-2.5 px-0.5">
-              <div className="space-y-1.5">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="min-w-0 truncate text-sm font-semibold leading-snug text-foreground group-hover:text-primary transition-colors">
-                    {label}
-                  </span>
-                  <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden />
+            {/* Minimal L1 footer: holder, account count, exception badges only */}
+            <div className="flex flex-1 flex-col justify-between gap-2 px-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-sm font-semibold leading-snug text-foreground group-hover:text-primary transition-colors">
+                  {holderPrefix}
+                </span>
+                <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                  {linkedAccounts.length > 0 && (
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <KeyRound className="h-3 w-3 opacity-70" aria-hidden />
+                      {linkedAccounts.length}
+                    </span>
+                  )}
+                  <ChevronRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" aria-hidden />
                 </div>
-                {bankCardType && bankCardType.displayName !== card.displayName && (
-                  <p className="truncate text-xs text-muted-foreground">{bankCardType.displayName}</p>
-                )}
-                {!bankCardType && <p className="text-xs text-muted-foreground">Card type no longer listed</p>}
+              </div>
 
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                  {card.active === false ? (
+              {hasExceptionBadge && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {card.active === false && (
                     <Badge variant="secondary" className="leading-none text-[11px]">
                       Inactive
                     </Badge>
-                  ) : (
-                    <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary dark:text-primary font-normal text-[11px] leading-none">
-                      Active
-                    </Badge>
                   )}
                   {card.automationEnabled === false && (
-                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning dark:text-warning font-normal text-[11px] leading-none flex items-center gap-1">
+                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning font-normal text-[11px] leading-none flex items-center gap-1">
                       <Pause className="h-2.5 w-2.5" />
                       Paused
                     </Badge>
                   )}
                   {card.paymentDetailsCorrupted && (
-                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning dark:text-warning font-normal text-[11px] leading-none flex items-center gap-1">
+                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning font-normal text-[11px] leading-none flex items-center gap-1">
                       <AlertTriangle className="h-3 w-3" />
                       Re-enter details
                     </Badge>
                   )}
-                  {bankCardType && <CurationBadge status={bankCardType.curationStatus} />}
+                  {bankCardType?.curationStatus === 'uncurated' && (
+                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning font-normal text-[11px] leading-none">
+                      Unverified
+                    </Badge>
+                  )}
+                  {!bankCardType && (
+                    <Badge variant="outline" className="text-[11px] font-normal leading-none text-muted-foreground">
+                      Unlisted type
+                    </Badge>
+                  )}
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
-                <span className="inline-flex items-center gap-1 tabular-nums">
-                  <Calendar className="h-3 w-3 opacity-70" aria-hidden />
-                  since {card.trackingFrom}
-                </span>
-                {linkedAccounts.length > 0 && (
-                  <span className="inline-flex min-w-0 items-center gap-1 truncate font-medium text-primary">
-                    <KeyRound className="h-3 w-3 shrink-0 text-primary/70" aria-hidden />
-                    <span className="truncate">{linkedAccounts.map((a) => a.label).join(', ')}</span>
-                  </span>
-                )}
-              </div>
+              )}
             </div>
           </CardContent>
         </Card>
