@@ -625,4 +625,37 @@ describe('RuPay Select deterministic parsers', () => {
     });
     expect(parsed?.expiryDate).toBeUndefined();
   });
+
+  it('parses manually forwarded Gmail emails when the forwarded header shows truztee.com', () => {
+    const text = [
+      '---------- Forwarded message ---------',
+      'From: RuPay Select <noreply@truztee.com>',
+      'Date: Tue, 29 Dec 2026 at 10:15',
+      'Subject: Booking ID: RUPS-FWD0001 - RuPay Select Confirmation for Example Spa Benefit',
+      '',
+      'Benefit',
+      'Example Spa – Massage',
+      'Reference ID',
+      'RUPS-FWD0001',
+      'Coupon Code',
+      'FWDCODE99',
+      'Valid till 30 Jun 2027',
+    ].join('\n');
+
+    const parsed = runDeterministicParsers({
+      senderDomain: 'gmail.com',
+      subject: 'Fwd: Booking ID: RUPS-FWD0001 - RuPay Select Confirmation for Example Spa Benefit',
+      text,
+    });
+
+    expect(parsed).toEqual({
+      parserId: 'rupay-select-v2',
+      parserVersion: '1',
+      kind: 'voucher_delivery',
+      bookingId: 'RUPS-FWD0001',
+      merchant: 'Example Spa',
+      voucherCode: 'FWDCODE99',
+      expiryDate: '2027-06-30',
+    });
+  });
 });

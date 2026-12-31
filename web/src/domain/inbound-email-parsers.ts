@@ -234,6 +234,14 @@ function isAllowedRuPaySelectSender(senderDomain: string | null): boolean {
   return normalized === 'truztee.com' || normalized.endsWith('.truztee.com');
 }
 
+function hasForwardedRuPaySelectSender(text: string): boolean {
+  return /(?:^|\n)\s*from\s*:[^\n]*@(?:[a-z0-9-]+\.)*truztee\.com\b/i.test(text);
+}
+
+function isRuPaySelectEmail(input: InboundEmailInput): boolean {
+  return isAllowedRuPaySelectSender(input.senderDomain) || hasForwardedRuPaySelectSender(input.text);
+}
+
 function parseDayMonthYearDate(raw: string): string | undefined {
   const match = raw.match(/\b(\d{1,2})[\s-]+([A-Za-z]{3,9}),?[\s-]+(\d{4})\b/);
   if (!match) return undefined;
@@ -519,7 +527,7 @@ const RUPAY_SELECT_V2_PARSER: DeterministicEmailParser = {
   id: 'rupay-select-v2',
   version: '1',
   parse(input) {
-    if (!isAllowedRuPaySelectSender(input.senderDomain)) {
+    if (!isRuPaySelectEmail(input)) {
       return null;
     }
 
@@ -577,7 +585,7 @@ const RUPAY_SELECT_LEGACY_V1_PARSER: DeterministicEmailParser = {
   id: 'rupay-select-legacy-v1',
   version: '1',
   parse(input) {
-    if (!isAllowedRuPaySelectSender(input.senderDomain)) {
+    if (!isRuPaySelectEmail(input)) {
       return null;
     }
 
