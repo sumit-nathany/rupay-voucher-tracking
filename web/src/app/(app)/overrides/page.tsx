@@ -65,12 +65,8 @@ export default async function OverridesPage({
     unstable_rethrow(err);
     console.error('[overrides] page load failed:', err);
     return (
-      <ContentStage className="max-w-5xl space-y-6 [.nav-unpinned_&]:max-w-6xl [.nav-unpinned_&]:2xl:max-w-7xl">
-        <PageHeader
-          eyebrow="Personal catalog"
-          title="Overrides & Valuations"
-          description="Customize benefit values across all your cards, or add and hide benefits for a specific card."
-        />
+      <ContentStage className="space-y-4">
+        <PageHeader title="Overrides & Valuations" />
         <ErrorPanel message={sanitizeErrorMessage(err, 'Could not load overrides and valuations.')} />
       </ContentStage>
     );
@@ -127,28 +123,28 @@ export default async function OverridesPage({
       .includes(q);
   });
 
+  const hasAnyItem = benefitValues.length > 0 || overrides.length > 0;
+
   return (
-    <ContentStage className="max-w-5xl space-y-6 [.nav-unpinned_&]:max-w-6xl [.nav-unpinned_&]:2xl:max-w-7xl">
-      <PageHeader
-        eyebrow="Personal catalog"
-        title="Overrides & Valuations"
-        description="Customize benefit values across all your cards, or add and hide benefits for a specific card."
-      />
+    <ContentStage className="space-y-4">
+      <PageHeader title="Overrides & Valuations" />
 
-      <ListSearchBar
-        placeholder="Search valuations, card overrides, or card names…"
-        statusLabel="Override filter"
-        statusOptions={[
-          { value: 'all', label: 'All overrides' },
-          { value: 'active', label: 'Enabled' },
-          { value: 'inactive', label: 'Disabled' },
-          { value: 'add', label: 'Added perks' },
-          { value: 'suppress', label: 'Suppressed perks' },
-        ]}
-      />
+      {(hasAnyItem || q || statusFilter !== 'all' || cardFilter) && (
+        <ListSearchBar
+          placeholder="Search valuations, card overrides, or card names…"
+          statusLabel="Override filter"
+          statusOptions={[
+            { value: 'all', label: 'All overrides' },
+            { value: 'active', label: 'Enabled' },
+            { value: 'inactive', label: 'Disabled' },
+            { value: 'add', label: 'Added perks' },
+            { value: 'suppress', label: 'Suppressed perks' },
+          ]}
+        />
+      )}
 
-      <Tabs defaultValue={initialTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-2 max-w-sm sm:max-w-md">
+      <Tabs defaultValue={initialTab} className="space-y-4">
+        <TabsList className="grid w-full grid-cols-2 max-w-xs sm:max-w-sm">
           <TabsTrigger value="values" className="text-xs sm:text-sm">
             Benefit Values ({benefitValues.length})
           </TabsTrigger>
@@ -158,20 +154,18 @@ export default async function OverridesPage({
         </TabsList>
 
         {/* ── Tab 1: Workspace-wide Benefit Valuations ── */}
-        <TabsContent value="values" className="space-y-6 outline-none">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted-foreground leading-relaxed max-w-2xl">
-              Define your own valuation for benefits. This custom value will replace RuPay’s catalog nominal face value across all your cards in dashboard totals and queues.
-            </p>
-            <div className="shrink-0">
+        <TabsContent value="values" className="space-y-4 outline-none">
+          {benefitValues.length > 0 && (
+            <div className="flex justify-end">
               <BenefitValueFormSheet distinctBenefits={distinctBenefits} isSystemAdmin={isSuperAdmin} />
             </div>
-          </div>
+          )}
 
           {benefitValues.length === 0 ? (
             <EmptyState
               title="No custom benefit values"
-              description="All benefits currently follow RuPay's nominal catalog values. Click 'Set Custom Value' to define your own valuation for any benefit."
+              description="Benefits use RuPay's catalog values by default."
+              action={<BenefitValueFormSheet distinctBenefits={distinctBenefits} isSystemAdmin={isSuperAdmin} />}
             />
           ) : filteredBenefitValues.length === 0 ? (
             <EmptyState
@@ -221,22 +215,20 @@ export default async function OverridesPage({
         </TabsContent>
 
         {/* ── Tab 2: Card Specific Overrides (Add / Suppress) ── */}
-        <TabsContent value="cards" className="space-y-6 outline-none">
+        <TabsContent value="cards" className="space-y-4 outline-none">
           <RedundantOverridesBanner matches={redundantMatches} />
 
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted-foreground leading-relaxed max-w-2xl">
-              Add or hide benefits for a specific card without changing the shared catalog for everyone.
-            </p>
-            <div className="shrink-0">
+          {overrides.length > 0 && (
+            <div className="flex justify-end">
               <OverrideFormSheet cards={cardOptions} />
             </div>
-          </div>
+          )}
 
           {overrides.length === 0 ? (
             <EmptyState
               title="No card overrides"
               description="Your cards follow the shared catalog as-is."
+              action={<OverrideFormSheet cards={cardOptions} />}
             />
           ) : filteredOverrides.length === 0 ? (
             <EmptyState
