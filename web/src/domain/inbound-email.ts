@@ -138,9 +138,11 @@ export interface IngestionCtx {
   today: string;
 }
 
+export const WORKSPACE_MAILBOX_LABEL = 'All Accounts (Workspace)';
+
 export interface InboundMailboxView {
   id: string;
-  portalAccountId: string;
+  portalAccountId: string | null;
   portalAccountLabel: string;
   aliasToken: string;
   aliasAddress: string;
@@ -150,8 +152,8 @@ export interface InboundMailboxView {
 
 function toMailboxView(row: {
   id: string;
-  portalAccountId: string;
-  portalAccountLabel: string;
+  portalAccountId: string | null;
+  portalAccountLabel: string | null;
   aliasToken: string;
   status: string;
   createdAt: Date;
@@ -159,7 +161,7 @@ function toMailboxView(row: {
   return {
     id: row.id,
     portalAccountId: row.portalAccountId,
-    portalAccountLabel: row.portalAccountLabel,
+    portalAccountLabel: row.portalAccountLabel ?? WORKSPACE_MAILBOX_LABEL,
     aliasToken: row.aliasToken,
     aliasAddress: formatInboundAliasAddress(row.aliasToken),
     status: row.status as 'active' | 'revoked' | 'rotated',
@@ -203,7 +205,7 @@ export async function listInboundMailboxes(ctx: Ctx): Promise<InboundMailboxView
       createdAt: inboundMailboxes.createdAt,
     })
     .from(inboundMailboxes)
-    .innerJoin(
+    .leftJoin(
       portalAccounts,
       and(
         eq(portalAccounts.id, inboundMailboxes.portalAccountId),
@@ -218,7 +220,121 @@ export async function listInboundMailboxes(ctx: Ctx): Promise<InboundMailboxView
     )
     .orderBy(asc(portalAccounts.label));
 
-  return rows.map(toMailboxView);
+  return rows
+    .map(toMailboxView)
+    .sort((a, b) => {
+      if (a.portalAccountId === null && b.portalAccountId !== null) return -1;
+      if (a.portalAccountId !== null && b.portalAccountId === null) return 1;
+      return a.portalAccountLabel.localeCompare(b.portalAccountLabel);
+    });
+}
+
+export async function getWorkspaceInboundMailbox(ctx: Ctx): Promise<InboundMailboxView | null> {
+  const [row] = await ctx.db
+    .select({
+      id: inboundMailboxes.id,
+      portalAccountId: inboundMailboxes.portalAccountId,
+      aliasToken: inboundMailboxes.aliasToken,
+      status: inboundMailboxes.status,
+      createdAt: inboundMailboxes.createdAt,
+    })
+    .from(inboundMailboxes)
+    .where(
+      and(
+        eq(inboundMailboxes.workspaceId, ctx.workspaceId),
+        isNull(inboundMailboxes.portalAccountId),
+        eq(inboundMailboxes.status, 'active'),
+      ),
+    )
+    .limit(1);
+
+  return row ? toMailboxView({ ...row, portalAccountLabel: WORKSPACE_MAILBOX_LABEL }) : null;
+}
+
+export async function enableWorkspaceInboundMailbox(ctx: Ctx): Promise<InboundMailboxView> {
+  const existing = await getWorkspaceInboundMailbox(ctx);
+  if (existing) {
+    return existing;
+  }
+
+  const [inserted] = await ctx.db
+    .insert(inboundMailboxes)
+    .values({
+      workspaceId: ctx.workspaceId,
+      portalAccountId: null,
+      aliasToken: generateAliasToken(),
+      status: 'active',
+    })
+    .onConflictDoNothing()
+    .returning({
+      id: inboundMailboxes.id,
+      portalAccountId: inboundMailboxes.portalAccountId,
+      aliasToken: inboundMailboxes.aliasToken,
+      status: inboundMailboxes.status,
+      createdAt: inboundMailboxes.createdAt,
+    });
+
+  if (inserted) {
+    return toMailboxView({ ...inserted, portalAccountLabel: WORKSPACE_MAILBOX_LABEL });
+  }
+
+  const winner = await getWorkspaceInboundMailbox(ctx);
+  if (!winner) {
+    throw new Error('Failed to enable workspace inbound mailbox');
+  }
+  return winner;
+}
+
+export async function rotateWorkspaceInboundMailbox(ctx: Ctx): Promise<InboundMailboxView> {
+  const created = await ctx.db.transaction(async (tx) => {
+    const now = new Date();
+    await tx
+      .update(inboundMailboxes)
+      .set({ status: 'rotated', rotatedAt: now })
+      .where(
+        and(
+          eq(inboundMailboxes.workspaceId, ctx.workspaceId),
+          isNull(inboundMailboxes.portalAccountId),
+          eq(inboundMailboxes.status, 'active'),
+        ),
+      );
+
+    const [inserted] = await tx
+      .insert(inboundMailboxes)
+      .values({
+        workspaceId: ctx.workspaceId,
+        portalAccountId: null,
+        aliasToken: generateAliasToken(),
+        status: 'active',
+      })
+      .returning({
+        id: inboundMailboxes.id,
+        portalAccountId: inboundMailboxes.portalAccountId,
+        aliasToken: inboundMailboxes.aliasToken,
+        status: inboundMailboxes.status,
+        createdAt: inboundMailboxes.createdAt,
+      });
+
+    return inserted;
+  });
+
+  return toMailboxView({ ...created, portalAccountLabel: WORKSPACE_MAILBOX_LABEL });
+}
+
+export async function revokeWorkspaceInboundMailbox(ctx: Ctx): Promise<{ revoked: boolean }> {
+  const updated = await ctx.db
+    .update(inboundMailboxes)
+    .set({ status: 'revoked', revokedAt: new Date() })
+    .where(
+      and(
+        eq(inboundMailboxes.workspaceId, ctx.workspaceId),
+        isNull(inboundMailboxes.portalAccountId),
+        eq(inboundMailboxes.status, 'active'),
+      ),
+    )
+    .returning({ id: inboundMailboxes.id });
+
+  return { revoked: updated.length > 0 };
 }
 
 export async function enableInboundMailbox(
@@ -771,14 +887,15 @@ export async function processInboundEmail(
       }
     }
 
-    // Priority 2: candidates on cards actively mapped to mailbox.portalAccountId.
+    // Priority 2: candidates on cards actively mapped to mailbox.portalAccountId,
+    // or across all cards in the workspace when using a workspace-wide mailbox.
     if (candidates.length === 0) {
       const eligibleStatuses =
         parsed.kind === 'order_confirmation'
           ? ['Not Ordered']
           : ['Ordered but Coupon not received', 'Not Ordered'];
 
-      const mappedRows = await tx
+      const baseQuery = tx
         .select({
           id: benefitInstances.id,
           orderStatus: benefitInstances.orderStatus,
@@ -805,16 +922,22 @@ export async function processInboundEmail(
         .innerJoin(
           cards,
           and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, mailbox.workspaceId)),
-        )
-        .innerJoin(
-          portalCardMappings,
-          and(
-            eq(portalCardMappings.cardId, cards.id),
-            eq(portalCardMappings.workspaceId, mailbox.workspaceId),
-            eq(portalCardMappings.portalAccountId, mailbox.portalAccountId),
-            eq(portalCardMappings.active, true),
-          ),
-        )
+        );
+
+      const mappedQuery =
+        mailbox.portalAccountId !== null
+          ? baseQuery.innerJoin(
+              portalCardMappings,
+              and(
+                eq(portalCardMappings.cardId, cards.id),
+                eq(portalCardMappings.workspaceId, mailbox.workspaceId),
+                eq(portalCardMappings.portalAccountId, mailbox.portalAccountId),
+                eq(portalCardMappings.active, true),
+              ),
+            )
+          : baseQuery;
+
+      const mappedRows = await mappedQuery
         .leftJoin(
           cardHolders,
           and(eq(cardHolders.id, cards.holderId), eq(cardHolders.workspaceId, mailbox.workspaceId)),
@@ -982,7 +1105,7 @@ export async function processInboundEmail(
           patch.rupayBookingId = parsed.bookingId.trim();
           fieldsChanged.push('rupayBookingId');
         }
-        if (candidate.portalAccountId !== mailbox.portalAccountId) {
+        if (mailbox.portalAccountId !== null && candidate.portalAccountId !== mailbox.portalAccountId) {
           patch.portalAccountId = mailbox.portalAccountId;
           fieldsChanged.push('portalAccountId');
         }
@@ -1209,7 +1332,7 @@ export interface InboundReviewCandidateView {
 
 export interface InboundReviewItemView {
   id: string;
-  portalAccountId: string;
+  portalAccountId: string | null;
   portalAccountLabel: string;
   receivedAt: string;
   senderDomain: string | null;
@@ -1284,7 +1407,7 @@ export async function listInboundReviewItems(ctx: Ctx): Promise<InboundReviewIte
       reviewReason: inboundMessages.reviewReason,
     })
     .from(inboundMessages)
-    .innerJoin(
+    .leftJoin(
       portalAccounts,
       and(
         eq(portalAccounts.id, inboundMessages.portalAccountId),
@@ -1397,7 +1520,7 @@ export async function listInboundReviewItems(ctx: Ctx): Promise<InboundReviewIte
   return messageRows.map((row) => ({
     id: row.id,
     portalAccountId: row.portalAccountId,
-    portalAccountLabel: row.portalAccountLabel,
+    portalAccountLabel: row.portalAccountLabel ?? WORKSPACE_MAILBOX_LABEL,
     receivedAt: row.receivedAt.toISOString(),
     senderDomain: row.senderDomain,
     subjectRedacted: row.subjectRedacted,
@@ -1508,7 +1631,7 @@ export async function acceptInboundMatch(
           fieldsChanged.push('rupayBookingId');
         }
       }
-      if (instance.portalAccountId == null) {
+      if (instance.portalAccountId == null && msg.portalAccountId != null) {
         patch.portalAccountId = msg.portalAccountId;
         fieldsChanged.push('portalAccountId');
       }
@@ -1531,7 +1654,7 @@ export async function acceptInboundMatch(
         patch.expiryDate = parsed.expiryDate;
         fieldsChanged.push('expiryDate');
       }
-      if (instance.portalAccountId == null) {
+      if (instance.portalAccountId == null && msg.portalAccountId != null) {
         patch.portalAccountId = msg.portalAccountId;
         fieldsChanged.push('portalAccountId');
       }

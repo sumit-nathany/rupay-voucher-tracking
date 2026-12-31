@@ -16,8 +16,11 @@ import {
 } from 'lucide-react';
 import {
   enableInboundMailboxAction,
+  enableWorkspaceInboundMailboxAction,
   revokeInboundMailboxAction,
+  revokeWorkspaceInboundMailboxAction,
   rotateInboundMailboxAction,
+  rotateWorkspaceInboundMailboxAction,
 } from '@/actions/inbound-email';
 import { messageFor } from '@/components/holders/form-kit';
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +30,7 @@ import { sanitizeErrorMessage } from '@/lib/safe-error';
 import { cn } from '@/lib/utils';
 
 export interface AccountForwardingCardProps {
-  portalAccountId: string;
+  portalAccountId?: string | null;
   accountLabel: string;
   initialMailbox: InboundMailboxView | null;
 }
@@ -84,7 +87,9 @@ export function AccountForwardingCard({
     setError(null);
     setFeedback(null);
     try {
-      const created = await enableInboundMailboxAction(portalAccountId);
+      const created = portalAccountId
+        ? await enableInboundMailboxAction(portalAccountId)
+        : await enableWorkspaceInboundMailboxAction();
       setMailbox(created);
       setFeedback('Email forwarding enabled. Copy the address below into your email filter.');
       router.refresh();
@@ -106,7 +111,9 @@ export function AccountForwardingCard({
     setError(null);
     setFeedback(null);
     try {
-      const rotated = await rotateInboundMailboxAction(portalAccountId);
+      const rotated = portalAccountId
+        ? await rotateInboundMailboxAction(portalAccountId)
+        : await rotateWorkspaceInboundMailboxAction();
       setMailbox(rotated);
       setConfirmAction(null);
       setCopied(false);
@@ -130,7 +137,11 @@ export function AccountForwardingCard({
     setError(null);
     setFeedback(null);
     try {
-      await revokeInboundMailboxAction(portalAccountId);
+      if (portalAccountId) {
+        await revokeInboundMailboxAction(portalAccountId);
+      } else {
+        await revokeWorkspaceInboundMailboxAction();
+      }
       setMailbox(null);
       setConfirmAction(null);
       setCopied(false);

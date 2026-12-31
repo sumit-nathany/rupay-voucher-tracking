@@ -24,8 +24,10 @@ import {
   acceptInboundMatch,
   countPendingInboundReviews,
   enableInboundMailbox,
+  enableWorkspaceInboundMailbox,
   extractAliasTokenFromRecipient,
   formatInboundAliasAddress,
+  getWorkspaceInboundMailbox,
   INBOUND_EMAIL_DOMAIN,
   listInboundMailboxes,
   listInboundReviewItems,
@@ -33,7 +35,10 @@ import {
   purgeExpiredInboundPayloads,
   rejectInboundMessage,
   revokeInboundMailbox,
+  revokeWorkspaceInboundMailbox,
   rotateInboundMailbox,
+  rotateWorkspaceInboundMailbox,
+  WORKSPACE_MAILBOX_LABEL,
   type IngestionCtx,
 } from './inbound-email';
 
@@ -1165,5 +1170,124 @@ describe('retention purge', () => {
       .from(inboundMessages)
       .where(eq(inboundMessages.id, freshRes.messageId!));
     expect(freshRow.extractedEncrypted).toMatch(/^v1\./);
+  });
+});
+
+describe('workspace-wide inbound mailbox', () => {
+  it('supports workspace-wide mailbox lifecycle (enable, idempotency, rotate, revoke)', async () => {
+    const first = await enableWorkspaceInboundMailbox(ctxA);
+    expect(first.portalAccountId).toBeNull();
+    expect(first.portalAccountLabel).toBe(WORKSPACE_MAILBOX_LABEL);
+    expect(first.status).toBe('active');
+
+    const second = await enableWorkspaceInboundMailbox(ctxA);
+    expect(second.id).toBe(first.id);
+    expect(second.aliasToken).toBe(first.aliasToken);
+
+    const fetched = await getWorkspaceInboundMailbox(ctxA);
+    expect(fetched?.id).toBe(first.id);
+
+    const listed = await listInboundMailboxes(ctxA);
+    expect(listed.some((m) => m.id === first.id && m.portalAccountId === null)).toBe(true);
+
+    const rotated = await rotateWorkspaceInboundMailbox(ctxA);
+    expect(rotated.id).not.toBe(first.id);
+    expect(rotated.aliasToken).not.toBe(first.aliasToken);
+    expect(rotated.portalAccountId).toBeNull();
+
+    const [oldRow] = await db
+      .select({ status: inboundMailboxes.status })
+      .from(inboundMailboxes)
+      .where(eq(inboundMailboxes.id, first.id));
+    expect(oldRow.status).toBe('rotated');
+
+    const revoked = await revokeWorkspaceInboundMailbox(ctxA);
+    expect(revoked).toEqual({ revoked: true });
+    expect(await getWorkspaceInboundMailbox(ctxA)).toBeNull();
+  });
+
+  it('matches workspace-wide mailbox emails across all accounts by booking ID without clearing portalAccountId', async () => {
+    const wsMailbox = await enableWorkspaceInboundMailbox(ctxA);
+    const instId = await createInstance({
+      workspaceId: ctxA.workspaceId,
+      cardId: cardA2,
+      status: 'Ordered but Coupon not received',
+      rupayBookingId: 'RS-WS-9001',
+      portalAccountId: portalAccountA2,
+    });
+
+    vi.mocked(parsers.runDeterministicParsers).mockReturnValueOnce({
+      parserId: 'rupay-select-v2',
+      parserVersion: '1.0',
+      kind: 'voucher_delivery',
+      bookingId: 'RS-WS-9001',
+      merchant: 'Swiggy',
+      voucherCode: 'WSVCH-7788',
+      expiryDate: '2027-06-30',
+    });
+
+    const { client: tg } = createSpyTelegramClient();
+    const res = await processInboundEmail(
+      ingestCtx,
+      {
+        providerEventId: 'evt-ws-auto-1',
+        to: wsMailbox.aliasAddress,
+        from: 'concierge@rupayselect.example',
+        subject: 'Your voucher code is ready',
+        text: 'Voucher delivery email body.',
+      },
+      { telegram: tg },
+    );
+
+    expect(res.status).toBe('auto_applied');
+    expect(res.matchedInstanceId).toBe(instId);
+
+    const [updated] = await db
+      .select()
+      .from(benefitInstances)
+      .where(eq(benefitInstances.id, instId));
+    expect(updated.orderStatus).toBe('Coupon Received');
+    expect(updated.portalAccountId).toBe(portalAccountA2);
+    expect(decryptCode(updated.codeEncrypted!, instId)).toBe('WSVCH-7788');
+  });
+
+  it('lists workspace-wide ambiguous messages in /inbox with workspace label', async () => {
+    const wsMailbox = await enableWorkspaceInboundMailbox(ctxA);
+    await createInstance({
+      workspaceId: ctxA.workspaceId,
+      cardId: cardA1,
+      status: 'Not Ordered',
+    });
+    const { client: tg } = createSpyTelegramClient();
+
+    const res = await processInboundEmail(
+      ingestCtx,
+      {
+        providerEventId: 'evt-ws-review-1',
+        to: wsMailbox.aliasAddress,
+        from: 'concierge@rupayselect.example',
+        subject: 'Your order is confirmed',
+        text: 'Order confirmed for ambiguous benefit.',
+      },
+      {
+        telegram: tg,
+        llmExtractor: async () => ({
+          ok: true,
+          parsed: {
+            parserId: 'gemini:test',
+            parserVersion: '1',
+            kind: 'order_confirmation',
+            bookingId: 'RS-WS-AMBIG',
+          },
+        }),
+      },
+    );
+
+    expect(res.status).toBe('needs_review');
+    const items = await listInboundReviewItems(ctxA);
+    const found = items.find((i) => i.id === res.messageId);
+    expect(found).toBeDefined();
+    expect(found?.portalAccountId).toBeNull();
+    expect(found?.portalAccountLabel).toBe(WORKSPACE_MAILBOX_LABEL);
   });
 });

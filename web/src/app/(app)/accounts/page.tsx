@@ -49,7 +49,9 @@ export default async function AccountsPage({
 
     const mailboxMap: Record<string, InboundMailboxView> = {};
     for (const mb of fetchedMailboxes) {
-      mailboxMap[mb.portalAccountId] = mb;
+      if (mb.portalAccountId) {
+        mailboxMap[mb.portalAccountId] = mb;
+      }
     }
     mailboxes = mailboxMap;
 
