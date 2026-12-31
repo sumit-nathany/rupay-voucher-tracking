@@ -51,17 +51,3 @@ export async function recordPortalRefusal(
     })
     .where(eq(benefitInstances.id, input.instanceId));
 }
-
-/** Clears a refusal so the instance becomes eligible for ordering again. */
-export async function clearPortalRefusal(db: Database, instanceId: string): Promise<void> {
-  await db
-    .update(benefitInstances)
-    .set({
-      portalRefusal: null,
-      portalRefusalSource: null,
-      portalRefusalDetail: null,
-      portalRefusalAt: null,
-      updatedAt: new Date(),
-    })
-    .where(eq(benefitInstances.id, instanceId));
-}

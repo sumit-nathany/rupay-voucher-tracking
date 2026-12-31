@@ -591,75 +591,6 @@ export interface ExpiringVoucherSummaryItem {
   cashValue: number | null;
 }
 
-/**
- * Returns every unused (`Coupon Received`, unsold, unarchived, active card)
- * voucher expiring within `maxDaysAhead` days of `ctx.today`, sorted soonest
- * first. Never selects or decrypts voucher codes.
- */
-export async function computeExpiringVouchersSummary(
-  ctx: Ctx,
-  maxDaysAhead = 30,
-): Promise<ExpiringVoucherSummaryItem[]> {
-  const rows = await ctx.db
-    .select({
-      instanceId: benefitInstances.id,
-      expiryDate: benefitInstances.expiryDate,
-      cashValue: benefitInstances.cashValue,
-      catProvider: benefitCatalogVersions.benefitProvider,
-      catExact: benefitCatalogVersions.exactBenefit,
-      catType: benefitCatalogVersions.benefitType,
-      catValue: benefitCatalogVersions.defaultCashValue,
-      ovProvider: cardBenefitOverrides.benefitProvider,
-      ovExact: cardBenefitOverrides.exactBenefit,
-      ovType: cardBenefitOverrides.benefitType,
-      ovValue: cardBenefitOverrides.defaultCashValue,
-    })
-    .from(benefitInstances)
-    .innerJoin(cards, and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, ctx.workspaceId)))
-    .leftJoin(benefitCatalogVersions, eq(benefitCatalogVersions.id, benefitInstances.generatedFromVersion))
-    .leftJoin(
-      cardBenefitOverrides,
-      and(
-        eq(cardBenefitOverrides.id, benefitInstances.overrideId),
-        eq(cardBenefitOverrides.workspaceId, ctx.workspaceId),
-      ),
-    )
-    .where(
-      and(
-        eq(benefitInstances.workspaceId, ctx.workspaceId),
-        eq(benefitInstances.archived, false),
-        eq(cards.active, true),
-        eq(benefitInstances.orderStatus, 'Coupon Received'),
-        isNull(benefitInstances.soldFor),
-        sql`${benefitInstances.expiryDate} IS NOT NULL`,
-      ),
-    )
-    .orderBy(asc(benefitInstances.expiryDate), asc(benefitInstances.id));
-
-  const items: ExpiringVoucherSummaryItem[] = [];
-  for (const r of rows) {
-    if (!r.expiryDate) continue;
-    const daysRemaining = diffDaysYmd(r.expiryDate, ctx.today);
-    if (daysRemaining < 0 || daysRemaining > maxDaysAhead) continue;
-
-    const provider = (r.catProvider ?? r.ovProvider ?? '').trim();
-    const exact = (r.catExact ?? r.ovExact ?? r.catType ?? r.ovType ?? 'Voucher').trim();
-    const merchant = provider || exact || 'Voucher';
-    const rawValue = r.cashValue ?? r.catValue ?? r.ovValue;
-
-    items.push({
-      instanceId: r.instanceId,
-      merchant,
-      voucherName: exact,
-      expiryDate: r.expiryDate,
-      daysRemaining,
-      cashValue: rawValue != null ? Number(rawValue) : null,
-    });
-  }
-
-  return items;
-}
-
 export interface DailySummary {
   expiring: ExpiringVoucherSummaryItem[];
   orderDeadlines: OrderActionTemplateItem[];
@@ -789,11 +720,6 @@ export async function hasSentDailyChannelToday(
     )
     .limit(1);
   return Boolean(row);
-}
-
-/** True if at least one email digest has already been recorded for this workspace today (IST). */
-export async function hasSentEmailDigestToday(ctx: Ctx): Promise<boolean> {
-  return hasSentDailyChannelToday(ctx, 'email');
 }
 
 /**

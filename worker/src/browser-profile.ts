@@ -33,14 +33,3 @@ export function getAccountProfilePath(accountId: string, baseDir?: string): stri
   }
   return profileDir;
 }
-
-/**
- * Checks if a saved browser session directory exists for this account.
- */
-export function hasExistingProfile(accountId: string, baseDir?: string): boolean {
-  const profileDir = getAccountProfilePath(accountId, baseDir);
-  return (
-    fs.existsSync(path.join(profileDir, 'Default')) ||
-    fs.existsSync(path.join(profileDir, 'Local State'))
-  );
-}
