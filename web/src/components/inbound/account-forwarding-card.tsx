@@ -175,7 +175,7 @@ export function AccountForwardingCard({
             className={cn(
               'text-[10px] py-0 px-1.5 font-semibold',
               isActive
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                ? 'border-primary/30 bg-primary/10 text-primary dark:text-primary'
                 : 'border-muted-foreground/40 bg-muted/30 text-muted-foreground',
             )}
           >
@@ -201,9 +201,9 @@ export function AccountForwardingCard({
       {feedback && (
         <div
           role="status"
-          className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2"
+          className="rounded-lg border border-primary/30 bg-primary/10 p-2.5 text-xs text-primary dark:text-primary flex items-start gap-2"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" aria-hidden />
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-primary dark:text-primary mt-0.5" aria-hidden />
           <span>{feedback}</span>
         </div>
       )}
@@ -236,7 +236,7 @@ export function AccountForwardingCard({
               >
                 {copied ? (
                   <>
-                    <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" aria-hidden />
+                    <Check className="h-3 w-3 text-primary dark:text-primary" aria-hidden />
                     Copied
                   </>
                 ) : (
@@ -296,7 +296,7 @@ export function AccountForwardingCard({
           </div>
 
           {confirmAction !== null && (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2.5 text-xs">
+            <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 space-y-2.5 text-xs">
               <p className="text-foreground leading-relaxed">
                 {confirmAction === 'rotate'
                   ? 'Rotating generates a new forwarding address and immediately stops accepting emails at the current address.'

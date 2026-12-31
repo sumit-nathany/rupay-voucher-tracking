@@ -61,7 +61,7 @@ export function PortalAccountsSection({
                 {activeCount} active
               </Badge>
               {pausedCount > 0 && (
-                <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs font-medium">
+                <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning dark:text-warning text-xs font-medium">
                   {pausedCount} paused
                 </Badge>
               )}
@@ -76,8 +76,8 @@ export function PortalAccountsSection({
         </p>
 
         {cooldownCount > 0 && (
-          <div className="inline-flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-medium">
-            <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 text-[11px] py-0 px-1.5 font-medium">
+          <div className="inline-flex items-center gap-1.5 text-xs text-warning dark:text-warning font-medium">
+            <Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning dark:text-warning text-[11px] py-0 px-1.5 font-medium">
               {cooldownCount} in cooldown
             </Badge>
           </div>
@@ -100,7 +100,7 @@ export function PortalAccountsSection({
                     </p>
                     <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
                       {isPaused ? (
-                        <Badge variant="outline" className="text-[10px] py-0 px-1.5 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium">
+                        <Badge variant="outline" className="text-[10px] py-0 px-1.5 border-warning/40 bg-warning/10 text-warning dark:text-warning font-medium">
                           Paused from Automation
                         </Badge>
                       ) : isNeedsAttention ? (
@@ -108,7 +108,7 @@ export function PortalAccountsSection({
                           Needs Attention
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="text-[10px] py-0 px-1.5 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium">
+                        <Badge variant="outline" className="text-[10px] py-0 px-1.5 border-primary/30 bg-primary/10 text-primary dark:text-primary font-medium">
                           Active
                         </Badge>
                       )}
@@ -129,11 +129,11 @@ export function PortalAccountsSection({
                       {togglingId === acc.id ? (
                         <Loader2 className="h-3 w-3 animate-spin" />
                       ) : isPaused ? (
-                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                        <span className="text-primary dark:text-primary font-semibold flex items-center gap-1">
                           <Play className="h-3 w-3 fill-current" /> Resume
                         </span>
                       ) : (
-                        <span className="text-muted-foreground hover:text-amber-600 dark:hover:text-amber-400 flex items-center gap-1">
+                        <span className="text-muted-foreground hover:text-warning dark:hover:text-amber-400 flex items-center gap-1">
                           <Pause className="h-3 w-3" /> Pause
                         </span>
                       )}

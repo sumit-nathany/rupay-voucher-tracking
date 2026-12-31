@@ -540,7 +540,7 @@ export function BenefitList({
             'flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2 text-xs font-medium',
             bulkNotice.kind === 'err'
               ? 'border-destructive/40 bg-destructive/10 text-destructive'
-              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300',
+              : 'border-primary/30 bg-primary/10 text-primary dark:text-primary',
           )}
         >
           <span>{bulkNotice.text}</span>

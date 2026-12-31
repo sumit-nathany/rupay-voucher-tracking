@@ -39,15 +39,15 @@ export function RedundantOverridesBanner({ matches }: { matches: RedundantOverri
     <div
       role="region"
       aria-label="Possible duplicate overrides"
-      className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3"
+      className="rounded-xl border border-warning/40 bg-warning/10 p-4 space-y-3"
     >
       <div className="flex items-start gap-2.5">
-        <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300 mt-0.5" aria-hidden />
+        <AlertTriangle className="h-4 w-4 shrink-0 text-warning dark:text-warning mt-0.5" aria-hidden />
         <div className="space-y-1 text-xs">
-          <p className="font-semibold text-amber-900 dark:text-amber-200">
+          <p className="font-semibold text-warning dark:text-warning">
             Shared catalog may now cover {visible.length} custom override{visible.length === 1 ? '' : 's'}
           </p>
-          <p className="text-amber-800/90 dark:text-amber-300/90">
+          <p className="text-warning/90 dark:text-warning/90">
             This is a suggestion based on matching names — review each pair and remove your custom override if you don&apos;t want duplicates.
           </p>
         </div>
@@ -59,7 +59,7 @@ export function RedundantOverridesBanner({ matches }: { matches: RedundantOverri
         {visible.map((m) => (
           <li
             key={m.overrideId}
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-background/80 p-3 text-xs"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-warning/30 bg-background/80 p-3 text-xs"
           >
             <div className="min-w-0 space-y-0.5">
               <p className="font-semibold text-foreground">{m.cardLabel}</p>

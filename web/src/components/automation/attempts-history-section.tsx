@@ -18,9 +18,9 @@ export function AttemptsHistorySection({ attempts }: { attempts: AttemptView[] }
   const [resolvingAttempt, setResolvingAttempt] = useState<AttemptView | null>(null);
 
   const stateTone = {
-    confirmed: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+    confirmed: 'border-primary/30 bg-primary/10 text-primary dark:text-primary',
     submitting: 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300',
-    uncertain: 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300 font-bold',
+    uncertain: 'border-warning/40 bg-warning/15 text-warning dark:text-warning font-bold',
     failed_pre_submit: 'border-destructive/30 bg-destructive/10 text-destructive',
     resolved_no_order: 'border-muted-foreground/30 bg-muted/40 text-muted-foreground',
     cancelled: 'border-muted-foreground/30 bg-muted/40 text-muted-foreground',
@@ -98,7 +98,7 @@ export function AttemptsHistorySection({ attempts }: { attempts: AttemptView[] }
                       </td>
                       <td className="py-4 sm:py-5 px-5 sm:px-6 font-mono text-xs sm:text-sm font-medium text-foreground">
                         {att.bookingReference ? (
-                          <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                          <span className="text-primary dark:text-primary font-semibold">
                             {att.bookingReference}
                           </span>
                         ) : (
@@ -111,7 +111,7 @@ export function AttemptsHistorySection({ attempts }: { attempts: AttemptView[] }
                             size="sm"
                             variant="outline"
                             onClick={() => setResolvingAttempt(att)}
-                            className="h-9 px-3.5 rounded-xl text-xs sm:text-sm font-semibold border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
+                            className="h-9 px-3.5 rounded-xl text-xs sm:text-sm font-semibold border-warning/40 text-warning dark:text-warning hover:bg-warning/10"
                           >
                             Resolve Order
                           </Button>

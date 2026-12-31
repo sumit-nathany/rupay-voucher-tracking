@@ -201,7 +201,7 @@ export function WoohooSyncDialog({
               className={`space-y-1.5 rounded-lg border px-3 py-2.5 text-xs ${
                 result.error || result.authRequired
                   ? 'border-destructive/35 bg-destructive/10 text-destructive'
-                  : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+                  : 'border-emerald-500/35 bg-primary/10 text-primary dark:text-primary'
               }`}
             >
               {result.error ? (

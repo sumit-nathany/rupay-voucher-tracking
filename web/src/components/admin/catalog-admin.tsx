@@ -693,7 +693,7 @@ function FrequencyChangePreviewContent({
       </div>
 
       {preview.warnings.length > 0 && (
-        <div className="rounded-md bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
+        <div className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning dark:text-warning">
           <ul className="list-disc list-inside space-y-0.5">
             {preview.warnings.map((w) => (
               <li key={w}>{w}</li>
@@ -703,7 +703,7 @@ function FrequencyChangePreviewContent({
       )}
 
       {modeSummary && (
-        <div className="rounded-md bg-blue-500/5 p-3 text-xs">
+        <div className="rounded-md bg-secondary/70 border border-border p-3 text-xs">
           <span className="font-medium">Selected mode ({instanceHandling}) outcome:</span>{' '}
           Archive {modeSummary.archive} · Add {modeSummary.add} · Preserve {modeSummary.preserve}
         </div>

@@ -43,7 +43,7 @@ export function AttentionBell({
         >
           <Bell className="h-4 w-4" aria-hidden />
           {urgentCount > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-none text-white">
+            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-warning px-1 text-[10px] font-bold leading-none text-white">
               {urgentCount > 99 ? '99+' : urgentCount}
             </span>
           )}
@@ -90,7 +90,7 @@ export function AttentionBell({
                     className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted transition-colors"
                   >
                     <span className="flex items-center gap-2 text-foreground">
-                      <CalendarClock className="h-3.5 w-3.5 text-amber-600" aria-hidden /> Benefits to order
+                      <CalendarClock className="h-3.5 w-3.5 text-warning" aria-hidden /> Benefits to order
                     </span>
                     <span className="font-mono font-semibold">{counts.order_now}</span>
                   </Link>

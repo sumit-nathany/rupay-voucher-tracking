@@ -14,7 +14,7 @@ export const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SheetPrimitive.Overlay
     ref={ref}
-    className={cn('fixed inset-0 z-50 bg-black/60 backdrop-blur-sm animate-[fade-in_200ms_ease-out]', className)}
+    className={cn('fixed inset-0 z-50 bg-[#1C1917]/35 backdrop-blur-[2px] animate-[fade-in_200ms_ease-out]', className)}
     {...props}
   />
 ));
@@ -99,7 +99,7 @@ export const SheetContent = React.forwardRef<
       className={cn(
         'fixed z-50 flex flex-col gap-4 overflow-y-auto bg-card p-6 shadow-[var(--shadow-stage)] focus:outline-none',
         side === 'left' &&
-          'inset-y-0 left-0 h-full w-[17rem] max-w-[min(17rem,85vw)] rounded-none border-r p-0 animate-[sheet-in-left_280ms_cubic-bezier(0.22,1,0.36,1)]',
+          'inset-y-0 left-0 h-full w-64 max-w-[min(16rem,85vw)] rounded-none border-r border-sidebar-border bg-sidebar p-0 animate-[sheet-in-left_280ms_cubic-bezier(0.22,1,0.36,1)]',
         side === 'default' && [
           'inset-x-0 bottom-0 max-h-[90dvh] rounded-t-2xl border-t animate-[sheet-in-bottom_280ms_cubic-bezier(0.22,1,0.36,1)]',
           'sm:inset-x-auto sm:inset-y-0 sm:right-0 sm:max-h-none sm:h-full sm:w-full sm:max-w-lg sm:rounded-none sm:border-t-0 sm:border-l sm:animate-[sheet-in-right_280ms_cubic-bezier(0.22,1,0.36,1)]',
@@ -128,7 +128,7 @@ export const SheetTitle = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof SheetPrimitive.Title>
 >(({ className, ...props }, ref) => (
-  <SheetPrimitive.Title ref={ref} className={cn('text-lg font-semibold', className)} {...props} />
+  <SheetPrimitive.Title ref={ref} className={cn('font-display text-2xl leading-tight text-foreground', className)} {...props} />
 ));
 SheetTitle.displayName = 'SheetTitle';
 export const SheetDescription = React.forwardRef<

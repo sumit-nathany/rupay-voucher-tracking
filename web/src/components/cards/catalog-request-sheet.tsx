@@ -56,7 +56,7 @@ export function CatalogRequestForm({
       </div>
 
       {submitted && (
-        <p role="status" className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+        <p role="status" className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-medium text-primary dark:text-primary">
           Request saved! It&apos;s now queued for admin review.
         </p>
       )}

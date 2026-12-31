@@ -119,9 +119,9 @@ function formatFieldNames(fields: string[]): string {
 function confidenceBadgeClass(confidence: InboundReviewCandidateView['confidence']): string {
   switch (confidence) {
     case 'high':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400';
+      return 'border-primary/30 bg-primary/10 text-primary dark:text-primary';
     case 'medium':
-      return 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300';
+      return 'border-warning/40 bg-warning/10 text-warning dark:text-warning';
     default:
       return 'border-muted-foreground/40 bg-muted/30 text-muted-foreground';
   }
@@ -236,9 +236,9 @@ export function ReviewQueue({ items: initialItems }: ReviewQueueProps) {
       {feedback && (
         <div
           role="status"
-          className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2"
+          className="rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs text-primary dark:text-primary flex items-center gap-2"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden />
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-primary dark:text-primary" aria-hidden />
           <span>{feedback}</span>
         </div>
       )}

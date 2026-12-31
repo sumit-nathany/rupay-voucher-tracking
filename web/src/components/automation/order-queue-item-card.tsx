@@ -46,7 +46,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 gap-1 text-xs font-medium"
+        className="border-warning/40 bg-warning/10 text-warning dark:text-warning gap-1 text-xs font-medium"
       >
         <Pause className="h-3 w-3" /> Card Paused
       </Badge>
@@ -56,7 +56,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 gap-1 text-xs font-medium"
+        className="border-warning/30 bg-warning/10 text-warning dark:text-warning gap-1 text-xs font-medium"
       >
         <AlertTriangle className="h-3 w-3" /> No account mapped
       </Badge>
@@ -66,7 +66,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 gap-1 text-xs font-medium"
+        className="border-warning/40 bg-warning/10 text-warning dark:text-warning gap-1 text-xs font-medium"
       >
         <Pause className="h-3 w-3" /> Account Paused
       </Badge>
@@ -76,7 +76,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 gap-1 text-xs font-medium"
+        className="border-primary/30 bg-primary/10 text-primary dark:text-primary gap-1 text-xs font-medium"
       >
         <CheckCircle2 className="h-3 w-3" /> Ready
       </Badge>
@@ -86,7 +86,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400 gap-1 text-xs font-medium"
+        className="border-border bg-secondary text-foreground gap-1 text-xs font-medium"
       >
         <Clock className="h-3 w-3" /> Cooldown
       </Badge>
@@ -96,7 +96,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 gap-1 text-xs font-medium"
+        className="border-warning/30 bg-warning/10 text-warning dark:text-warning gap-1 text-xs font-medium"
       >
         <AlertTriangle className="h-3 w-3" /> Used this period
       </Badge>
@@ -106,7 +106,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400 gap-1 text-xs font-medium"
+        className="border-destructive/30 bg-destructive/10 text-destructive dark:text-destructive gap-1 text-xs font-medium"
       >
         <AlertCircle className="h-3 w-3" /> Missing CVV
       </Badge>
@@ -116,7 +116,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400 gap-1 text-xs font-medium"
+        className="border-destructive/30 bg-destructive/10 text-destructive dark:text-destructive gap-1 text-xs font-medium"
       >
         <AlertTriangle className="h-3 w-3" /> Needs Attention
       </Badge>
@@ -240,7 +240,7 @@ export function OrderQueueItemCard({
               </span>
 
               {item.cashValue > 0 && (
-                <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md shrink-0">
+                <span className="text-xs font-semibold text-primary dark:text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-md shrink-0">
                   ₹{Math.round(item.cashValue)}
                 </span>
               )}
@@ -256,7 +256,7 @@ export function OrderQueueItemCard({
               <span
                 className={cn(
                   'flex items-center gap-1',
-                  isUrgent ? 'text-amber-600 dark:text-amber-400 font-semibold' : '',
+                  isUrgent ? 'text-warning dark:text-warning font-semibold' : '',
                 )}
               >
                 <Calendar className="h-3.5 w-3.5" />
@@ -331,13 +331,13 @@ export function OrderQueueItemCard({
               </Select>
             </div>
             {optionNeeded ? (
-              <span className="flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+              <span className="flex items-center gap-1 text-[11px] text-warning dark:text-warning font-medium">
                 <AlertTriangle className="h-3 w-3 shrink-0" />
                 Choice required
               </span>
             ) : (
               item.chosenOptionName && (
-                <span className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                <span className="flex items-center gap-1 text-[11px] text-primary dark:text-primary">
                   <CheckCircle2 className="h-3 w-3" />
                   Selected
                 </span>

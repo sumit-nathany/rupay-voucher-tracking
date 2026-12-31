@@ -458,7 +458,7 @@ export function Filters({
       {loadError && !warningDismissed && (
         <div
           role="status"
-          className="flex items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300"
+          className="flex items-center justify-between gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-1.5 text-xs text-warning dark:text-warning"
         >
           <span className="flex items-center gap-1.5">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -468,7 +468,7 @@ export function Filters({
             type="button"
             aria-label="Dismiss filter warning"
             onClick={() => setWarningDismissed(true)}
-            className="rounded p-0.5 hover:bg-amber-500/20"
+            className="rounded p-0.5 hover:bg-warning/20"
           >
             <X className="h-3.5 w-3.5" aria-hidden />
           </button>

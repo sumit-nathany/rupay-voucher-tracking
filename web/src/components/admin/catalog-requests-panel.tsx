@@ -32,11 +32,11 @@ export function CatalogRequestsPanel({
   return (
     <section
       aria-label="Pending missing card requests"
-      className="rounded-xl border border-amber-500/35 bg-amber-500/5 p-4 space-y-3"
+      className="rounded-xl border border-amber-500/35 bg-warning/5 p-4 space-y-3"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Inbox className="h-4 w-4 text-amber-700 dark:text-amber-300" aria-hidden />
+          <Inbox className="h-4 w-4 text-warning dark:text-warning" aria-hidden />
           <h2 className="text-sm font-semibold text-foreground">
             Pending card requests
           </h2>

@@ -186,9 +186,9 @@ export function AutomationHeader({
 
       {/* Schedule / Cooldown Status Strip */}
       {isCooldownActive && formattedUnlockLabel ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 sm:p-5 text-sm text-foreground shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-warning/25 bg-warning/5 p-4 sm:p-5 text-sm text-foreground shadow-xs">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 shrink-0">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-warning/15 text-warning dark:text-warning shrink-0">
               <Clock className="h-5 w-5" />
             </div>
             <div>
@@ -200,14 +200,14 @@ export function AutomationHeader({
               </p>
             </div>
           </div>
-          <Badge variant="outline" className="border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 text-xs font-medium px-3 py-1 self-start sm:self-auto">
+          <Badge variant="outline" className="border-warning/30 bg-warning/10 text-warning dark:text-warning text-xs font-medium px-3 py-1 self-start sm:self-auto">
             Cooldown active
           </Badge>
         </div>
       ) : !enabled ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 sm:p-5 text-sm text-foreground shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-warning/25 bg-warning/5 p-4 sm:p-5 text-sm text-foreground shadow-xs">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 shrink-0">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-warning/15 text-warning dark:text-warning shrink-0">
               <PauseCircle className="h-5 w-5" />
             </div>
             <div>
@@ -222,7 +222,7 @@ export function AutomationHeader({
       ) : (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-border/80 bg-muted/20 px-5 py-3.5 text-sm text-muted-foreground">
           <div className="flex items-center gap-3">
-            <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0" />
+            <span className="flex h-2.5 w-2.5 rounded-full bg-primary shrink-0" />
             <span className="font-medium text-foreground text-sm sm:text-base">
               Automation active
             </span>
@@ -247,7 +247,7 @@ export function AutomationHeader({
                       >
                         <div className="space-y-1.5 text-xs">
                           <p className="font-semibold text-foreground flex items-center gap-1.5 border-b border-border/50 pb-1">
-                            <span className="flex h-2 w-2 rounded-full bg-emerald-500 shrink-0" />
+                            <span className="flex h-2 w-2 rounded-full bg-primary shrink-0" />
                             Eligible Accounts ({eligibleCount})
                           </p>
                           <ul className="space-y-1 text-muted-foreground pt-0.5">

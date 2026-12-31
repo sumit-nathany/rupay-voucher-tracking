@@ -193,12 +193,12 @@ export function CloudWorkerControl({
         <div
           className={`flex items-start gap-3 rounded-2xl p-4 text-sm border ${
             feedback.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-950 dark:text-emerald-200'
+              ? 'bg-primary/10 border-primary/30 text-primary dark:text-primary'
               : 'bg-destructive/10 border-destructive/30 text-destructive'
           }`}
         >
           {feedback.type === 'success' ? (
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" />
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-primary dark:text-primary mt-0.5" />
           ) : (
             <AlertCircle className="h-5 w-5 shrink-0 text-destructive mt-0.5" />
           )}
@@ -215,19 +215,19 @@ export function CloudWorkerControl({
 
       {/* Workspace Automation Status Banner */}
       {!workspaceAutomationEnabled ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-amber-500/40 bg-amber-500/10 p-5 sm:p-6 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-warning/40 bg-warning/10 p-5 sm:p-6 shadow-sm">
           <div className="flex items-start gap-3.5">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+            <AlertTriangle className="h-5 w-5 shrink-0 text-warning dark:text-warning mt-0.5" />
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="font-semibold text-amber-950 dark:text-amber-200 text-sm sm:text-base">
+                <span className="font-semibold text-warning dark:text-warning text-sm sm:text-base">
                   Workspace Automation is Paused
                 </span>
-                <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400 text-xs">
+                <Badge variant="outline" className="border-warning/40 text-warning dark:text-warning text-xs">
                   Orders Blocked
                 </Badge>
               </div>
-              <p className="text-xs sm:text-sm text-amber-900/80 dark:text-amber-300/80">
+              <p className="text-xs sm:text-sm text-warning/80 dark:text-warning/80">
                 The Google Cloud Worker runs on schedule, but will skip all connected portal accounts because Workspace Automation is currently paused.
               </p>
             </div>
@@ -237,7 +237,7 @@ export function CloudWorkerControl({
             size="sm"
             disabled={togglingWorkspace}
             onClick={() => handleToggleWorkspaceAutomation(true)}
-            className="shrink-0 h-9 px-4 text-xs font-semibold rounded-xl bg-amber-600 hover:bg-amber-700 text-white"
+            className="shrink-0 h-9 px-4 text-xs font-semibold rounded-xl bg-warning hover:bg-warning/90 text-white"
           >
             {togglingWorkspace ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
@@ -248,11 +248,11 @@ export function CloudWorkerControl({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-emerald-500/30 bg-emerald-500/5 p-4 sm:p-5 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-primary/30 bg-primary/5 p-4 sm:p-5 shadow-sm">
           <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-primary dark:text-primary" />
             <div>
-              <span className="text-sm font-semibold text-emerald-950 dark:text-emerald-200">
+              <span className="text-sm font-semibold text-primary dark:text-primary">
                 Workspace Automation is Active
               </span>
               <p className="text-xs text-muted-foreground">
@@ -284,13 +284,13 @@ export function CloudWorkerControl({
             <div className="flex items-center gap-2.5">
               <h2 className="text-lg font-semibold text-foreground">Cloud Scheduler & Batch Worker</h2>
               {isEnabled ? (
-                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 gap-1.5 font-medium px-2.5 py-0.5">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <Badge className="bg-primary/15 text-primary dark:text-primary border-primary/30 gap-1.5 font-medium px-2.5 py-0.5">
+                  <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
                   Active (Hourly)
                 </Badge>
               ) : isPaused ? (
-                <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-400 bg-amber-500/10 gap-1.5 font-medium px-2.5 py-0.5">
-                  <span className="h-2 w-2 rounded-full bg-amber-500" />
+                <Badge variant="outline" className="border-warning/40 text-warning dark:text-warning bg-warning/10 gap-1.5 font-medium px-2.5 py-0.5">
+                  <span className="h-2 w-2 rounded-full bg-warning" />
                   Paused
                 </Badge>
               ) : (
@@ -323,7 +323,7 @@ export function CloudWorkerControl({
                 size="sm"
                 disabled={togglingScheduler}
                 onClick={() => handleToggleScheduler(false)}
-                className="h-9 px-3.5 gap-1.5 text-xs rounded-xl border-amber-500/40 text-amber-700 dark:text-amber-400 hover:bg-amber-500/10"
+                className="h-9 px-3.5 gap-1.5 text-xs rounded-xl border-warning/40 text-warning dark:text-warning hover:bg-warning/10"
               >
                 {togglingScheduler ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -338,7 +338,7 @@ export function CloudWorkerControl({
                 size="sm"
                 disabled={togglingScheduler}
                 onClick={() => handleToggleScheduler(true)}
-                className="h-9 px-3.5 gap-1.5 text-xs rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="h-9 px-3.5 gap-1.5 text-xs rounded-xl bg-primary hover:bg-primary/90 text-white"
               >
                 {togglingScheduler ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -464,12 +464,12 @@ export function CloudWorkerControl({
                     <td className="py-3 px-4 font-medium text-foreground">{exec.name}</td>
                     <td className="py-3 px-4 font-sans">
                       {exec.running ? (
-                        <Badge className="bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30 gap-1 font-medium">
+                        <Badge className="bg-secondary text-foreground border-border gap-1 font-medium">
                           <Loader2 className="h-3 w-3 animate-spin" />
                           Running
                         </Badge>
                       ) : exec.succeeded ? (
-                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 gap-1 font-medium">
+                        <Badge className="bg-primary/15 text-primary dark:text-primary border-primary/30 gap-1 font-medium">
                           <CheckCircle2 className="h-3 w-3" />
                           Succeeded
                         </Badge>

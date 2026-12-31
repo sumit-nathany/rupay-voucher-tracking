@@ -99,18 +99,18 @@ export const CardSummaryTrigger = React.forwardRef<HTMLButtonElement, CardSummar
                       Inactive
                     </Badge>
                   ) : (
-                    <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-normal text-[11px] leading-none">
+                    <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary dark:text-primary font-normal text-[11px] leading-none">
                       Active
                     </Badge>
                   )}
                   {card.automationEnabled === false && (
-                    <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 font-normal text-[11px] leading-none flex items-center gap-1">
+                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning dark:text-warning font-normal text-[11px] leading-none flex items-center gap-1">
                       <Pause className="h-2.5 w-2.5" />
                       Paused
                     </Badge>
                   )}
                   {card.paymentDetailsCorrupted && (
-                    <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 font-normal text-[11px] leading-none flex items-center gap-1">
+                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning dark:text-warning font-normal text-[11px] leading-none flex items-center gap-1">
                       <AlertTriangle className="h-3 w-3" />
                       Re-enter details
                     </Badge>

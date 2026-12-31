@@ -79,7 +79,7 @@ export function AccountDetailView({
               {isCooldown ? (
                 <Badge
                   variant="outline"
-                  className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-semibold gap-1 shrink-0"
+                  className="border-warning/40 bg-warning/10 text-warning dark:text-warning text-xs font-semibold gap-1 shrink-0"
                 >
                   <Clock className="h-3 w-3" />
                   Cooldown
@@ -117,8 +117,8 @@ export function AccountDetailView({
 
       {/* Feedback Alerts */}
       {feedback && (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+        <div className="rounded-xl border border-primary/30 bg-primary/10 p-3 text-xs text-primary dark:text-primary flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-primary dark:text-primary" />
           <span>{feedback}</span>
         </div>
       )}
@@ -167,13 +167,13 @@ export function AccountDetailView({
         const diffMinutes = Math.max(1, Math.round((cd.getTime() - Date.now()) / (60 * 1000)));
         const isShortCooldown = diffMinutes <= 120;
         return (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+          <div className="rounded-xl border border-warning/30 bg-warning/10 p-3.5 text-xs text-warning dark:text-warning space-y-1">
             <div className="flex items-center justify-between font-semibold">
               <span className="flex items-center gap-1.5">
-                <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                <Clock className="h-4 w-4 text-warning dark:text-warning" />
                 {isShortCooldown ? `${diffMinutes}m Temporary Cooldown` : '24-Hour Portal Limit Active'}
               </span>
-              <span className="text-[10px] uppercase font-bold text-amber-700 dark:text-amber-400">Cooldown</span>
+              <span className="text-[10px] uppercase font-bold text-warning dark:text-warning">Cooldown</span>
             </div>
             <p className="text-muted-foreground/90 text-xs leading-relaxed">
               {isShortCooldown
@@ -244,7 +244,7 @@ export function AccountDetailView({
           </div>
           <div className="flex items-center justify-between gap-2 py-1.5">
             <span className="text-muted-foreground flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <ShieldCheck className="h-3.5 w-3.5 text-primary dark:text-primary" />
               Stored Credentials
             </span>
             <span className="text-xs font-mono text-muted-foreground">
@@ -295,13 +295,13 @@ export function AccountDetailView({
                     {m.paymentDetails ? (
                       <Badge
                         variant="outline"
-                        className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 font-medium py-0 px-1 gap-0.5"
+                        className="text-[10px] bg-primary/10 text-primary dark:text-primary border-primary/30 font-medium py-0 px-1 gap-0.5"
                       >
                         <ShieldCheck className="h-2.5 w-2.5" />
                         {m.paymentDetails.mode === 'full' ? 'Full card' : 'Saved card CVV'}
                       </Badge>
                     ) : (
-                      <span className="text-[10px] text-amber-600 dark:text-amber-400">
+                      <span className="text-[10px] text-warning dark:text-warning">
                         No checkout details
                       </span>
                     )}
@@ -385,7 +385,7 @@ export function AccountDetailView({
                   className={cn(
                     'text-[10px] py-0 px-1.5 font-semibold',
                     account.active
-                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                      ? 'border-primary/30 bg-primary/10 text-primary dark:text-primary'
                       : 'border-muted-foreground/40 bg-muted/30 text-muted-foreground',
                   )}
                 >
@@ -435,8 +435,8 @@ export function AccountDetailView({
                     className={cn(
                       'text-[10px] py-0 px-1.5 font-semibold',
                       account.automationEnabled
-                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                        : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400',
+                        ? 'border-primary/30 bg-primary/10 text-primary dark:text-primary'
+                        : 'border-warning/40 bg-warning/10 text-warning dark:text-warning',
                     )}
                   >
                     {account.automationEnabled ? 'Active' : 'Paused'}
@@ -470,7 +470,7 @@ export function AccountDetailView({
                   className={cn(
                     'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
                     account.automationEnabled
-                      ? 'bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600'
+                      ? 'bg-primary hover:bg-primary/90 dark:bg-primary dark:hover:bg-primary'
                       : 'bg-muted-foreground/30 hover:bg-muted-foreground/45',
                   )}
                 >
@@ -483,7 +483,7 @@ export function AccountDetailView({
                     {pending ? (
                       <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
                     ) : account.automationEnabled ? (
-                      <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+                      <span className="h-2 w-2 rounded-full bg-primary dark:bg-emerald-400" />
                     ) : (
                       <Pause className="h-2.5 w-2.5 text-muted-foreground" />
                     )}

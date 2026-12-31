@@ -647,7 +647,7 @@ export function OnboardingWizard({
                         {unlockedBenefits.length} Benefits
                       </Badge>
                       {totalValue > 0 && (
-                        <Badge className="text-xs font-bold px-2.5 py-1 bg-emerald-600 text-white">
+                        <Badge className="text-xs font-bold px-2.5 py-1 bg-primary text-white">
                           ₹{totalValue.toLocaleString('en-IN')} Value
                         </Badge>
                       )}
@@ -721,7 +721,7 @@ export function OnboardingWizard({
                                   ₹{item.value}
                                 </span>
                               ) : (
-                                <span className="text-xs font-semibold text-emerald-600">
+                                <span className="text-xs font-semibold text-primary">
                                   Free
                                 </span>
                               )}

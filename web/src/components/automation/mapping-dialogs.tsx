@@ -271,7 +271,7 @@ export function AssignAccountsDialog({
                             {c.lastDigits && <span>••{c.lastDigits}</span>}
                           </div>
                           {!isEligible && (
-                            <div className="text-[10px] text-amber-600 dark:text-amber-400">
+                            <div className="text-[10px] text-warning dark:text-warning">
                               Configure payment details in Cards to enable mapping
                             </div>
                           )}
@@ -287,7 +287,7 @@ export function AssignAccountsDialog({
                           ) : (
                             <Badge
                               variant="outline"
-                              className="text-[10px] px-1.5 py-0 font-normal bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 flex items-center gap-0.5"
+                              className="text-[10px] px-1.5 py-0 font-normal bg-primary/10 text-primary dark:text-primary border-primary/30 flex items-center gap-0.5"
                             >
                               <ShieldCheck className="h-2.5 w-2.5" />
                               Ready
@@ -296,7 +296,7 @@ export function AssignAccountsDialog({
                         ) : (
                           <Badge
                             variant="outline"
-                            className="text-[10px] px-1.5 py-0 font-normal bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                            className="text-[10px] px-1.5 py-0 font-normal bg-warning/10 text-warning dark:text-warning border-warning/30"
                           >
                             Missing payment details
                           </Badge>
@@ -311,10 +311,10 @@ export function AssignAccountsDialog({
 
           {/* Alert if cards lack payment details */}
           {cards.some((c) => !c.hasPaymentDetails) && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+            <div className="rounded-xl border border-warning/30 bg-warning/10 p-2.5 text-xs text-warning dark:text-warning flex items-start gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-warning dark:text-warning mt-0.5" />
               <div className="space-y-0.5">
-                <p className="font-semibold text-amber-800 dark:text-amber-300">
+                <p className="font-semibold text-warning dark:text-warning">
                   Payment details required for automation
                 </p>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">

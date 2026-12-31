@@ -393,7 +393,7 @@ export function OrderQueueSection({
             {displayedItems.length} {displayedItems.length === 1 ? 'voucher' : 'vouchers'}
           </Badge>
           {totalValue > 0 && (
-            <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-xs font-semibold px-2 py-0.5">
+            <Badge className="bg-primary/10 text-primary dark:text-primary border border-primary/20 text-xs font-semibold px-2 py-0.5">
               ₹{Math.round(totalValue)} queued
             </Badge>
           )}

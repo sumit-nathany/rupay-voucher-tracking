@@ -52,7 +52,7 @@ export function ResolveUncertainDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+          <div className="flex items-center gap-2 text-warning dark:text-warning">
             <AlertCircle className="h-5 w-5" />
             <DialogTitle>Reconcile Uncertain Order</DialogTitle>
           </div>
@@ -77,11 +77,11 @@ export function ResolveUncertainDialog({
                 onClick={() => setResolutionMode('confirmed')}
                 className={`flex flex-col items-center justify-center p-3 rounded-xl border text-center transition-all ${
                   resolutionMode === 'confirmed'
-                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold'
+                    ? 'border-emerald-500 bg-primary/10 text-primary dark:text-primary font-semibold'
                     : 'border-border/80 bg-card text-muted-foreground hover:bg-muted/30'
                 }`}
               >
-                <CheckCircle2 className="h-5 w-5 mb-1 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="h-5 w-5 mb-1 text-primary dark:text-primary" />
                 <span>Booking was created</span>
               </button>
 

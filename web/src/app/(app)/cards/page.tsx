@@ -141,7 +141,7 @@ export default async function CardsPage({
       />
 
       {portalDataError && (
-        <p role="alert" className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+        <p role="alert" className="mb-4 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning dark:text-warning">
           {portalDataError}
         </p>
       )}

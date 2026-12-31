@@ -116,7 +116,7 @@ export const AccountSummaryTrigger = React.forwardRef<HTMLDivElement, AccountSum
                     {isCooldown ? (
                       <Badge
                         variant="outline"
-                        className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-[11px] font-semibold gap-1 shrink-0 py-0"
+                        className="border-warning/40 bg-warning/10 text-warning dark:text-warning text-[11px] font-semibold gap-1 shrink-0 py-0"
                       >
                         <Clock className="h-2.5 w-2.5" />
                         Cooldown
@@ -132,7 +132,7 @@ export const AccountSummaryTrigger = React.forwardRef<HTMLDivElement, AccountSum
                     {isAutomationPaused && (
                       <Badge
                         variant="outline"
-                        className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 text-[11px] font-medium gap-1 shrink-0 py-0"
+                        className="border-warning/40 bg-warning/10 text-warning dark:text-warning text-[11px] font-medium gap-1 shrink-0 py-0"
                       >
                         <Pause className="h-2 w-2" />
                         Automation Paused
@@ -146,7 +146,7 @@ export const AccountSummaryTrigger = React.forwardRef<HTMLDivElement, AccountSum
                 </span>
 
                 {isCooldown && formattedCooldownTime && (
-                  <span className="text-amber-600 dark:text-amber-400 font-medium truncate">
+                  <span className="text-warning dark:text-warning font-medium truncate">
                     • Unlocks {formattedCooldownTime}
                   </span>
                 )}

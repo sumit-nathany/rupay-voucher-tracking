@@ -1101,7 +1101,7 @@ function CodeBox({
         aria-label={`Copy ${label}`}
         className="h-10 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-semibold"
       >
-        {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+        {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
         {copied ? 'Copied' : 'Copy'}
       </Button>
     </div>

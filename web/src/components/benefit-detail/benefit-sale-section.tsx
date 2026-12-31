@@ -60,7 +60,7 @@ export function SaleSection({ inst, applied, reload }: SaleSectionProps) {
     <div className="rounded-2xl border border-border/80 bg-card p-4 space-y-2.5 shadow-xs">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-primary dark:text-primary">
             <IndianRupee className="h-3.5 w-3.5" />
           </div>
           <div>

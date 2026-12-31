@@ -143,7 +143,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
                   {profile.email}
                 </h2>
                 {profile.emailConfirmedAt && (
-                  <Badge variant="outline" className="gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium">
+                  <Badge variant="outline" className="gap-1 border-primary/30 bg-primary/10 text-primary dark:text-primary font-medium">
                     <Check className="h-3 w-3" /> Verified
                   </Badge>
                 )}
@@ -285,7 +285,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
           )}
 
           {wsSuccess && (
-            <p className="mt-3 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+            <p className="mt-3 text-xs text-primary dark:text-primary font-medium">
               ✓ {wsSuccess}
             </p>
           )}
@@ -378,7 +378,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
             {pwdSuccess && (
               <div
                 role="status"
-                className="flex items-start gap-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-600 dark:text-emerald-400"
+                className="flex items-start gap-2.5 rounded-lg border border-primary/40 bg-primary/10 p-3 text-xs text-primary dark:text-primary"
               >
                 <Check className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>{pwdSuccess}</span>
@@ -446,7 +446,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
               {newPassword.length > 0 && (
                 <p
                   className={`text-[11px] flex items-center gap-1 ${
-                    isMinLength ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'
+                    isMinLength ? 'text-primary dark:text-primary' : 'text-muted-foreground'
                   }`}
                 >
                   {isMinLength ? <Check className="h-3 w-3" /> : '•'} At least 6 characters
@@ -483,7 +483,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
               {confirmPassword.length > 0 && (
                 <p
                   className={`text-[11px] flex items-center gap-1 ${
-                    isMatch ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive'
+                    isMatch ? 'text-primary dark:text-primary' : 'text-destructive'
                   }`}
                 >
                   {isMatch ? <Check className="h-3 w-3" /> : '•'}

@@ -89,8 +89,8 @@ export function AttentionSection({
   if (attention.length === 0) return null;
 
   return (
-    <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 sm:p-5 space-y-3 shadow-xs">
-      <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400 font-semibold text-sm">
+    <div className="rounded-2xl border border-warning/30 bg-warning/5 p-4 sm:p-5 space-y-3 shadow-xs">
+      <div className="flex items-center gap-2 text-warning dark:text-warning font-semibold text-sm">
         <AlertTriangle className="h-4 w-4 shrink-0" />
         <span>{attention.length} {attention.length === 1 ? 'action required' : 'actions required'}</span>
       </div>
@@ -98,7 +98,7 @@ export function AttentionSection({
         {attention.map((item) => (
           <div
             key={item.id}
-            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card/90 rounded-xl px-4 py-3 border border-amber-500/20 text-xs sm:text-sm"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-card/90 rounded-xl px-4 py-3 border border-warning/20 text-xs sm:text-sm"
           >
             <div className="space-y-0.5 min-w-0 flex-1">
               <p className="font-semibold text-foreground text-sm break-words">{item.message}</p>
@@ -111,7 +111,7 @@ export function AttentionSection({
                 asChild
                 variant="outline"
                 size="sm"
-                className="shrink-0 h-8 rounded-lg text-xs font-semibold gap-1.5 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 self-start sm:self-auto"
+                className="shrink-0 h-8 rounded-lg text-xs font-semibold gap-1.5 border-warning/40 text-warning dark:text-warning hover:bg-warning/10 self-start sm:self-auto"
               >
                 <Link href={item.actionHref}>
                   {item.actionLabel}
@@ -123,7 +123,7 @@ export function AttentionSection({
                 variant="outline"
                 size="sm"
                 onClick={() => item.actionTab && onNavigate(item.actionTab)}
-                className="shrink-0 h-8 rounded-lg text-xs font-semibold gap-1.5 border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 self-start sm:self-auto"
+                className="shrink-0 h-8 rounded-lg text-xs font-semibold gap-1.5 border-warning/40 text-warning dark:text-warning hover:bg-warning/10 self-start sm:self-auto"
               >
                 {item.actionLabel}
                 <ArrowRight className="h-3.5 w-3.5" />

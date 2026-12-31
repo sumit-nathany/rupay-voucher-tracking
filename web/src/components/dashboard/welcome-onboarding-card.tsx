@@ -98,7 +98,7 @@ export function WelcomeOnboardingCard({
             </div>
 
             <div className="flex items-start gap-3 rounded-xl border border-border/40 bg-background/60 p-3.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary dark:text-primary">
                 <ShieldCheck className="h-4 w-4" />
               </div>
               <div className="space-y-1">
@@ -110,7 +110,7 @@ export function WelcomeOnboardingCard({
             </div>
 
             <div className="flex items-start gap-3 rounded-xl border border-border/40 bg-background/60 p-3.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <Zap className="h-4 w-4" />
               </div>
               <div className="space-y-1">

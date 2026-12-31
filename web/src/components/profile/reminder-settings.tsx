@@ -122,7 +122,7 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
             role="status"
             className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
               feedback.ok
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+                ? 'border-primary/30 bg-primary/10 text-primary dark:text-primary'
                 : 'border-destructive/30 bg-destructive/10 text-destructive'
             }`}
           >

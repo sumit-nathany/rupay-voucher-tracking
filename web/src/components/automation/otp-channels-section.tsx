@@ -129,7 +129,7 @@ export function OtpChannelsSection({
           </div>
         </div>
         {telegramChatId ? (
-          <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs gap-1 py-0.5 font-normal">
+          <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary dark:text-primary text-xs gap-1 py-0.5 font-normal">
             <CheckCircle2 className="h-3 w-3" /> Connected
           </Badge>
         ) : (
@@ -202,12 +202,12 @@ export function OtpChannelsSection({
             <div
               className={`rounded-xl px-3 py-2 text-xs flex items-center gap-2 ${
                 telegramFeedback.success
-                  ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
+                  ? 'bg-primary/10 text-primary dark:text-primary border border-primary/30'
                   : 'bg-destructive/10 text-destructive border border-destructive/30'
               }`}
             >
               {telegramFeedback.success ? (
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary dark:text-primary" />
               ) : (
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-destructive" />
               )}
@@ -221,7 +221,7 @@ export function OtpChannelsSection({
       {SHOW_WHATSAPP && (
         <div className="rounded-2xl border border-border/70 bg-card p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-emerald-500">
               <Phone className="h-5 w-5" />
             </div>
             <div>
