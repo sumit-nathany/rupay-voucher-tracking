@@ -33,11 +33,13 @@ export function maskPhoneNumber(phone: string | null | undefined): string {
 }
 
 /**
- * Scrub accidental secrets/identifiers from arbitrary log text while leaving
- * standard lowercase hyphenated UUIDs intact.
+ * Scrub accidental secrets/identifiers (emails, booking IDs, OTPs, phone
+ * numbers) from arbitrary log text while leaving standard lowercase
+ * hyphenated UUIDs intact.
  */
 export function redactLogText(text: string): string {
   return text
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[REDACTED_EMAIL]')
     .replace(/\bRUP[A-Z0-9]*-\d[A-Z0-9-]*\b/g, '[REDACTED_ORDER_ID]')
     .replace(/(?<![a-f0-9-])(?:\+?\d[\d\s-]{6,}\d|\d{4,8})(?![a-f0-9-])/g, '[REDACTED_NUM]');
 }

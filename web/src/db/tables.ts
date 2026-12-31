@@ -19,6 +19,9 @@ import {
   cards,
   cardVariants,
   catalogCardTypeRequests,
+  inboundMessageMatches,
+  inboundMailboxes,
+  inboundMessages,
   notificationPreferences,
   notificationUnsubscribeTokens,
   orderingJobRuns,
@@ -87,6 +90,12 @@ export const automationTables = {
   portalOrderPreorderSessions,
 } as const;
 
+export const inboundEmailTables = {
+  inboundMailboxes,
+  inboundMessages,
+  inboundMessageMatches,
+} as const;
+
 export {
   automationSettings,
   bankCardTypes,
@@ -100,6 +109,9 @@ export {
   cards,
   cardVariants,
   catalogCardTypeRequests,
+  inboundMailboxes,
+  inboundMessageMatches,
+  inboundMessages,
   notificationPreferences,
   notificationUnsubscribeTokens,
   orderingJobRuns,

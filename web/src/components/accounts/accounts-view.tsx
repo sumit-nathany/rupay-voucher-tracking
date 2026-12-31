@@ -5,18 +5,21 @@ import { AccountDetailSheet } from '@/components/accounts/account-detail-sheet';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { PortalAccountView, PortalCardMappingView } from '@/domain/automation';
+import type { InboundMailboxView } from '@/domain/inbound-email';
 import type { CardOption } from '@/components/automation/mapping-dialogs';
 
 export interface AccountsViewProps {
   accounts: PortalAccountView[];
   mappings: PortalCardMappingView[];
   availableCards: CardOption[];
+  mailboxes?: Record<string, InboundMailboxView>;
 }
 
 export function AccountsView({
   accounts,
   mappings,
   availableCards,
+  mailboxes,
 }: AccountsViewProps) {
   const activeAccounts = React.useMemo(
     () => accounts.filter((a) => a.active),
@@ -93,6 +96,7 @@ export function AccountsView({
                         allAccounts={accounts}
                         mappings={mappings}
                         availableCards={availableCards}
+                        mailbox={mailboxes?.[account.id] ?? null}
                       />
                     </li>
                   ))}
@@ -126,6 +130,7 @@ export function AccountsView({
                       allAccounts={accounts}
                       mappings={mappings}
                       availableCards={availableCards}
+                      mailbox={mailboxes?.[account.id] ?? null}
                     />
                   </li>
                 ))}
@@ -141,6 +146,7 @@ export function AccountsView({
                   allAccounts={accounts}
                   mappings={mappings}
                   availableCards={availableCards}
+                  mailbox={mailboxes?.[account.id] ?? null}
                 />
               </li>
             ))}
@@ -179,6 +185,7 @@ export function AccountsView({
                   allAccounts={accounts}
                   mappings={mappings}
                   availableCards={availableCards}
+                  mailbox={mailboxes?.[account.id] ?? null}
                 />
               </li>
             ))}
@@ -220,6 +227,7 @@ export function AccountsView({
                   allAccounts={accounts}
                   mappings={mappings}
                   availableCards={availableCards}
+                  mailbox={mailboxes?.[account.id] ?? null}
                 />
               </li>
             ))}
