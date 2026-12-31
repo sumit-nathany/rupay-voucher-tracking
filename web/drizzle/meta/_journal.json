@@ -267,6 +267,20 @@
       "when": 1795870920954,
       "tag": "0037_grant_new_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798702037953,
+      "tag": "0038_inbound_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798702064356,
+      "tag": "0039_grant_inbound_email",
+      "breakpoints": true
     }
   ]
 }

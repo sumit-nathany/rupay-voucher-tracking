@@ -342,6 +342,8 @@ describe('proactive reminders domain (A-01)', () => {
           sentTelegramCount += 1;
           return { success: true };
         },
+        sendVoucherAutoUpdated: async () => ({ success: true }),
+        sendInboundReviewRequired: async () => ({ success: true }),
       },
       email: {
         provider: 'mock' as const,

@@ -17,10 +17,12 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
+import { AccountForwardingCard } from '@/components/inbound/account-forwarding-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import type { PortalAccountView, PortalCardMappingView } from '@/domain/automation';
+import type { InboundMailboxView } from '@/domain/inbound-email';
 import {
   getPortalStatusExplanation,
   getPortalStatusResolution,
@@ -31,6 +33,7 @@ import { formatDate, getStatusTone } from './account-detail-helpers';
 export interface AccountDetailViewProps {
   account: PortalAccountView;
   accountMappings: PortalCardMappingView[];
+  mailbox?: InboundMailboxView | null;
   isCooldown: boolean;
   formattedCooldownTime: string | null;
   pending: boolean;
@@ -46,6 +49,7 @@ export interface AccountDetailViewProps {
 export function AccountDetailView({
   account,
   accountMappings,
+  mailbox = null,
   isCooldown,
   formattedCooldownTime,
   pending,
@@ -331,6 +335,13 @@ export function AccountDetailView({
           </div>
         )}
       </div>
+
+      {/* Inbound Email Forwarding */}
+      <AccountForwardingCard
+        portalAccountId={account.id}
+        accountLabel={account.label}
+        initialMailbox={mailbox}
+      />
 
       {/* Status & Automation Control (Active / Inactive Toggle) */}
       {account.status === 'needs_attention' ? (

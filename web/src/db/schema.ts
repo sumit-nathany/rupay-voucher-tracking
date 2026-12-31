@@ -457,6 +457,7 @@ export const benefitInstances = app.table(
       "benefit_instances_one_source_check",
       sql`num_nonnulls(${t.benefitId}, ${t.overrideId}) = 1`,
     ),
+    unique("benefit_instances_workspace_id_id_key").on(t.workspaceId, t.id),
     unique("benefit_instances_identity_key")
       .on(t.cardId, t.benefitId, t.overrideId, t.periodStart, t.instanceNumber, t.archived)
       .nullsNotDistinct(),
@@ -911,6 +912,137 @@ export const portalOrderPreorderSessions = app.table(
   },
   (t) => [
     index("portal_order_preorder_sessions_status_idx").on(t.status, t.expiresAt),
+  ],
+);
+
+// ── Inbound Voucher Email Ingestion ─────────────────────────────────────────
+
+export const inboundMailboxes = app.table(
+  "inbound_mailboxes",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    portalAccountId: uuid("portal_account_id").notNull(),
+    // Opaque high-entropy token used in vouchers+<token>@in.cardperks.in.
+    aliasToken: text("alias_token").notNull().unique("inbound_mailboxes_alias_token_key"),
+    status: text("status").notNull().default("active"),
+    createdAt: createdAt().notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    rotatedAt: timestamp("rotated_at", { withTimezone: true }),
+  },
+  (t) => [
+    check("inbound_mailboxes_status_check", sql`${t.status} IN ('active', 'revoked', 'rotated')`),
+    unique("inbound_mailboxes_workspace_id_id_key").on(t.workspaceId, t.id),
+    uniqueIndex("inbound_mailboxes_active_account_unique")
+      .on(t.workspaceId, t.portalAccountId)
+      .where(sql`${t.status} = 'active'`),
+    foreignKey({
+      name: "inbound_mailboxes_account_fkey",
+      columns: [t.workspaceId, t.portalAccountId],
+      foreignColumns: [portalAccounts.workspaceId, portalAccounts.id],
+    }).onDelete("cascade"),
+    index("idx_inbound_mailboxes_workspace_account").on(t.workspaceId, t.portalAccountId),
+  ],
+);
+
+export const inboundMessages = app.table(
+  "inbound_messages",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    mailboxId: uuid("mailbox_id").notNull(),
+    portalAccountId: uuid("portal_account_id").notNull(),
+    providerEventId: text("provider_event_id").notNull().unique("inbound_messages_provider_event_key"),
+    sourceMessageKey: text("source_message_key").notNull(),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    senderDomain: text("sender_domain"),
+    subjectRedacted: text("subject_redacted"),
+    parseState: text("parse_state").notNull().default("pending"),
+    parserId: text("parser_id"),
+    parserVersion: text("parser_version"),
+    extractedType: text("extracted_type"),
+    // AES-256-GCM envelope bound to inbound_messages.id; cleared after accept/reject/retention TTL.
+    extractedEncrypted: text("extracted_encrypted"),
+    reviewState: text("review_state").notNull().default("none"),
+    reviewReason: text("review_reason"),
+    matchedInstanceId: uuid("matched_instance_id"),
+    retentionExpiresAt: timestamp("retention_expires_at", { withTimezone: true }),
+    createdAt: createdAt().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    check(
+      "inbound_messages_parse_state_check",
+      sql`${t.parseState} IN ('pending', 'parsed', 'unrecognized', 'failed')`,
+    ),
+    check(
+      "inbound_messages_extracted_type_check",
+      sql`${t.extractedType} IS NULL OR ${t.extractedType} IN ('order_confirmation', 'voucher_delivery')`,
+    ),
+    check(
+      "inbound_messages_review_state_check",
+      sql`${t.reviewState} IN ('none', 'auto_applied', 'needs_review', 'accepted', 'rejected')`,
+    ),
+    unique("inbound_messages_workspace_id_id_key").on(t.workspaceId, t.id),
+    unique("inbound_messages_workspace_source_key").on(t.workspaceId, t.sourceMessageKey),
+    foreignKey({
+      name: "inbound_messages_mailbox_fkey",
+      columns: [t.workspaceId, t.mailboxId],
+      foreignColumns: [inboundMailboxes.workspaceId, inboundMailboxes.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "inbound_messages_account_fkey",
+      columns: [t.workspaceId, t.portalAccountId],
+      foreignColumns: [portalAccounts.workspaceId, portalAccounts.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "inbound_messages_matched_instance_fkey",
+      columns: [t.workspaceId, t.matchedInstanceId],
+      foreignColumns: [benefitInstances.workspaceId, benefitInstances.id],
+    }).onDelete("set null"),
+    index("idx_inbound_messages_workspace_review").on(t.workspaceId, t.reviewState, t.receivedAt.desc()),
+    index("idx_inbound_messages_retention").on(t.retentionExpiresAt).where(sql`${t.extractedEncrypted} IS NOT NULL`),
+  ],
+);
+
+export const inboundMessageMatches = app.table(
+  "inbound_message_matches",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    messageId: uuid("message_id").notNull(),
+    instanceId: uuid("instance_id").notNull(),
+    confidence: text("confidence").notNull(),
+    matchReason: text("match_reason").notNull(),
+    decision: text("decision").notNull(),
+    fieldsChanged: text("fields_changed").array(),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+    createdAt: createdAt().notNull(),
+  },
+  (t) => [
+    check("inbound_message_matches_confidence_check", sql`${t.confidence} IN ('high', 'medium', 'low')`),
+    check(
+      "inbound_message_matches_decision_check",
+      sql`${t.decision} IN ('candidate', 'auto_applied', 'accepted', 'rejected')`,
+    ),
+    unique("inbound_message_matches_message_instance_key").on(t.messageId, t.instanceId),
+    foreignKey({
+      name: "inbound_message_matches_message_fkey",
+      columns: [t.workspaceId, t.messageId],
+      foreignColumns: [inboundMessages.workspaceId, inboundMessages.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "inbound_message_matches_instance_fkey",
+      columns: [t.workspaceId, t.instanceId],
+      foreignColumns: [benefitInstances.workspaceId, benefitInstances.id],
+    }).onDelete("cascade"),
+    index("idx_inbound_message_matches_workspace_message").on(t.workspaceId, t.messageId),
   ],
 );
 

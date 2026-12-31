@@ -34,4 +34,21 @@ describe('log-redact', () => {
     expect(redacted).not.toContain('9876543210');
     expect(redacted).not.toContain('RUPS-12345678');
   });
+
+  it('redacts normal and plus-addressed email addresses while preserving UUIDs', () => {
+    const uuid = 'c55818d7-7fcd-49a6-a270-cb908a9a0840';
+    const raw =
+      `Inbound from alice.smith1234@example.co.in to vouchers+abc123@in.cardperks.in ` +
+      `for workspace ${uuid} OTP 774411 ref RUPS-99887766`;
+    const redacted = redactLogText(raw);
+
+    expect(redacted).toContain(uuid);
+    expect(redacted).toContain('[REDACTED_EMAIL]');
+    expect(redacted).not.toContain('alice.smith1234@example.co.in');
+    expect(redacted).not.toContain('vouchers+abc123@in.cardperks.in');
+    expect(redacted).not.toContain('example.co.in');
+    expect(redacted).not.toContain('cardperks.in');
+    expect(redacted).not.toContain('774411');
+    expect(redacted).not.toContain('RUPS-99887766');
+  });
 });

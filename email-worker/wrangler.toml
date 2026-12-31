@@ -1,0 +1,10 @@
+name = "rupay-inbound-email-worker"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+WEBHOOK_URL = "https://cardperks.in/api/webhooks/email-inbound"
+MAX_EMAIL_BYTES = "2097152"
+
+# Secret required at runtime (do NOT commit here):
+#   npx wrangler secret put INBOUND_EMAIL_WEBHOOK_SECRET

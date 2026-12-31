@@ -12,6 +12,7 @@ import {
   Library,
   Bot,
   KeyRound,
+  Mail,
   User,
   Loader2,
   ChevronDown,
@@ -42,6 +43,7 @@ export const primaryLinks: NavItem[] = [
 export const secondaryLinks: NavItem[] = [
   { href: '/holders', label: 'Holders', icon: Users, hint: 'Family members' },
   { href: '/overrides', label: 'Overrides', icon: SlidersHorizontal, hint: 'Catalog fixes' },
+  { href: '/inbox', label: 'Email Inbox', icon: Mail, hint: 'Review queue' },
 ];
 
 export const adminLink: NavItem = {

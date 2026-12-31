@@ -78,6 +78,25 @@ export interface TelegramDigestOptions {
   dashboardUrl?: string;
 }
 
+export interface TelegramVoucherAutoUpdatedOptions {
+  chatId: string;
+  merchant: string;
+  cardLabel?: string;
+  cardLast4?: string;
+  cashValue?: number | string | null;
+  expiryDate?: string | null;
+  orderStatus: string;
+  appUrl?: string;
+}
+
+export interface TelegramInboundReviewOptions {
+  chatId: string;
+  senderDomain?: string | null;
+  merchant?: string | null;
+  reasonLabel: string;
+  appUrl?: string;
+}
+
 function summarizeByMerchant(rows: TelegramDigestItem[]): Array<{ label: string; count: number; minDays: number; maxAbsDays: number }> {
   const byName = new Map<string, { count: number; minDays: number; maxAbsDays: number }>();
   for (const r of rows) {
@@ -148,6 +167,74 @@ export function formatReminderDigestMarkdown(options: TelegramDigestOptions): st
   return lines.join('\n');
 }
 
+/**
+ * Formats a metadata-only Telegram alert when an inbound email auto-updates a
+ * benefit order or voucher. Never accepts or renders voucher code, PIN, or
+ * booking ID.
+ */
+export function formatVoucherAutoUpdatedMarkdown(options: TelegramVoucherAutoUpdatedOptions): string {
+  const isOrderConfirmation = options.orderStatus === 'Ordered but Coupon not received';
+  const targetPath = isOrderConfirmation ? '/benefits' : '/coupons';
+  const header = isOrderConfirmation
+    ? '📦 *RuPay Order Auto-Updated*'
+    : '🎟 *RuPay Voucher Auto-Updated*';
+
+  const lines: string[] = [header, '', `• *Merchant:* ${options.merchant}`];
+
+  if (options.cardLabel && options.cardLast4) {
+    lines.push(`• *Card:* ${options.cardLabel} (•••• ${options.cardLast4})`);
+  } else if (options.cardLabel) {
+    lines.push(`• *Card:* ${options.cardLabel}`);
+  } else if (options.cardLast4) {
+    lines.push(`• *Card:* •••• ${options.cardLast4}`);
+  }
+
+  if (options.cashValue !== null && options.cashValue !== undefined && String(options.cashValue).trim() !== '') {
+    lines.push(`• *Value:* ₹${options.cashValue}`);
+  }
+
+  if (options.expiryDate) {
+    lines.push(`• *Expiry:* ${options.expiryDate}`);
+  }
+
+  lines.push(`• *Status:* ${options.orderStatus}`);
+  lines.push('');
+
+  if (options.appUrl) {
+    lines.push(`👉 View: ${options.appUrl.replace(/\/+$/, '')}${targetPath}`);
+  } else {
+    lines.push(`👉 Open *${targetPath}* to view details.`);
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Formats a metadata-only Telegram alert when an inbound email is queued for
+ * manual review in the workspace inbox. Never includes email addresses,
+ * voucher codes, PINs, or booking IDs.
+ */
+export function formatInboundReviewMarkdown(options: TelegramInboundReviewOptions): string {
+  const lines: string[] = ['📥 *Inbound Email Needs Review*', ''];
+
+  if (options.merchant) {
+    lines.push(`• *Merchant:* ${options.merchant}`);
+  }
+  if (options.senderDomain) {
+    lines.push(`• *Sender Domain:* ${options.senderDomain}`);
+  }
+  lines.push(`• *Reason:* ${options.reasonLabel}`);
+  lines.push('');
+
+  if (options.appUrl) {
+    lines.push(`👉 Review: ${options.appUrl.replace(/\/+$/, '')}/inbox`);
+  } else {
+    lines.push(`👉 Open */inbox* to review.`);
+  }
+
+  return lines.join('\n');
+}
+
 export interface TelegramClient {
   sendMessage(chatId: string, text: string): Promise<{ success: boolean; messageId?: string; error?: string }>;
   sendMessageWithInlineKeyboard(
@@ -171,6 +258,8 @@ export interface TelegramClient {
   sendOrderFailure(options: TelegramOrderFailureOptions): Promise<{ success: boolean; error?: string }>;
   sendOrderFailureWithScreenshot(options: TelegramOrderFailureWithScreenshotOptions): Promise<{ success: boolean; messageId?: string; error?: string }>;
   sendReminderDigest(options: TelegramDigestOptions): Promise<{ success: boolean; messageId?: string; error?: string }>;
+  sendVoucherAutoUpdated(options: TelegramVoucherAutoUpdatedOptions): Promise<{ success: boolean; messageId?: string; error?: string }>;
+  sendInboundReviewRequired(options: TelegramInboundReviewOptions): Promise<{ success: boolean; messageId?: string; error?: string }>;
 }
 
 const TELEGRAM_TIMEOUT_MS = 8_000;
@@ -406,6 +495,14 @@ export class RealTelegramClient implements TelegramClient {
     return this.sendMessage(options.chatId, formatReminderDigestMarkdown(options));
   }
 
+  async sendVoucherAutoUpdated(options: TelegramVoucherAutoUpdatedOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    return this.sendMessage(options.chatId, formatVoucherAutoUpdatedMarkdown(options));
+  }
+
+  async sendInboundReviewRequired(options: TelegramInboundReviewOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    return this.sendMessage(options.chatId, formatInboundReviewMarkdown(options));
+  }
+
   private async sendOrderFailureWithScreenshotImpl(options: TelegramOrderFailureWithScreenshotOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
     const messageText = this.buildOrderFailureMessage(options);
     try {
@@ -507,6 +604,14 @@ export class MockTelegramClient implements TelegramClient {
 
   async sendReminderDigest(options: TelegramDigestOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
     return this.sendMessage(options.chatId, formatReminderDigestMarkdown(options));
+  }
+
+  async sendVoucherAutoUpdated(options: TelegramVoucherAutoUpdatedOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    return this.sendMessage(options.chatId, formatVoucherAutoUpdatedMarkdown(options));
+  }
+
+  async sendInboundReviewRequired(options: TelegramInboundReviewOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
+    return this.sendMessage(options.chatId, formatInboundReviewMarkdown(options));
   }
 
   private async sendOrderFailureWithScreenshotImpl(options: TelegramOrderFailureWithScreenshotOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {

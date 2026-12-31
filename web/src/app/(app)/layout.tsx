@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { Bell } from 'lucide-react';
+import { countPendingInboundReviewsAction } from '@/actions/inbound-email';
 import { loadAttentionCountsAction } from '@/actions/instance-queries';
 import { AttentionBell } from '@/components/layout/attention-bell';
 import { Button } from '@/components/ui/button';
@@ -22,11 +23,17 @@ function AttentionBellFallback() {
 }
 
 async function AttentionBellSlot() {
-  const attentionCounts = await loadAttentionCountsAction().catch((err) => {
-    console.error('[AppLayout] loadAttentionCountsAction failed:', err);
-    return null;
-  });
-  return <AttentionBell counts={attentionCounts} />;
+  const [attentionCounts, pendingInboundReviews] = await Promise.all([
+    loadAttentionCountsAction().catch((err) => {
+      console.error('[AppLayout] loadAttentionCountsAction failed:', err);
+      return null;
+    }),
+    countPendingInboundReviewsAction().catch((err) => {
+      console.error('[AppLayout] countPendingInboundReviewsAction failed:', err);
+      return 0;
+    }),
+  ]);
+  return <AttentionBell counts={attentionCounts} pendingInboundReviews={pendingInboundReviews} />;
 }
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

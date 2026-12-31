@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { RealTelegramClient, MockTelegramClient, getTelegramClient } from './telegram-client';
+import {
+  RealTelegramClient,
+  MockTelegramClient,
+  getTelegramClient,
+  formatVoucherAutoUpdatedMarkdown,
+  formatInboundReviewMarkdown,
+} from './telegram-client';
 
 describe('telegram client service', () => {
   beforeEach(() => {
@@ -218,5 +224,130 @@ describe('telegram client service', () => {
     const body = JSON.parse(options.body);
     expect(body.callback_query_id).toBe('cb_query_999');
     expect(body.text).toBe('Success toast');
+  });
+
+  it('formatVoucherAutoUpdatedMarkdown formats coupon receipt metadata without secrets', () => {
+    const msg = formatVoucherAutoUpdatedMarkdown({
+      chatId: '987654321',
+      merchant: 'Amazon Pay',
+      cardLabel: 'PNB Select',
+      cardLast4: '4321',
+      cashValue: 500,
+      expiryDate: '2026-12-31',
+      orderStatus: 'Coupon Received',
+      appUrl: 'https://tracker.example.com/',
+    });
+
+    expect(msg).toContain('Amazon Pay');
+    expect(msg).toContain('PNB Select (•••• 4321)');
+    expect(msg).toContain('₹500');
+    expect(msg).toContain('2026-12-31');
+    expect(msg).toContain('Coupon Received');
+    expect(msg).toContain('https://tracker.example.com/coupons');
+    expect(msg).not.toMatch(/pin|booking|code:/i);
+  });
+
+  it('formatVoucherAutoUpdatedMarkdown links to /benefits for order confirmations and ignores extra secret-like keys', () => {
+    const unsafeInput = {
+      chatId: '987654321',
+      merchant: 'Swiggy',
+      cardLast4: '9876',
+      orderStatus: 'Ordered but Coupon not received',
+      appUrl: 'https://tracker.example.com',
+      // Simulate accidental extra runtime fields — formatter must never render them
+      voucherCode: 'SECRET-CODE-9999',
+      pin: '123456',
+      bookingId: 'RUPS-88776655',
+    } as unknown as Parameters<typeof formatVoucherAutoUpdatedMarkdown>[0];
+
+    const msg = formatVoucherAutoUpdatedMarkdown(unsafeInput);
+
+    expect(msg).toContain('Swiggy');
+    expect(msg).toContain('•••• 9876');
+    expect(msg).toContain('Ordered but Coupon not received');
+    expect(msg).toContain('https://tracker.example.com/benefits');
+    expect(msg).not.toContain('₹');
+    expect(msg).not.toContain('SECRET-CODE-9999');
+    expect(msg).not.toContain('123456');
+    expect(msg).not.toContain('RUPS-88776655');
+
+    const fallbackMsg = formatVoucherAutoUpdatedMarkdown({
+      chatId: '987654321',
+      merchant: 'Myntra',
+      orderStatus: 'Coupon Received',
+    });
+    expect(fallbackMsg).toContain('/coupons');
+  });
+
+  it('formatInboundReviewMarkdown formats metadata and /inbox link without leaking secrets', () => {
+    const msg = formatInboundReviewMarkdown({
+      chatId: '987654321',
+      senderDomain: 'alerts.rupay.co.in',
+      merchant: 'Reliance Digital',
+      reasonLabel: 'Multiple matching benefit candidates',
+      appUrl: 'https://tracker.example.com/',
+    });
+
+    expect(msg).toContain('alerts.rupay.co.in');
+    expect(msg).toContain('Reliance Digital');
+    expect(msg).toContain('Multiple matching benefit candidates');
+    expect(msg).toContain('https://tracker.example.com/inbox');
+
+    const minimalMsg = formatInboundReviewMarkdown({
+      chatId: '987654321',
+      reasonLabel: 'Unrecognized merchant',
+    });
+    expect(minimalMsg).toContain('Unrecognized merchant');
+    expect(minimalMsg).toContain('/inbox');
+    expect(minimalMsg).not.toContain('Sender Domain');
+  });
+
+  it('RealTelegramClient and MockTelegramClient send voucher auto-updated and inbound review messages', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true, result: { message_id: 7771 } }),
+    });
+    global.fetch = fetchMock;
+
+    const real = new RealTelegramClient('fake_bot_token');
+    const res1 = await real.sendVoucherAutoUpdated({
+      chatId: '987654321',
+      merchant: 'Amazon Pay',
+      cashValue: 250,
+      orderStatus: 'Coupon Received',
+      appUrl: 'https://tracker.example.com',
+    });
+    expect(res1.success).toBe(true);
+    expect(res1.messageId).toBe('7771');
+
+    const res2 = await real.sendInboundReviewRequired({
+      chatId: '987654321',
+      senderDomain: 'mail.example.com',
+      reasonLabel: 'Needs manual card selection',
+      appUrl: 'https://tracker.example.com',
+    });
+    expect(res2.success).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const [, opts1] = fetchMock.mock.calls[0];
+    expect(JSON.parse(opts1.body).text).toContain('https://tracker.example.com/coupons');
+    const [, opts2] = fetchMock.mock.calls[1];
+    expect(JSON.parse(opts2.body).text).toContain('https://tracker.example.com/inbox');
+
+    const mock = new MockTelegramClient();
+    const mockRes1 = await mock.sendVoucherAutoUpdated({
+      chatId: '12345678',
+      merchant: 'Amazon Pay',
+      orderStatus: 'Coupon Received',
+    });
+    expect(mockRes1.success).toBe(true);
+    expect(mockRes1.messageId).toContain('mock_tg');
+
+    const mockRes2 = await mock.sendInboundReviewRequired({
+      chatId: '12345678',
+      reasonLabel: 'Ambiguous match',
+    });
+    expect(mockRes2.success).toBe(true);
+    expect(mockRes2.messageId).toContain('mock_tg');
   });
 });

@@ -16,6 +16,7 @@ import { Sheet, SheetContent, SheetFooter, SheetTrigger } from '@/components/ui/
 import { usePreserveScroll } from '@/components/ui/sheet-helpers';
 import type { CardOption } from '@/components/automation/mapping-dialogs';
 import type { PortalAccountView, PortalCardMappingView } from '@/domain/automation';
+import type { InboundMailboxView } from '@/domain/inbound-email';
 
 const MappingDialog = dynamic(
   () => import('@/components/automation/mapping-dialogs').then((m) => m.MappingDialog),
@@ -33,6 +34,7 @@ export interface AccountDetailSheetProps {
   allAccounts: PortalAccountView[];
   mappings: PortalCardMappingView[];
   availableCards: CardOption[];
+  mailbox?: InboundMailboxView | null;
 }
 
 export function AccountDetailSheet({
@@ -40,6 +42,7 @@ export function AccountDetailSheet({
   allAccounts,
   mappings,
   availableCards,
+  mailbox = null,
 }: AccountDetailSheetProps) {
   const [open, setOpen] = React.useState(false);
   const [mode, setMode] = React.useState<'view' | 'edit' | 'delete'>('view');
@@ -258,6 +261,7 @@ export function AccountDetailSheet({
                 <AccountDetailView
                   account={account}
                   accountMappings={accountMappings}
+                  mailbox={mailbox}
                   isCooldown={isCooldown}
                   formattedCooldownTime={formattedCooldownTime}
                   pending={pending}

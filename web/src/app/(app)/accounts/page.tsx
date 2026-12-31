@@ -1,6 +1,7 @@
 import { listPortalAccountsAction, listPortalCardMappingsAction } from '@/actions/automation';
 import { listCards } from '@/actions/cards';
 import { listHolders } from '@/actions/holders';
+import { listInboundMailboxesAction } from '@/actions/inbound-email';
 import { AccountsView } from '@/components/accounts/accounts-view';
 import { AccountFormSheet } from '@/components/accounts/account-form-sheet';
 import { ContentStage } from '@/components/layout/content-stage';
@@ -9,6 +10,7 @@ import { ListSearchBar } from '@/components/layout/list-search-bar';
 import { PageHeader } from '@/components/layout/page-header';
 import { ErrorPanel } from '@/components/dashboard/error-panel';
 import type { PortalAccountView, PortalCardMappingView } from '@/domain/automation';
+import type { InboundMailboxView } from '@/domain/inbound-email';
 import type { CardOption } from '@/components/automation/mapping-dialogs';
 
 export const dynamic = 'force-dynamic';
@@ -28,17 +30,28 @@ export default async function AccountsPage({
   let accounts: PortalAccountView[] = [];
   let mappings: PortalCardMappingView[] = [];
   let availableCards: CardOption[] = [];
+  let mailboxes: Record<string, InboundMailboxView> = {};
 
   try {
-    const [fetchedAccounts, fetchedMappings, rawCards, holders] = await Promise.all([
+    const [fetchedAccounts, fetchedMappings, rawCards, holders, fetchedMailboxes] = await Promise.all([
       listPortalAccountsAction(),
       listPortalCardMappingsAction(),
       listCards(),
       listHolders(),
+      listInboundMailboxesAction().catch((err) => {
+        console.error('[AccountsPage] inbound mailboxes', err);
+        return [] as InboundMailboxView[];
+      }),
     ]);
 
     accounts = fetchedAccounts;
     mappings = fetchedMappings;
+
+    const mailboxMap: Record<string, InboundMailboxView> = {};
+    for (const mb of fetchedMailboxes) {
+      mailboxMap[mb.portalAccountId] = mb;
+    }
+    mailboxes = mailboxMap;
 
     const holderMap = new Map(holders.map((h) => [h.id, h.name]));
     const cardsWithMappingDetails = new Set(
@@ -122,6 +135,7 @@ export default async function AccountsPage({
           accounts={visibleAccounts}
           mappings={mappings}
           availableCards={availableCards}
+          mailboxes={mailboxes}
         />
       )}
     </ContentStage>
