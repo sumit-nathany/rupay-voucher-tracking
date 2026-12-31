@@ -131,12 +131,10 @@ function VariantPanel({
 }) {
   const editing = mode === 'edit';
   const { run, pending, error } = useRunAction();
-  const [q, setQ] = React.useState('');
-  const shown = types.filter((t) => t.displayName.toLowerCase().includes(q.toLowerCase().trim()));
 
   return (
     <Card>
-      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <CardHeader className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           {editing ? (
             <InlineName value={variant.name} onSave={(name) => run(() => updateVariantAction({ id: variant.id, name }), 'Could not rename the variant.')} as="h2" />
@@ -159,31 +157,23 @@ function VariantPanel({
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <ErrorText>{error}</ErrorText>
-        <Input
-          aria-label={`Search ${variant.name} cards`}
-          placeholder="Search cards"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        {shown.length === 0 ? (
+        {types.length === 0 ? (
           <div
             role="status"
-            className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/80 bg-muted/25 px-6 py-10 text-center"
+            className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/80 bg-muted/20 px-6 py-8 text-center"
           >
-            <p className="font-semibold tracking-tight text-base text-foreground">
-              {types.length === 0 ? 'No cards in this variant yet' : 'No cards match'}
+            <p className="font-semibold tracking-tight text-sm text-foreground">
+              No cards in this variant yet
             </p>
-            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-muted-foreground">
-              {types.length === 0
-                ? editing
-                  ? 'Paste a list below to add card types under this variant.'
-                  : 'Switch to Edit catalog to add bank cards here.'
-                : 'Try adjusting your search or filter.'}
+            <p className="mt-1 max-w-md text-xs text-muted-foreground">
+              {editing
+                ? 'Paste a list below to add card types under this variant.'
+                : 'Switch to Edit catalog to add bank cards here.'}
             </p>
           </div>
         ) : (
-          <ul className="divide-y rounded-md border">
-            {shown.map((t) => (
+          <ul className="divide-y divide-border/70 rounded-lg border border-border/70">
+            {types.map((t) => (
               <TypeItem
                 key={t.id}
                 mode={mode}
@@ -262,17 +252,18 @@ function TypeItem({
             ) : (
               <p className={cn('text-sm font-medium', hidden && 'text-muted-foreground')}>{type.displayName}</p>
             )}
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <CurationBadge status={type.curationStatus} />
-              <span className="text-xs text-muted-foreground">
-                {benefitCount === 0 ? 'No benefits in catalog' : `${benefitCount} benefit${benefitCount === 1 ? '' : 's'}`}
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+              {type.curationStatus !== 'curated' && <CurationBadge status={type.curationStatus} />}
+              <span className="tabular-nums">
+                {benefitCount === 0 ? 'No benefits' : `${benefitCount} benefit${benefitCount === 1 ? '' : 's'}`}
               </span>
-              {typeof (type as { workspaceCount?: number }).workspaceCount === 'number' && (
-                <Badge variant="outline" className="text-[10px] font-normal">
-                  {(type as { workspaceCount?: number }).workspaceCount} workspace
-                  {(type as { workspaceCount?: number }).workspaceCount === 1 ? '' : 's'}
-                </Badge>
-              )}
+              {typeof (type as { workspaceCount?: number }).workspaceCount === 'number' &&
+                (type as { workspaceCount?: number }).workspaceCount! > 0 && (
+                  <span className="tabular-nums">
+                    · {(type as { workspaceCount?: number }).workspaceCount} workspace
+                    {(type as { workspaceCount?: number }).workspaceCount === 1 ? '' : 's'}
+                  </span>
+                )}
             </div>
             {hidden && <Badge variant="secondary" className="mt-1">Hidden from the add-card picker</Badge>}
             {editing && <ErrorText>{error}</ErrorText>}

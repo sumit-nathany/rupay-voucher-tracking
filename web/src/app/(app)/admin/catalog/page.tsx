@@ -15,16 +15,14 @@ export default async function CatalogAdminPage() {
   if (denied) notFound();
 
   return (
-    <ContentStage className="max-w-4xl [.nav-unpinned_&]:max-w-5xl">
+    <ContentStage className="space-y-4">
       <PageHeader
-        eyebrow="System admin"
         title="Card catalog"
-        description="Browse variants, bank cards, and catalog benefits. Use edit mode to change what appears in the add-card picker."
         actions={
           data ? (
-            <Button asChild>
+            <Button asChild size="sm">
               <Link href="/admin/catalog/edit">
-                <Pencil className="h-4 w-4" aria-hidden /> Edit catalog
+                <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit catalog
               </Link>
             </Button>
           ) : undefined
