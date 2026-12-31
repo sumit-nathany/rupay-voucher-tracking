@@ -38,11 +38,9 @@ export default async function HoldersPage({
     unstable_rethrow(err);
     console.error('[holders] page load failed:', err);
     return (
-      <ContentStage className="max-w-3xl [.nav-unpinned_&]:max-w-4xl">
+      <ContentStage>
         <PageHeader
-          eyebrow="People"
           title="Holders"
-          description="Labels for who holds each card — family, friends, or yourself."
           actions={<HolderFormSheet />}
         />
         <ErrorPanel message={sanitizeErrorMessage(err, 'Could not load holders.')} />
@@ -83,15 +81,13 @@ export default async function HoldersPage({
   });
 
   return (
-    <ContentStage className="max-w-3xl [.nav-unpinned_&]:max-w-4xl">
+    <ContentStage>
       <PageHeader
-        eyebrow="People"
         title="Holders"
-        description="Labels for who holds each card — family, friends, or yourself."
         actions={<HolderFormSheet />}
       />
 
-      {holders.length > 0 && (
+      {(holders.length > 6 || q || statusFilter !== 'all') && (
         <ListSearchBar
           placeholder="Search holders by name or email…"
           statusLabel="Holder status"
@@ -108,7 +104,7 @@ export default async function HoldersPage({
       ) : visibleHolders.length === 0 ? (
         <EmptyState title="No holders match your filter" description="Try clearing the search or switching the status filter." />
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visibleHolders.map((h) => {
             const holderCards = cardsByHolder.get(h.id) ?? [];
             return (
