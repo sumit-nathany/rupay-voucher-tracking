@@ -9,26 +9,6 @@
  */
 import { Page } from 'playwright';
 
-/**
- * The captcha provider in use.
- *
- * The only supported value is "service": the worker always delegates to the
- * external solving service at CAPTCHA_SERVICE_URL. Local solver backends
- * (AZCaptcha, CapMonster, etc.) have been removed.
- */
-export const CAPTCHA_PROVIDER = (process.env.CAPTCHA_PROVIDER || 'service').toLowerCase();
-
-/**
- * Whether the external solving service is configured.
- *
- * The worker refuses to start a browser run unless this is set — without it,
- * there is no way to solve the login challenge, and an unattended run would
- * silently do nothing.
- */
-export function captchaServiceConfigured(): boolean {
-  return Boolean(process.env.CAPTCHA_SERVICE_URL);
-}
-
 // ── Callback capture ──────────────────────────────────────────────────────────
 
 /**

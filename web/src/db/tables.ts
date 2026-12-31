@@ -64,10 +64,6 @@ export const catalogTables = {
   catalogCardTypeRequests,
 } as const;
 
-export const instanceTables = {
-  benefitInstances,
-} as const;
-
 export const reminderTables = {
   notificationPreferences,
   workspaceNotificationSettings,
