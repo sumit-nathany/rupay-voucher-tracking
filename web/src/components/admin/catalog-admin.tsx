@@ -12,6 +12,7 @@ import {
   executeFrequencyChangeAction,
 } from '@/actions/catalog-admin';
 import { changeBenefitValueAction } from '@/actions/benefit-values';
+import { parseValuationInput } from './valuation-input';
 import type { OfferKind, FrequencyChangePreview, WorkspaceImpact } from '@/domain/catalog-admin';
 import { type Frequency } from '@/lib/periods';
 import { CurationBadge } from '@/components/cards/curation-badge';
@@ -414,8 +415,12 @@ function BenefitCatalogRow({
                 disabled={pending}
                 className="h-8 w-24 text-xs font-medium"
                 onBlur={() => {
-                  const num = Number(cashVal.trim());
-                  if (!isNaN(num) && num >= 0 && num !== (b.defaultCashValue ? Number(b.defaultCashValue) : null)) {
+                  const num = parseValuationInput(cashVal);
+                  if (num === null) {
+                    setCashVal(b.defaultCashValue != null ? String(Number(b.defaultCashValue)) : '');
+                    return;
+                  }
+                  if (num !== (b.defaultCashValue ? Number(b.defaultCashValue) : null)) {
                     run(async () => {
                       const res = await changeBenefitValueAction({
                         benefitName: b.exactBenefit,
