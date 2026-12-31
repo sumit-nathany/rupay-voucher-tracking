@@ -6,14 +6,13 @@ import {
   listInstanceFilterOptionsAction,
 } from '@/actions/instance-queries';
 import { listHolders } from '@/actions/holders';
-import { AttentionBar } from '@/components/benefits/attention-bar';
+import { AttentionBuckets, AttentionPills } from '@/components/benefits/attention-bar';
 import { BenefitsContent, type BenefitFilters } from '@/components/benefits/benefits-content';
 import { Filters, type FilterOption } from '@/components/benefits/filters';
 import { PageSkeleton } from '@/components/dashboard/error-panel';
 import { PeriodSelector } from '@/components/dashboard/period-selector';
 import { isLifetimeScope, parseView, viewLabel } from '@/components/dashboard/view-params';
 import { ContentStage } from '@/components/layout/content-stage';
-import { PageHeader } from '@/components/layout/page-header';
 import { BenefitsLoadingProvider } from '@/components/benefits/benefits-loading-provider';
 import { listActivePortalAccountOptions } from '@/domain/automation-accounts';
 import { formatCardLabel } from '@/domain/card-label';
@@ -185,33 +184,38 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
       initialSort={first(sp.sort) ?? null}
       initialGroup={first(sp.group) ?? null}
     >
-      <ContentStage className="max-w-7xl [.nav-unpinned_&]:max-w-full [.nav-unpinned_&]:2xl:max-w-[1680px]">
-        <PageHeader
-          eyebrow="Work queue"
-          title={isAttentionView ? 'Needs attention' : lifetime ? 'Lifetime' : viewLabel(view)}
-          description={
-            isAttentionView
-              ? 'Open orders due soon, coupons expiring within 14 days, overdue receipts (>7d), and missed deadlines.'
-              : searchScope === 'all'
-                ? 'Searching across all periods, holders, cards, and offer types.'
-                : lifetime
-                  ? 'Every matching benefit across all periods — open a row for details, codes, and status.'
-                  : 'Every benefit instance for the period — open a row for details, codes, and status.'
-          }
-          actions={<PeriodSelector view={view} today={today} lifetime={lifetime} />}
-        />
-        <Suspense fallback={null}>
-          <AttentionSection
-            view={view}
-            active={isAttentionView}
-            bucket={attentionBucket}
-            countsPromise={attentionCountsPromise}
-          />
-        </Suspense>
+      <ContentStage className="max-w-7xl p-4 sm:px-6 sm:py-4 [.nav-unpinned_&]:max-w-full [.nav-unpinned_&]:2xl:max-w-[1680px]">
+        <header className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <h1 className="font-semibold tracking-tight text-xl leading-tight text-foreground sm:text-2xl">
+              {isAttentionView ? 'Needs attention' : lifetime ? 'Lifetime' : viewLabel(view)}
+            </h1>
+            <Suspense fallback={null}>
+              <AttentionPillsSection
+                view={view}
+                active={isAttentionView}
+                countsPromise={attentionCountsPromise}
+              />
+            </Suspense>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <PeriodSelector view={view} today={today} lifetime={lifetime} />
+          </div>
+        </header>
+        {isAttentionView && (
+          <div className="mb-3">
+            <Suspense fallback={null}>
+              <AttentionBucketsSection
+                bucket={attentionBucket}
+                countsPromise={attentionCountsPromise}
+              />
+            </Suspense>
+          </div>
+        )}
         <Suspense fallback={<FiltersSkeleton />}>
           <FiltersSection optionsPromise={optionsPromise} />
         </Suspense>
-        <div className="mt-10">
+        <div className="mt-4">
           <Suspense key={JSON.stringify([view, filters, lifetime, searchScope, page])} fallback={<PageSkeleton />}>
             <BenefitsContent
               view={view}
@@ -231,17 +235,26 @@ export default async function BenefitsPage({ searchParams }: { searchParams: Pro
   );
 }
 
-async function AttentionSection({
+async function AttentionPillsSection({
   view,
   active,
-  bucket,
   countsPromise,
 }: {
   view: ReturnType<typeof parseView>;
   active: boolean;
+  countsPromise: Promise<Awaited<ReturnType<typeof loadAttentionCountsAction>> | null>;
+}) {
+  const counts = await countsPromise;
+  return <AttentionPills view={view} active={active} counts={counts} />;
+}
+
+async function AttentionBucketsSection({
+  bucket,
+  countsPromise,
+}: {
   bucket: 'all' | 'order_now' | 'expiring_soon' | 'awaiting_coupon' | 'lapsed';
   countsPromise: Promise<Awaited<ReturnType<typeof loadAttentionCountsAction>> | null>;
 }) {
   const counts = await countsPromise;
-  return <AttentionBar view={view} active={active} bucket={bucket} counts={counts} />;
+  return <AttentionBuckets bucket={bucket} counts={counts} />;
 }

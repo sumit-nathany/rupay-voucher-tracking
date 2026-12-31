@@ -503,9 +503,9 @@ export function BenefitList({
   const endRow = Math.min(totalMatches, (page - 1) * pageSize + items.length);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Table toolbar: counts + column customization */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
         <div className="flex flex-wrap items-center gap-2">
           <span
             aria-live="polite"
@@ -559,12 +559,12 @@ export function BenefitList({
         {tableCaption}
       </p>
 
-      <div className="space-y-8">
+      <div className="space-y-5">
         {groups.map((g) => {
           const allGroupSelected = g.items.length > 0 && g.items.every((it) => selectedIds.has(it.id));
           return (
             <section key={g.key} aria-labelledby={`g-${g.key}`}>
-              <div className="mb-3 flex items-center justify-between gap-3 border-b border-border/60 pb-2">
+              <div className="mb-2 flex items-center justify-between gap-3 border-b border-border/60 pb-1.5">
                 <h2 id={`g-${g.key}`} className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
                   {g.title}
                 </h2>
