@@ -1,0 +1,5 @@
+DROP INDEX "app"."inbound_mailboxes_active_account_unique";--> statement-breakpoint
+ALTER TABLE "app"."inbound_mailboxes" ALTER COLUMN "portal_account_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "app"."inbound_messages" ALTER COLUMN "portal_account_id" DROP NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "inbound_mailboxes_active_workspace_unique" ON "app"."inbound_mailboxes" USING btree ("workspace_id") WHERE "app"."inbound_mailboxes"."status" = 'active' AND "app"."inbound_mailboxes"."portal_account_id" IS NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "inbound_mailboxes_active_account_unique" ON "app"."inbound_mailboxes" USING btree ("workspace_id","portal_account_id") WHERE "app"."inbound_mailboxes"."status" = 'active' AND "app"."inbound_mailboxes"."portal_account_id" IS NOT NULL;

@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { processInboundEmail } from '@/domain/inbound-email';
+import { getEmailClient } from '@/lib/email-client';
 import { verifyInboundSignature } from '@/lib/inbound-email-signature';
 import { redactLogText } from '@/lib/log-redact';
 import { today as istToday } from '@/lib/periods';
 import { getTelegramClient } from '@/lib/telegram-client';
+import { getWorkspaceAdminEmails } from '@/lib/workspace-emails';
 
 export const dynamic = 'force-dynamic';
 export const preferredRegion = 'bom1';
@@ -72,6 +74,8 @@ export async function POST(req: NextRequest) {
     const { db } = await import('@/db');
     const result = await processInboundEmail({ db, today: istToday() }, parsed.data, {
       telegram: getTelegramClient(),
+      emailClient: getEmailClient(),
+      resolveWorkspaceEmails: (workspaceId) => getWorkspaceAdminEmails(db, workspaceId),
       appUrl: process.env.NEXT_PUBLIC_APP_URL,
     });
 

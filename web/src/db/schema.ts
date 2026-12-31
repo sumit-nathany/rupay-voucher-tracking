@@ -924,7 +924,8 @@ export const inboundMailboxes = app.table(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
-    portalAccountId: uuid("portal_account_id").notNull(),
+    // Null = workspace-wide mailbox matching across all portal accounts in the workspace.
+    portalAccountId: uuid("portal_account_id"),
     // Opaque high-entropy token used in vouchers+<token>@in.cardperks.in.
     aliasToken: text("alias_token").notNull().unique("inbound_mailboxes_alias_token_key"),
     status: text("status").notNull().default("active"),
@@ -937,7 +938,10 @@ export const inboundMailboxes = app.table(
     unique("inbound_mailboxes_workspace_id_id_key").on(t.workspaceId, t.id),
     uniqueIndex("inbound_mailboxes_active_account_unique")
       .on(t.workspaceId, t.portalAccountId)
-      .where(sql`${t.status} = 'active'`),
+      .where(sql`${t.status} = 'active' AND ${t.portalAccountId} IS NOT NULL`),
+    uniqueIndex("inbound_mailboxes_active_workspace_unique")
+      .on(t.workspaceId)
+      .where(sql`${t.status} = 'active' AND ${t.portalAccountId} IS NULL`),
     foreignKey({
       name: "inbound_mailboxes_account_fkey",
       columns: [t.workspaceId, t.portalAccountId],
@@ -955,7 +959,8 @@ export const inboundMessages = app.table(
       .notNull()
       .references(() => workspaces.id, { onDelete: "cascade" }),
     mailboxId: uuid("mailbox_id").notNull(),
-    portalAccountId: uuid("portal_account_id").notNull(),
+    // Null when ingested via a workspace-wide mailbox.
+    portalAccountId: uuid("portal_account_id"),
     providerEventId: text("provider_event_id").notNull().unique("inbound_messages_provider_event_key"),
     sourceMessageKey: text("source_message_key").notNull(),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),

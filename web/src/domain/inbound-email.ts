@@ -11,6 +11,7 @@ import {
 } from '@/db/tables';
 import { NotFoundError, type Ctx, type Database } from '@/lib/context';
 import { decryptCode, encryptCode } from '@/lib/crypto';
+import type { EmailClient } from '@/lib/email-client';
 import { extractInboundEmailWithLlm } from '@/lib/inbound-email-llm';
 import { redactLogText } from '@/lib/log-redact';
 import { getTelegramClient, type TelegramClient } from '@/lib/telegram-client';
@@ -138,9 +139,11 @@ export interface IngestionCtx {
   today: string;
 }
 
+export const WORKSPACE_MAILBOX_LABEL = 'All Accounts (Workspace)';
+
 export interface InboundMailboxView {
   id: string;
-  portalAccountId: string;
+  portalAccountId: string | null;
   portalAccountLabel: string;
   aliasToken: string;
   aliasAddress: string;
@@ -150,8 +153,8 @@ export interface InboundMailboxView {
 
 function toMailboxView(row: {
   id: string;
-  portalAccountId: string;
-  portalAccountLabel: string;
+  portalAccountId: string | null;
+  portalAccountLabel: string | null;
   aliasToken: string;
   status: string;
   createdAt: Date;
@@ -159,7 +162,7 @@ function toMailboxView(row: {
   return {
     id: row.id,
     portalAccountId: row.portalAccountId,
-    portalAccountLabel: row.portalAccountLabel,
+    portalAccountLabel: row.portalAccountLabel ?? WORKSPACE_MAILBOX_LABEL,
     aliasToken: row.aliasToken,
     aliasAddress: formatInboundAliasAddress(row.aliasToken),
     status: row.status as 'active' | 'revoked' | 'rotated',
@@ -203,7 +206,7 @@ export async function listInboundMailboxes(ctx: Ctx): Promise<InboundMailboxView
       createdAt: inboundMailboxes.createdAt,
     })
     .from(inboundMailboxes)
-    .innerJoin(
+    .leftJoin(
       portalAccounts,
       and(
         eq(portalAccounts.id, inboundMailboxes.portalAccountId),
@@ -218,7 +221,121 @@ export async function listInboundMailboxes(ctx: Ctx): Promise<InboundMailboxView
     )
     .orderBy(asc(portalAccounts.label));
 
-  return rows.map(toMailboxView);
+  return rows
+    .map(toMailboxView)
+    .sort((a, b) => {
+      if (a.portalAccountId === null && b.portalAccountId !== null) return -1;
+      if (a.portalAccountId !== null && b.portalAccountId === null) return 1;
+      return a.portalAccountLabel.localeCompare(b.portalAccountLabel);
+    });
+}
+
+export async function getWorkspaceInboundMailbox(ctx: Ctx): Promise<InboundMailboxView | null> {
+  const [row] = await ctx.db
+    .select({
+      id: inboundMailboxes.id,
+      portalAccountId: inboundMailboxes.portalAccountId,
+      aliasToken: inboundMailboxes.aliasToken,
+      status: inboundMailboxes.status,
+      createdAt: inboundMailboxes.createdAt,
+    })
+    .from(inboundMailboxes)
+    .where(
+      and(
+        eq(inboundMailboxes.workspaceId, ctx.workspaceId),
+        isNull(inboundMailboxes.portalAccountId),
+        eq(inboundMailboxes.status, 'active'),
+      ),
+    )
+    .limit(1);
+
+  return row ? toMailboxView({ ...row, portalAccountLabel: WORKSPACE_MAILBOX_LABEL }) : null;
+}
+
+export async function enableWorkspaceInboundMailbox(ctx: Ctx): Promise<InboundMailboxView> {
+  const existing = await getWorkspaceInboundMailbox(ctx);
+  if (existing) {
+    return existing;
+  }
+
+  const [inserted] = await ctx.db
+    .insert(inboundMailboxes)
+    .values({
+      workspaceId: ctx.workspaceId,
+      portalAccountId: null,
+      aliasToken: generateAliasToken(),
+      status: 'active',
+    })
+    .onConflictDoNothing()
+    .returning({
+      id: inboundMailboxes.id,
+      portalAccountId: inboundMailboxes.portalAccountId,
+      aliasToken: inboundMailboxes.aliasToken,
+      status: inboundMailboxes.status,
+      createdAt: inboundMailboxes.createdAt,
+    });
+
+  if (inserted) {
+    return toMailboxView({ ...inserted, portalAccountLabel: WORKSPACE_MAILBOX_LABEL });
+  }
+
+  const winner = await getWorkspaceInboundMailbox(ctx);
+  if (!winner) {
+    throw new Error('Failed to enable workspace inbound mailbox');
+  }
+  return winner;
+}
+
+export async function rotateWorkspaceInboundMailbox(ctx: Ctx): Promise<InboundMailboxView> {
+  const created = await ctx.db.transaction(async (tx) => {
+    const now = new Date();
+    await tx
+      .update(inboundMailboxes)
+      .set({ status: 'rotated', rotatedAt: now })
+      .where(
+        and(
+          eq(inboundMailboxes.workspaceId, ctx.workspaceId),
+          isNull(inboundMailboxes.portalAccountId),
+          eq(inboundMailboxes.status, 'active'),
+        ),
+      );
+
+    const [inserted] = await tx
+      .insert(inboundMailboxes)
+      .values({
+        workspaceId: ctx.workspaceId,
+        portalAccountId: null,
+        aliasToken: generateAliasToken(),
+        status: 'active',
+      })
+      .returning({
+        id: inboundMailboxes.id,
+        portalAccountId: inboundMailboxes.portalAccountId,
+        aliasToken: inboundMailboxes.aliasToken,
+        status: inboundMailboxes.status,
+        createdAt: inboundMailboxes.createdAt,
+      });
+
+    return inserted;
+  });
+
+  return toMailboxView({ ...created, portalAccountLabel: WORKSPACE_MAILBOX_LABEL });
+}
+
+export async function revokeWorkspaceInboundMailbox(ctx: Ctx): Promise<{ revoked: boolean }> {
+  const updated = await ctx.db
+    .update(inboundMailboxes)
+    .set({ status: 'revoked', revokedAt: new Date() })
+    .where(
+      and(
+        eq(inboundMailboxes.workspaceId, ctx.workspaceId),
+        isNull(inboundMailboxes.portalAccountId),
+        eq(inboundMailboxes.status, 'active'),
+      ),
+    )
+    .returning({ id: inboundMailboxes.id });
+
+  return { revoked: updated.length > 0 };
 }
 
 export async function enableInboundMailbox(
@@ -378,18 +495,94 @@ export interface ProcessInboundEmailDeps {
   telegram?: TelegramClient;
   llmExtractor?: typeof extractInboundEmailWithLlm;
   expiryFiller?: typeof tryFillExpiryForInstance;
+  emailClient?: EmailClient;
+  resolveWorkspaceEmails?: (workspaceId: string) => Promise<string[]>;
   retentionDays?: number;
   appUrl?: string;
   expectedDomain?: string;
 }
 
 export type ProcessInboundEmailResult = {
-  status: 'ignored_mailbox' | 'duplicate' | 'auto_applied' | 'needs_review';
+  status:
+    | 'ignored_mailbox'
+    | 'duplicate'
+    | 'auto_applied'
+    | 'needs_review'
+    | 'forwarding_verification_forwarded'
+    | 'forwarding_verification_no_recipient';
   messageId?: string;
   matchedInstanceId?: string;
   reviewReason?: string;
   parseSource?: 'deterministic' | 'llm' | 'none';
 };
+
+export interface GmailForwardingConfirmation {
+  confirmationCode: string | null;
+  verificationUrl: string | null;
+}
+
+const ALLOWED_GOOGLE_VERIFY_HOSTS = new Set([
+  'mail-settings.google.com',
+  'mail.google.com',
+]);
+
+/**
+ * Detects Gmail forwarding confirmation emails (from forwarding-noreply@google.com)
+ * and extracts only the numeric confirmation code and allowlisted Google verification URL.
+ */
+export function parseGmailForwardingConfirmation(input: {
+  senderDomain: string | null;
+  fromAddress?: string | null;
+  subject: string;
+  text: string;
+}): GmailForwardingConfirmation | null {
+  const domain = (input.senderDomain ?? '').trim().toLowerCase();
+  if (domain !== 'google.com') {
+    return null;
+  }
+
+  const fromLower = (input.fromAddress ?? '').trim().toLowerCase();
+  const isGmailForwardingSender =
+    fromLower.startsWith('forwarding-noreply@') ||
+    /gmail forwarding confirmation/i.test(input.subject);
+
+  if (!isGmailForwardingSender) {
+    return null;
+  }
+
+  const codeMatch = input.text.match(/(?:confirmation\s+code|code)\s*[:#-]?\s*(\d{6,12})\b/i);
+  const confirmationCode = codeMatch ? codeMatch[1] : null;
+
+  let verificationUrl: string | null = null;
+  const urlMatches = input.text.match(/https:\/\/[^\s<>")]+/gi) ?? [];
+  for (const rawUrl of urlMatches) {
+    const cleaned = rawUrl.replace(/[.,;:!?)'"\]]+$/, '');
+    try {
+      const parsed = new URL(cleaned);
+      if (parsed.protocol === 'https:' && ALLOWED_GOOGLE_VERIFY_HOSTS.has(parsed.hostname.toLowerCase())) {
+        verificationUrl = parsed.toString();
+        break;
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  if (!confirmationCode && !verificationUrl) {
+    return null;
+  }
+
+  return { confirmationCode, verificationUrl };
+}
+
+function escapeHtmlBasic(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
 
 type Confidence = 'high' | 'medium' | 'low';
 
@@ -626,6 +819,91 @@ export async function processInboundEmail(
   }
 
   const messageId = insertedMessage.id;
+
+  // Handle Gmail forwarding confirmation emails before voucher parsing / LLM fallback.
+  const gmailConfirmation = parseGmailForwardingConfirmation({
+    senderDomain,
+    fromAddress: payload.from ?? mimeFromAddress ?? null,
+    subject: rawSubject,
+    text: normalizedText,
+  });
+
+  if (gmailConfirmation) {
+    const recipients = deps?.resolveWorkspaceEmails
+      ? await deps.resolveWorkspaceEmails(mailbox.workspaceId).catch(() => [])
+      : [];
+
+    let forwarded = false;
+    if (deps?.emailClient && recipients.length > 0) {
+      const lines = [
+        'Gmail sent a forwarding verification request for your CardPerks inbound email address.',
+        '',
+        ...(gmailConfirmation.confirmationCode
+          ? [`Confirmation code: ${gmailConfirmation.confirmationCode}`]
+          : []),
+        ...(gmailConfirmation.verificationUrl
+          ? [`Verification link: ${gmailConfirmation.verificationUrl}`]
+          : []),
+        '',
+        'Only confirm this if you just added this forwarding address in your Gmail settings.',
+      ];
+      const htmlParts = [
+        '<p>Gmail sent a forwarding verification request for your CardPerks inbound email address.</p>',
+        ...(gmailConfirmation.confirmationCode
+          ? [
+              `<p><strong>Confirmation code:</strong> <code>${escapeHtmlBasic(gmailConfirmation.confirmationCode)}</code></p>`,
+            ]
+          : []),
+        ...(gmailConfirmation.verificationUrl
+          ? [
+              `<p><strong>Verification link:</strong> <a href="${escapeHtmlBasic(gmailConfirmation.verificationUrl)}">Confirm Gmail forwarding</a></p>`,
+            ]
+          : []),
+        '<p>Only confirm this if you just added this forwarding address in your Gmail settings.</p>',
+      ];
+
+      try {
+        const sendRes = await deps.emailClient.sendDigest({
+          to: recipients,
+          subject: 'Gmail Forwarding Confirmation for CardPerks',
+          text: lines.join('\n'),
+          html: htmlParts.join('\n'),
+        });
+        forwarded = sendRes.success;
+      } catch {
+        forwarded = false;
+      }
+    }
+
+    await ingestionCtx.db
+      .update(inboundMessages)
+      .set({
+        parseState: 'parsed',
+        parserId: 'gmail-forwarding-confirmation',
+        parserVersion: '1.0',
+        extractedEncrypted: null,
+        reviewState: 'none',
+        reviewReason: forwarded
+          ? 'gmail_forwarding_verification_forwarded'
+          : 'gmail_forwarding_verification_no_recipient',
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(inboundMessages.id, messageId),
+          eq(inboundMessages.workspaceId, mailbox.workspaceId),
+        ),
+      );
+
+    return {
+      status: forwarded
+        ? 'forwarding_verification_forwarded'
+        : 'forwarding_verification_no_recipient',
+      messageId,
+      parseSource: 'deterministic',
+    };
+  }
+
   const emailInput: InboundEmailInput = {
     senderDomain,
     subject: rawSubject,
@@ -771,14 +1049,15 @@ export async function processInboundEmail(
       }
     }
 
-    // Priority 2: candidates on cards actively mapped to mailbox.portalAccountId.
+    // Priority 2: candidates on cards actively mapped to mailbox.portalAccountId,
+    // or across all cards in the workspace when using a workspace-wide mailbox.
     if (candidates.length === 0) {
       const eligibleStatuses =
         parsed.kind === 'order_confirmation'
           ? ['Not Ordered']
           : ['Ordered but Coupon not received', 'Not Ordered'];
 
-      const mappedRows = await tx
+      const baseQuery = tx
         .select({
           id: benefitInstances.id,
           orderStatus: benefitInstances.orderStatus,
@@ -805,16 +1084,22 @@ export async function processInboundEmail(
         .innerJoin(
           cards,
           and(eq(cards.id, benefitInstances.cardId), eq(cards.workspaceId, mailbox.workspaceId)),
-        )
-        .innerJoin(
-          portalCardMappings,
-          and(
-            eq(portalCardMappings.cardId, cards.id),
-            eq(portalCardMappings.workspaceId, mailbox.workspaceId),
-            eq(portalCardMappings.portalAccountId, mailbox.portalAccountId),
-            eq(portalCardMappings.active, true),
-          ),
-        )
+        );
+
+      const mappedQuery =
+        mailbox.portalAccountId !== null
+          ? baseQuery.innerJoin(
+              portalCardMappings,
+              and(
+                eq(portalCardMappings.cardId, cards.id),
+                eq(portalCardMappings.workspaceId, mailbox.workspaceId),
+                eq(portalCardMappings.portalAccountId, mailbox.portalAccountId),
+                eq(portalCardMappings.active, true),
+              ),
+            )
+          : baseQuery;
+
+      const mappedRows = await mappedQuery
         .leftJoin(
           cardHolders,
           and(eq(cardHolders.id, cards.holderId), eq(cardHolders.workspaceId, mailbox.workspaceId)),
@@ -982,7 +1267,7 @@ export async function processInboundEmail(
           patch.rupayBookingId = parsed.bookingId.trim();
           fieldsChanged.push('rupayBookingId');
         }
-        if (candidate.portalAccountId !== mailbox.portalAccountId) {
+        if (mailbox.portalAccountId !== null && candidate.portalAccountId !== mailbox.portalAccountId) {
           patch.portalAccountId = mailbox.portalAccountId;
           fieldsChanged.push('portalAccountId');
         }
@@ -1209,7 +1494,7 @@ export interface InboundReviewCandidateView {
 
 export interface InboundReviewItemView {
   id: string;
-  portalAccountId: string;
+  portalAccountId: string | null;
   portalAccountLabel: string;
   receivedAt: string;
   senderDomain: string | null;
@@ -1284,7 +1569,7 @@ export async function listInboundReviewItems(ctx: Ctx): Promise<InboundReviewIte
       reviewReason: inboundMessages.reviewReason,
     })
     .from(inboundMessages)
-    .innerJoin(
+    .leftJoin(
       portalAccounts,
       and(
         eq(portalAccounts.id, inboundMessages.portalAccountId),
@@ -1397,7 +1682,7 @@ export async function listInboundReviewItems(ctx: Ctx): Promise<InboundReviewIte
   return messageRows.map((row) => ({
     id: row.id,
     portalAccountId: row.portalAccountId,
-    portalAccountLabel: row.portalAccountLabel,
+    portalAccountLabel: row.portalAccountLabel ?? WORKSPACE_MAILBOX_LABEL,
     receivedAt: row.receivedAt.toISOString(),
     senderDomain: row.senderDomain,
     subjectRedacted: row.subjectRedacted,
@@ -1508,7 +1793,7 @@ export async function acceptInboundMatch(
           fieldsChanged.push('rupayBookingId');
         }
       }
-      if (instance.portalAccountId == null) {
+      if (instance.portalAccountId == null && msg.portalAccountId != null) {
         patch.portalAccountId = msg.portalAccountId;
         fieldsChanged.push('portalAccountId');
       }
@@ -1531,7 +1816,7 @@ export async function acceptInboundMatch(
         patch.expiryDate = parsed.expiryDate;
         fieldsChanged.push('expiryDate');
       }
-      if (instance.portalAccountId == null) {
+      if (instance.portalAccountId == null && msg.portalAccountId != null) {
         patch.portalAccountId = msg.portalAccountId;
         fieldsChanged.push('portalAccountId');
       }
