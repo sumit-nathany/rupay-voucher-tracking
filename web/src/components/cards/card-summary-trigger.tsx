@@ -67,16 +67,16 @@ export const CardSummaryTrigger = React.forwardRef<HTMLButtonElement, CardSummar
             <div
               aria-hidden
               className={cn(
-                'relative flex h-28 flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-3.5 text-white shadow-sm transition-transform duration-200 group-hover:-translate-y-0.5',
+                'relative flex h-32 flex-col justify-between overflow-hidden rounded-xl bg-gradient-to-br p-3.5 text-white shadow-sm transition-transform duration-200 group-hover:-translate-y-0.5',
                 bank.gradient,
                 card.active === false && 'opacity-65 grayscale-[35%]',
               )}
             >
               <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(125deg,rgba(255,255,255,0.18)_0%,transparent_45%,rgba(0,0,0,0.2)_100%)]" />
-              <div className="relative z-10 flex items-center justify-between">
+              <div className="relative z-10 flex items-center justify-between gap-2">
                 {bank.logo ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={bank.logo} alt="" className="h-5 w-auto object-contain" />
+                  <img src={bank.logo} alt="" className="h-8 max-w-[140px] w-auto object-contain object-left" />
                 ) : (
                   <span className="text-[11px] font-bold tracking-[0.18em] text-white/90">{bank.short}</span>
                 )}
