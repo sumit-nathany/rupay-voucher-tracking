@@ -61,44 +61,43 @@ export function AppShell({
       {/* Desktop sidebar: visible only on lg+ when pinned */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex-col border-r border-border bg-sidebar px-4 py-5 transition-all duration-200 ease-in-out',
-          pinned ? 'hidden lg:flex lg:w-[17rem]' : 'hidden',
+          'fixed inset-y-0 left-0 z-50 flex-col border-r border-sidebar-border bg-sidebar px-3.5 py-4 transition-all duration-200 ease-in-out',
+          pinned ? 'hidden lg:flex lg:w-56' : 'hidden',
         )}
       >
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between px-1">
           <BrandMark />
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground"
             onClick={togglePinned}
             title="Hide navigation bar"
             aria-label="Hide navigation bar"
           >
-            <PanelLeftClose className="h-4 w-4" />
+            <PanelLeftClose className="h-3.5 w-3.5" />
           </Button>
         </div>
 
-        <div className="my-4 h-px bg-border" />
+        <div className="my-3.5 h-px bg-sidebar-border" />
 
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto" aria-label="Main navigation">
-          <p className="eyebrow mb-2 px-3 text-muted-foreground/70">Navigate</p>
           <NavLinks variant="sidebar" showAdmin={showAdmin} />
         </nav>
 
-        <div className="mt-4 border-t border-border pt-3 space-y-1">
+        <div className="mt-3 border-t border-sidebar-border pt-3 space-y-1">
           {user && (
             <Link
               href="/profile"
-              className="flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors group"
+              className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-foreground transition-colors group"
               title="View Profile & Settings"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold text-xs uppercase ring-1 ring-primary/20">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary font-semibold text-[11px] uppercase">
                 {user.email ? user.email.slice(0, 2).toUpperCase() : 'U'}
               </div>
               <div className="flex min-w-0 flex-1 flex-col text-left">
-                <span className="truncate text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
+                <span className="truncate text-xs font-medium text-foreground group-hover:text-primary transition-colors">
                   {user.email ?? 'My Profile'}
                 </span>
                 <span className="truncate text-[10px] text-muted-foreground capitalize">
@@ -112,9 +111,10 @@ export function AppShell({
             <Button
               type="submit"
               variant="ghost"
-              className="w-full justify-start rounded-xl text-muted-foreground hover:text-foreground"
+              size="sm"
+              className="w-full justify-start gap-2 rounded-lg px-2 text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
             >
-              <LogOut className="h-4 w-4" /> Sign out
+              <LogOut className="h-3.5 w-3.5" /> Sign out
             </Button>
           </form>
         </div>
@@ -124,11 +124,11 @@ export function AppShell({
       <div
         className={cn(
           'flex min-w-0 flex-1 flex-col transition-[padding] duration-200 ease-in-out',
-          pinned ? 'lg:pl-[17rem]' : 'lg:pl-0',
+          pinned ? 'lg:pl-56' : 'lg:pl-0',
         )}
       >
         {/* Top header bar */}
-        <header className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur-xl sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-background/90 px-4 py-2 backdrop-blur-xl sm:px-6 lg:px-8">
           <div className="flex items-center gap-3 lg:gap-4">
             {/* Mobile menu trigger */}
             <Button

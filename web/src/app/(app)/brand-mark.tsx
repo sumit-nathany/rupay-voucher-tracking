@@ -21,24 +21,24 @@ export function BrandMark({ compact }: { compact?: boolean }) {
         e.preventDefault();
         startNavigation('/');
       }}
-      className="group flex items-center gap-3 outline-none"
+      className="group flex items-center gap-2.5 outline-none"
     >
       <span
         aria-hidden
-        className="relative grid h-10 w-10 place-items-center overflow-hidden rounded-xl bg-primary font-bold text-xl text-primary-foreground shadow-sm transition-transform duration-200 group-hover:scale-[1.03]"
+        className="relative grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-primary text-xs font-bold tracking-tight text-primary-foreground shadow-sm transition-transform duration-200 group-hover:scale-[1.03]"
       >
         {isNavigatingDashboard ? (
-          <Loader2 className="h-5 w-5 animate-spin text-primary-foreground" />
+          <Loader2 className="h-4 w-4 animate-spin text-primary-foreground" />
         ) : (
-          '₹'
+          'RV'
         )}
       </span>
       {!compact && (
         <span className="leading-tight">
-          <span className="block font-bold text-xl tracking-tight text-foreground">RuPay</span>
-          <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+          <span className="block text-sm font-semibold tracking-tight text-foreground">RuPay Vault</span>
+          <span className="block text-[10px] font-medium text-muted-foreground">
             {isNavigatingDashboard ? (
-              <span className="text-primary font-bold animate-pulse">Loading...</span>
+              <span className="text-primary font-semibold animate-pulse">Loading...</span>
             ) : (
               'Voucher desk'
             )}

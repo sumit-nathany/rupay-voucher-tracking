@@ -121,25 +121,24 @@ export function HolderProgressSkeleton() {
 
 export function ExpiringSoonSkeleton() {
   return (
-    <section aria-label="Loading expiring coupons" aria-busy="true" className="panel">
-      <div className="panel-header flex items-start justify-between gap-3">
+    <section aria-label="Loading expiring coupons" aria-busy="true" className="panel h-full">
+      <div className="panel-header flex items-center justify-between gap-3">
         <div className="space-y-1.5">
-          <div className="skeleton-shimmer h-5 w-28 rounded" />
-          <div className="skeleton-shimmer h-3 w-48 rounded" />
+          <div className="skeleton-shimmer h-4 w-24 rounded" />
+          <div className="skeleton-shimmer h-3 w-36 rounded" />
         </div>
-        <div className="skeleton-shimmer h-5 w-5 rounded-full shrink-0" />
+        <div className="skeleton-shimmer h-4 w-4 rounded-full shrink-0" />
       </div>
-      <div className="panel-body">
-        <div className="grid gap-3 sm:grid-cols-2">
-          {Array.from({ length: 2 }).map((_, i) => (
-            <div key={i} className="rounded-xl border border-border/40 bg-card/40 p-4 space-y-2.5">
-              <div className="skeleton-shimmer h-3 w-20 rounded" />
-              <div className="skeleton-shimmer h-4 w-44 rounded" />
-              <div className="skeleton-shimmer h-3 w-32 rounded" />
-              <div className="skeleton-shimmer h-5 w-24 rounded-full mt-1" />
+      <div className="px-5 py-1.5 divide-y divide-border">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="flex items-center justify-between gap-3 py-3">
+            <div className="space-y-1.5 min-w-0 flex-1">
+              <div className="skeleton-shimmer h-4 w-40 max-w-full rounded" />
+              <div className="skeleton-shimmer h-3 w-32 max-w-full rounded" />
             </div>
-          ))}
-        </div>
+            <div className="skeleton-shimmer h-5 w-14 rounded-full shrink-0" />
+          </div>
+        ))}
       </div>
     </section>
   );

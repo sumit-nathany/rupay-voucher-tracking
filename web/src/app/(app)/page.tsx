@@ -42,7 +42,7 @@ export default async function DashboardPage({
         actions={<PeriodSelector view={view} today={today} />}
       />
 
-      <div className="space-y-6">
+      <div className="space-y-5">
         {/* Verdict Hero: Current Quarter & Year Redeemed Values */}
         <Suspense fallback={<RedeemedValueSkeleton />}>
           <RedeemedValueSection today={today} view={view} />
@@ -53,19 +53,19 @@ export default async function DashboardPage({
           <ActionQueueSection view={view} />
         </Suspense>
 
-        {/* Status Mix & Holder Progress Breakdown */}
+        {/* Expiring Soon & Holder Utilization (side-by-side) */}
         <div className="grid gap-4 lg:grid-cols-2">
-          <Suspense key={`status-${viewKey}`} fallback={<StatusCountsSkeleton />}>
-            <StatusCountsSection view={view} />
+          <Suspense fallback={<ExpiringSoonSkeleton />}>
+            <ExpiringSoonSection today={today} view={view} />
           </Suspense>
           <Suspense key={`holders-${viewKey}`} fallback={<HolderProgressSkeleton />}>
             <HolderProgressSection view={view} />
           </Suspense>
         </div>
 
-        {/* Vouchers Expiring Within 30 Days */}
-        <Suspense fallback={<ExpiringSoonSkeleton />}>
-          <ExpiringSoonSection today={today} view={view} />
+        {/* Status Mix */}
+        <Suspense key={`status-${viewKey}`} fallback={<StatusCountsSkeleton />}>
+          <StatusCountsSection view={view} />
         </Suspense>
 
         {/* All-Time Lifetime Performance & Missed Savings */}

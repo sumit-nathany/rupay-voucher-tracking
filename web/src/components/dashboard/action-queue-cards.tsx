@@ -58,19 +58,19 @@ export function ActionQueueCards({ view, s }: { view: ViewedPeriod; s: Dashboard
           <Link
             key={c.key}
             href={href}
-            className="panel group flex cursor-pointer flex-col justify-between gap-4 p-5 transition-all hover:border-foreground/20 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="panel group flex cursor-pointer flex-col justify-between gap-3 p-4 transition-all hover:border-foreground/20 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <div className="space-y-2.5">
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                  <Icon className={cn('h-4 w-4 shrink-0', c.iconClass)} aria-hidden />
+                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                  <Icon className={cn('h-3.5 w-3.5 shrink-0', c.iconClass)} aria-hidden />
                   {c.title}
                 </span>
-                <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums', c.badgeClass)}>
+                <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums', c.badgeClass)}>
                   {count}
                 </span>
               </div>
-              <p className="font-semibold tracking-tight text-2xl sm:text-3xl tabular-nums text-foreground">{formatINR(value)}</p>
+              <p className="font-semibold tracking-tight text-2xl tabular-nums text-foreground">{formatINR(value)}</p>
               <p className="text-xs leading-relaxed text-muted-foreground">{c.description}</p>
             </div>
             <p className="flex items-center gap-1 text-xs font-medium text-primary">

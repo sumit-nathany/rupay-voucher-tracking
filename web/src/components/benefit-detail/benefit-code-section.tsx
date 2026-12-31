@@ -123,7 +123,7 @@ export function CodeSection({ inst, open, editable, applied }: CodeSectionProps)
 
       {inst.hasCode ? (
         revealed ? (
-          <div className="rounded-xl border border-dashed border-border bg-muted/20 p-3.5 space-y-3">
+          <div className="rounded-xl border border-dashed border-foreground/20 bg-[#FAF7F0] dark:bg-muted/20 p-3.5 space-y-3">
             <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               <span>Decrypted Voucher</span>
               <span>AES-256-GCM</span>
@@ -156,7 +156,7 @@ export function CodeSection({ inst, open, editable, applied }: CodeSectionProps)
             </div>
           </div>
         ) : (
-          <div className="rounded-xl border border-dashed border-border bg-muted/20 p-3.5 space-y-3">
+          <div className="rounded-xl border border-dashed border-foreground/20 bg-[#FAF7F0] dark:bg-muted/20 p-3.5 space-y-3">
             <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               <span>Encrypted Stub</span>
               <span>AES-256-GCM</span>

@@ -15,28 +15,28 @@ function daysLeft(expiry: string, today: string): number {
 export function ExpiringSoon({ items, days, today }: { items: InstanceListItem[]; days: number; today: string }) {
   const { open, drawer } = useBenefitDrawer();
   return (
-    <section className="panel">
-      <div className="panel-header flex items-start justify-between gap-3">
+    <section className="panel h-full">
+      <div className="panel-header flex items-center justify-between gap-3">
         <div>
-          <h2 className="font-semibold tracking-tight text-lg">Expiring soon</h2>
+          <h2 className="text-sm font-semibold text-foreground">Expiring soon</h2>
           <p className="text-xs text-muted-foreground">
-            Coupons to use in the next {days} days ·{' '}
+            Next {days} days ·{' '}
             <Link href={benefitsAttentionHref('expiring_soon')} className="font-medium text-primary hover:underline">
-              Open saved view
+              Saved view
             </Link>
             {' · '}
             <Link href="/coupons" className="hover:text-foreground hover:underline">
-              Open Coupons
+              Coupons
             </Link>
           </p>
         </div>
-        <AlarmClock className="h-5 w-5 text-warning" aria-hidden />
+        <AlarmClock className="h-4 w-4 shrink-0 text-warning" aria-hidden />
       </div>
-      <div className="panel-body">
+      <div className="px-5 py-1.5">
         {items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No received coupons are about to expire. You&apos;re clear.</p>
+          <p className="py-5 text-sm text-muted-foreground">No received coupons are about to expire. You&apos;re clear.</p>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="divide-y divide-border">
             {items.map((it) => {
               const left = it.expiryDate ? daysLeft(it.expiryDate, today) : null;
               const urgent = left != null && left <= 7;
@@ -54,20 +54,23 @@ export function ExpiringSoon({ items, days, today }: { items: InstanceListItem[]
                         it,
                       )
                     }
-                    className="benefit-card flex w-full flex-col gap-2 p-4 text-left transition-transform active:scale-[0.99]"
+                    className="group -mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{it.benefitType}</span>
-                    <span className="line-clamp-2 font-medium leading-snug">{benefitLabel(it)}</span>
-                    <span className="text-xs text-muted-foreground truncate">
-                      {formatCardLabel({ holderName: it.holderName, cardName: it.cardName, lastDigits: it.cardLastDigits })} · {formatINR(it.value)}
-                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-foreground group-hover:text-primary transition-colors">
+                        {benefitLabel(it)}
+                      </div>
+                      <div className="truncate text-xs text-muted-foreground tabular-nums">
+                        {formatCardLabel({ holderName: it.holderName, cardName: it.cardName, lastDigits: it.cardLastDigits })} · {formatINR(it.value)}
+                      </div>
+                    </div>
                     <span
-                      className={`mt-1 inline-flex w-fit rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        urgent ? 'bg-destructive/15 text-destructive' : 'bg-warning/15 text-warning'
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                        urgent ? 'bg-destructive/10 text-destructive' : 'bg-warning/10 text-warning'
                       }`}
+                      title={it.expiryDate ? formatDate(it.expiryDate) : undefined}
                     >
-                      {left === 0 ? 'Expires today' : left === 1 ? '1 day left' : `${left} days left`}
-                      {it.expiryDate && ` · ${formatDate(it.expiryDate)}`}
+                      {left === 0 ? 'Today' : left === 1 ? '1d left' : `${left}d left`}
                     </span>
                   </button>
                 </li>

@@ -247,7 +247,7 @@ export function NavLinks({
     );
   }
 
-  // Sidebar / Mobile Drawer: All links in structured order
+  // Sidebar / Mobile Drawer: compact single-line editorial rail
   const sidebarItems = [
     ...primaryLinks,
     ...secondaryLinks,
@@ -256,7 +256,7 @@ export function NavLinks({
 
   return (
     <>
-      {sidebarItems.map(({ href, label, icon: Icon, hint }) => {
+      {sidebarItems.map(({ href, label, icon: Icon }) => {
         const active = isActive(href);
         const isNavigating = navigatingHref === href;
         return (
@@ -281,39 +281,20 @@ export function NavLinks({
               startNavigation(href);
             }}
             className={cn(
-              'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition-[color,background] duration-150 ease-out active:scale-[0.98]',
+              'group relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-[color,background] duration-150 ease-out active:scale-[0.98]',
               isNavigating
-                ? 'bg-primary/15 text-primary border border-primary/25 shadow-sm animate-pulse font-semibold'
+                ? 'bg-primary/15 text-primary font-semibold'
                 : active
                 ? 'bg-primary/10 text-primary font-semibold'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
             )}
           >
-            {(active || isNavigating) && (
-              <span
-                aria-hidden
-                className={cn(
-                  'absolute left-0 top-1/2 h-7 w-1 -translate-y-1/2 rounded-r-full bg-primary',
-                  isNavigating && 'animate-ping',
-                )}
-              />
-            )}
             {isNavigating ? (
-              <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" />
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
             ) : (
-              <Icon className="h-5 w-5 shrink-0 transition-transform duration-150 group-hover:scale-105" />
+              <Icon className="h-4 w-4 shrink-0 opacity-85" />
             )}
-            <span className="flex min-w-0 flex-col items-start truncate">
-              <span className="text-sm font-semibold">{label}</span>
-              {isNavigating ? (
-                <span className="text-[11px] font-medium text-primary flex items-center gap-1">
-                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
-                  Loading...
-                </span>
-              ) : hint ? (
-                <span className="text-[11px] font-normal text-muted-foreground/70">{hint}</span>
-              ) : null}
-            </span>
+            <span className="truncate">{label}</span>
           </Link>
         );
       })}
