@@ -268,17 +268,17 @@ export function CloudWorkerControl({
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-foreground">Cloud Scheduler</span>
               {isEnabled ? (
-                <Badge className="bg-primary/10 text-primary border-primary/25 gap-1 font-medium py-0 text-[11px]">
+                <Badge className="bg-primary/10 text-primary border-primary/25 py-0 text-[11px]">
                   <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                   Active
                 </Badge>
               ) : isPaused ? (
-                <Badge variant="outline" className="border-warning/35 text-warning bg-warning/10 gap-1 font-medium py-0 text-[11px]">
+                <Badge variant="outline" className="border-warning/35 text-warning bg-warning/10 py-0 text-[11px]">
                   <span className="h-1.5 w-1.5 rounded-full bg-warning" />
                   Paused
                 </Badge>
               ) : (
-                <Badge variant="secondary" className="font-medium py-0 text-[11px]">
+                <Badge variant="secondary" className="py-0 text-[11px]">
                   {status.schedulerState}
                 </Badge>
               )}
@@ -403,17 +403,17 @@ export function CloudWorkerControl({
                     <td className="py-2.5 px-3.5 font-medium text-foreground">{exec.name}</td>
                     <td className="py-2.5 px-3.5 font-sans">
                       {exec.running ? (
-                        <Badge className="bg-secondary text-foreground border-border gap-1 font-medium py-0 text-[11px]">
+                        <Badge className="bg-secondary text-foreground border-border py-0 text-[11px]">
                           <Loader2 className="h-3 w-3 animate-spin" />
                           Running
                         </Badge>
                       ) : exec.succeeded ? (
-                        <Badge className="bg-primary/10 text-primary border-primary/25 gap-1 font-medium py-0 text-[11px]">
+                        <Badge className="bg-primary/10 text-primary border-primary/25 py-0 text-[11px]">
                           <CheckCircle2 className="h-3 w-3" />
                           Succeeded
                         </Badge>
                       ) : (
-                        <Badge variant="destructive" className="gap-1 font-medium py-0 text-[11px]">
+                        <Badge variant="destructive" className="py-0 text-[11px]">
                           <AlertCircle className="h-3 w-3" />
                           Failed
                         </Badge>

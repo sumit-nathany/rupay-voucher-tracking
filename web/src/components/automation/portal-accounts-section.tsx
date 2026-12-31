@@ -57,11 +57,11 @@ export function PortalAccountsSection({
           </div>
           {activeEcosystemAccounts.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap">
-              <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary text-xs font-medium">
+              <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary">
                 {activeCount} active
               </Badge>
               {pausedCount > 0 && (
-                <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning dark:text-warning text-xs font-medium">
+                <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning dark:text-warning">
                   {pausedCount} paused
                 </Badge>
               )}

@@ -117,13 +117,13 @@ export const CardSummaryTrigger = React.forwardRef<HTMLButtonElement, CardSummar
               {hasExceptionBadge && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {card.automationEnabled === false && (
-                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning font-normal text-[11px] leading-none flex items-center gap-1">
+                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning font-normal text-[11px] leading-none">
                       <Pause className="h-2.5 w-2.5" />
                       Paused
                     </Badge>
                   )}
                   {card.paymentDetailsCorrupted && (
-                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning font-normal text-[11px] leading-none flex items-center gap-1">
+                    <Badge variant="outline" className="border-warning/40 bg-warning/10 text-warning font-normal text-[11px] leading-none">
                       <AlertTriangle className="h-3 w-3" />
                       Re-enter details
                     </Badge>

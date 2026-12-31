@@ -319,7 +319,7 @@ const Row = memo(function Row({
               </Badge>
             )}
             {it.hasCode && (
-              <Badge variant="outline" className="gap-1" title="A voucher code is stored">
+              <Badge variant="outline" title="A voucher code is stored">
                 <Gift className="h-3 w-3" aria-hidden /> Code
               </Badge>
             )}

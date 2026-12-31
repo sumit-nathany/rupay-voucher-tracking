@@ -48,7 +48,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-warning/40 bg-warning/10 text-warning dark:text-warning gap-1 text-xs font-medium"
+        className="border-warning/40 bg-warning/10 text-warning dark:text-warning"
       >
         <Pause className="h-3 w-3" /> Card Paused
       </Badge>
@@ -58,7 +58,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-warning/30 bg-warning/10 text-warning dark:text-warning gap-1 text-xs font-medium"
+        className="border-warning/30 bg-warning/10 text-warning dark:text-warning"
       >
         <AlertTriangle className="h-3 w-3" /> No account mapped
       </Badge>
@@ -68,7 +68,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-warning/40 bg-warning/10 text-warning dark:text-warning gap-1 text-xs font-medium"
+        className="border-warning/40 bg-warning/10 text-warning dark:text-warning"
       >
         <Pause className="h-3 w-3" /> Account Paused
       </Badge>
@@ -78,7 +78,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-primary/30 bg-primary/10 text-primary dark:text-primary gap-1 text-xs font-medium"
+        className="border-primary/30 bg-primary/10 text-primary dark:text-primary"
       >
         <CheckCircle2 className="h-3 w-3" /> Ready
       </Badge>
@@ -88,7 +88,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-border bg-secondary text-foreground gap-1 text-xs font-medium"
+        className="border-border bg-secondary text-foreground"
       >
         <Clock className="h-3 w-3" /> Cooldown
       </Badge>
@@ -98,7 +98,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-warning/30 bg-warning/10 text-warning dark:text-warning gap-1 text-xs font-medium"
+        className="border-warning/30 bg-warning/10 text-warning dark:text-warning"
       >
         <AlertTriangle className="h-3 w-3" /> Used this period
       </Badge>
@@ -108,7 +108,7 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-destructive/30 bg-destructive/10 text-destructive dark:text-destructive gap-1 text-xs font-medium"
+        className="border-destructive/30 bg-destructive/10 text-destructive dark:text-destructive"
       >
         <AlertCircle className="h-3 w-3" /> Missing CVV
       </Badge>
@@ -118,14 +118,14 @@ function renderActiveStatusBadge(
     return (
       <Badge
         variant="outline"
-        className="border-destructive/30 bg-destructive/10 text-destructive dark:text-destructive gap-1 text-xs font-medium"
+        className="border-destructive/30 bg-destructive/10 text-destructive dark:text-destructive"
       >
         <AlertTriangle className="h-3 w-3" /> Needs Attention
       </Badge>
     );
   }
   return (
-    <Badge variant="outline" className="text-muted-foreground gap-1 text-xs font-medium">
+    <Badge variant="outline" className="text-muted-foreground">
       {activeAccount.status}
     </Badge>
   );

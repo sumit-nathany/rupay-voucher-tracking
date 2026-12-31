@@ -87,7 +87,7 @@ export function AccountDetailView({
               ) : account.status === 'paused' ? (
                 <Badge
                   variant="outline"
-                  className="border-muted-foreground/30 bg-muted/50 text-muted-foreground text-xs font-medium gap-1 shrink-0"
+                  className="border-muted-foreground/30 bg-muted/50 text-muted-foreground shrink-0"
                 >
                   <Pause className="h-2.5 w-2.5" />
                   Inactive (Paused)
@@ -95,7 +95,7 @@ export function AccountDetailView({
               ) : (
                 <Badge
                   variant="outline"
-                  className={`text-xs font-medium tracking-wider capitalize shrink-0 ${getStatusTone(account.status)}`}
+                  className={`tracking-wider capitalize shrink-0 ${getStatusTone(account.status)}`}
                 >
                   {account.status.replace(/_/g, ' ')}
                 </Badge>

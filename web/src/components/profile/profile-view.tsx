@@ -143,12 +143,12 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
                   {profile.email}
                 </h2>
                 {profile.emailConfirmedAt && (
-                  <Badge variant="outline" className="gap-1 border-primary/30 bg-primary/10 text-primary dark:text-primary font-medium">
+                  <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary dark:text-primary">
                     <Check className="h-3 w-3" /> Verified
                   </Badge>
                 )}
                 {profile.isSystemAdmin && (
-                  <Badge variant="default" className="gap-1 font-semibold">
+                  <Badge variant="default" className="font-semibold">
                     <ShieldCheck className="h-3 w-3" /> System Admin
                   </Badge>
                 )}
@@ -353,7 +353,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
       </div>
 
       {/* Change Password Card */}
-      <Card className="border-border bg-card">
+      <Card>
         <CardHeader>
           <div className="flex items-center gap-2 text-primary">
             <Lock className="h-5 w-5" />

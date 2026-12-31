@@ -72,11 +72,8 @@ export function AutomationDashboard({
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as TabValue)} className="space-y-4">
         <div className="flex items-center justify-between gap-4">
-          <TabsList className="bg-muted/60 p-1 rounded-lg gap-1 flex flex-wrap sm:inline-flex w-full sm:w-auto">
-            <TabsTrigger
-              value="queue"
-              className="gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md"
-            >
+          <TabsList className="gap-1 flex flex-wrap sm:inline-flex w-full sm:w-auto">
+            <TabsTrigger value="queue">
               <ListOrdered className="h-3.5 w-3.5 text-muted-foreground" />
               <span>Order Queue</span>
               <span className="tabular-nums text-[11px] text-muted-foreground">
@@ -84,10 +81,7 @@ export function AutomationDashboard({
               </span>
             </TabsTrigger>
 
-            <TabsTrigger
-              value="activity"
-              className="gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md"
-            >
+            <TabsTrigger value="activity">
               <History className="h-3.5 w-3.5 text-muted-foreground" />
               <span>Activity</span>
               {uncertainCount > 0 ? (
@@ -101,10 +95,7 @@ export function AutomationDashboard({
               )}
             </TabsTrigger>
 
-            <TabsTrigger
-              value="setup"
-              className="gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md"
-            >
+            <TabsTrigger value="setup">
               <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
               <span>Setup & Channels</span>
               <span className="tabular-nums text-[11px] text-muted-foreground">

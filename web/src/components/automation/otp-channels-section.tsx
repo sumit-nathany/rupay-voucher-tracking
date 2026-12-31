@@ -129,11 +129,11 @@ export function OtpChannelsSection({
           </div>
         </div>
         {telegramChatId ? (
-          <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary dark:text-primary text-xs gap-1 py-0.5 font-normal">
+          <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary dark:text-primary font-normal">
             <CheckCircle2 className="h-3 w-3" /> Connected
           </Badge>
         ) : (
-          <Badge variant="secondary" className="text-xs py-0.5 font-normal">
+          <Badge variant="secondary" className="font-normal">
             Not configured
           </Badge>
         )}

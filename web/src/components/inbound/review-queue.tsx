@@ -271,18 +271,18 @@ export function ReviewQueue({ items: initialItems }: ReviewQueueProps) {
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="secondary" className="gap-1 text-xs font-medium">
+                          <Badge variant="secondary">
                             <Mail className="h-3 w-3" aria-hidden />
                             {item.portalAccountLabel}
                           </Badge>
-                          <Badge variant="outline" className="text-xs">
+                          <Badge variant="outline">
                             {extractedTypeLabel(item.extractedType)}
                           </Badge>
-                          <Badge variant="warning" className="text-xs">
+                          <Badge variant="warning">
                             {formatReviewReason(item.reviewReason)}
                           </Badge>
                         </div>
-                        <CardTitle className="text-base font-semibold leading-snug break-words pt-1">
+                        <CardTitle className="text-base break-words pt-1">
                           {item.subjectRedacted || 'Forwarded voucher email'}
                         </CardTitle>
                         <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">

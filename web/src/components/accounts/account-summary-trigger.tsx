@@ -99,7 +99,7 @@ export const AccountSummaryTrigger = React.forwardRef<HTMLDivElement, AccountSum
           ) : isCooldown ? (
             <Badge
               variant="outline"
-              className="border-warning/40 bg-warning/10 text-warning text-[11px] font-medium gap-1 shrink-0 py-0"
+              className="border-warning/40 bg-warning/10 text-warning text-[11px] shrink-0 py-0"
             >
               <Clock className="h-2.5 w-2.5" />
               Cooldown
@@ -108,7 +108,7 @@ export const AccountSummaryTrigger = React.forwardRef<HTMLDivElement, AccountSum
           ) : (
             <Badge
               variant="outline"
-              className={`text-[11px] font-medium capitalize shrink-0 py-0 ${getStatusTone(account.status)}`}
+              className={`text-[11px] capitalize shrink-0 py-0 ${getStatusTone(account.status)}`}
             >
               {account.status.replace(/_/g, ' ')}
             </Badge>
@@ -116,7 +116,7 @@ export const AccountSummaryTrigger = React.forwardRef<HTMLDivElement, AccountSum
           {isAutomationPaused && !isInactive && (
             <Badge
               variant="outline"
-              className="border-warning/40 bg-warning/10 text-warning text-[11px] font-medium gap-1 shrink-0 py-0"
+              className="border-warning/40 bg-warning/10 text-warning text-[11px] shrink-0 py-0"
             >
               <Pause className="h-2 w-2" />
               Paused

@@ -89,11 +89,11 @@ export function CardDetailView({
                 {card.displayName}
               </SheetTitle>
               {card.active === false ? (
-                <Badge variant="secondary" className="text-xs">
+                <Badge variant="secondary">
                   Inactive{card.inactiveFrom ? ` (since ${card.inactiveFrom})` : ''}
                 </Badge>
               ) : (
-                <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary dark:text-primary font-medium text-xs">
+                <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary dark:text-primary">
                   Active
                 </Badge>
               )}

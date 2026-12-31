@@ -135,7 +135,7 @@ export function HolderDetailSheet({
                     <div className="flex items-center gap-2">
                       <SheetTitle className="text-xl font-bold leading-tight">{holder.name}</SheetTitle>
                       {holder.active === false && (
-                        <Badge variant="secondary" className="text-xs">
+                        <Badge variant="secondary">
                           Inactive
                         </Badge>
                       )}
@@ -181,7 +181,7 @@ export function HolderDetailSheet({
                 <div className="space-y-2.5">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
                     <span>Attached Cards</span>
-                    <Badge variant="secondary" className="text-xs px-2 py-0">
+                    <Badge variant="secondary" className="px-2 py-0">
                       {cards.length}
                     </Badge>
                   </h4>
@@ -215,7 +215,7 @@ export function HolderDetailSheet({
                             </div>
                           </div>
                           {c.active === false && (
-                            <Badge variant="secondary" className="shrink-0 text-xs">
+                            <Badge variant="secondary" className="shrink-0">
                               Inactive
                             </Badge>
                           )}
@@ -231,7 +231,7 @@ export function HolderDetailSheet({
               <Button
                 type="button"
                 variant="outline"
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive border-border/70 gap-1.5"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive border-border/70"
                 onClick={() => setMode('delete')}
               >
                 <Trash2 className="h-4 w-4" />
@@ -241,7 +241,7 @@ export function HolderDetailSheet({
                 <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                   Close
                 </Button>
-                <Button type="button" className="gap-1.5" onClick={() => setMode('edit')}>
+                <Button type="button" onClick={() => setMode('edit')}>
                   <Pencil className="h-4 w-4" />
                   Edit
                 </Button>

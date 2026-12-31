@@ -77,7 +77,7 @@ export function WelcomeOnboardingCard({
               >
                 <Sparkles className="h-4 w-4" /> Start Quick Setup
               </Button>
-              <Button variant="outline" size="lg" asChild className="text-sm">
+              <Button variant="outline" size="lg" asChild>
                 <Link href="/cards">Add Card Manually</Link>
               </Button>
             </div>

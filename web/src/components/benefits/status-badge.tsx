@@ -30,7 +30,7 @@ export function StatusBadge({
   if (portalRefusal) {
     const source = portalRefusalSource === 'bank' ? 'Bank' : 'RuPay';
     return (
-      <Badge variant="warning" className={cn('gap-1', className)}>
+      <Badge variant="warning" className={className}>
         <ShieldAlert className="h-3 w-3" aria-hidden />
         {source}: {PORTAL_REFUSAL_LABELS[portalRefusal as PortalRefusalCode]}
       </Badge>
@@ -39,7 +39,7 @@ export function StatusBadge({
 
   if (lapsed) {
     return (
-      <Badge variant="destructive" className={cn('gap-1', className)}>
+      <Badge variant="destructive" className={className}>
         <Clock className="h-3 w-3" aria-hidden /> Lapsed
       </Badge>
     );
@@ -47,7 +47,7 @@ export function StatusBadge({
 
   if (couponExpired) {
     return (
-      <Badge variant="destructive" className={cn('gap-1', className)}>
+      <Badge variant="destructive" className={className}>
         <CalendarX2 className="h-3 w-3" aria-hidden /> Expired
       </Badge>
     );
@@ -55,13 +55,13 @@ export function StatusBadge({
   switch (status) {
     case 'Withdrawn':
       return (
-        <Badge variant="outline" className={cn('gap-1 border-dashed text-muted-foreground', className)}>
+        <Badge variant="outline" className={cn('border-dashed text-muted-foreground', className)}>
           <Ban className="h-3 w-3" aria-hidden /> Withdrawn
         </Badge>
       );
     case 'Skipped':
       return (
-        <Badge variant="secondary" className={cn('gap-1 text-muted-foreground', className)}>
+        <Badge variant="secondary" className={cn('text-muted-foreground', className)}>
           <CircleSlash className="h-3 w-3" aria-hidden /> Skipped
         </Badge>
       );

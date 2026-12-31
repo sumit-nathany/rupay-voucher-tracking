@@ -144,12 +144,12 @@ export default async function OverridesPage({
       )}
 
       <Tabs defaultValue={initialTab} className="space-y-4">
-        <TabsList className="bg-muted/60 p-1 rounded-lg">
-          <TabsTrigger value="values" className="text-xs font-medium gap-1.5 px-2.5 py-1">
+        <TabsList>
+          <TabsTrigger value="values">
             Benefit Values
             <span className="tabular-nums text-[11px] text-muted-foreground">{benefitValues.length}</span>
           </TabsTrigger>
-          <TabsTrigger value="cards" className="text-xs font-medium gap-1.5 px-2.5 py-1">
+          <TabsTrigger value="cards">
             Card Benefits
             <span className="tabular-nums text-[11px] text-muted-foreground">{overrides.length}</span>
           </TabsTrigger>

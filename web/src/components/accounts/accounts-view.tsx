@@ -48,16 +48,16 @@ export function AccountsView({
   return (
     <Tabs defaultValue="all" className="space-y-4">
       <div className="flex items-center justify-between gap-4 flex-wrap">
-        <TabsList className="bg-muted/60 p-1 rounded-lg">
-          <TabsTrigger value="all" className="text-xs font-medium gap-1.5 px-2.5 py-1">
+        <TabsList>
+          <TabsTrigger value="all">
             All
             <span className="tabular-nums text-[11px] text-muted-foreground">{accounts.length}</span>
           </TabsTrigger>
-          <TabsTrigger value="active" className="text-xs font-medium gap-1.5 px-2.5 py-1">
+          <TabsTrigger value="active">
             Active
             <span className="tabular-nums text-[11px] text-muted-foreground">{activeAccounts.length}</span>
           </TabsTrigger>
-          <TabsTrigger value="inactive" className="text-xs font-medium gap-1.5 px-2.5 py-1">
+          <TabsTrigger value="inactive">
             Inactive
             <span className="tabular-nums text-[11px] text-muted-foreground">{inactiveAccounts.length}</span>
           </TabsTrigger>

@@ -78,15 +78,12 @@ export function CatalogAdmin({
   return (
     <div className="flex flex-col gap-6">
       <Tabs value={current?.id ?? ''} onValueChange={setSelected}>
-        <TabsList className="bg-muted/60 p-1 rounded-lg flex-wrap h-auto" aria-label="Card variants">
+        <TabsList className="flex-wrap h-auto" aria-label="Card variants">
           {tabs.map((v) => (
             <TabsTrigger
               key={v.id}
               value={v.id}
-              className={cn(
-                'text-xs font-medium gap-1.5 px-2.5 py-1',
-                v.active === false && 'opacity-60',
-              )}
+              className={v.active === false ? 'opacity-60' : undefined}
             >
               {v.name}
               <span className="tabular-nums text-[11px] text-muted-foreground">{countFor(v.id)}</span>
