@@ -86,11 +86,9 @@ export default async function AccountsPage({
   } catch (err) {
     console.error('[AccountsPage]', err);
     return (
-      <ContentStage className="max-w-6xl space-y-6 [.nav-unpinned_&]:max-w-7xl [.nav-unpinned_&]:2xl:max-w-[1536px]">
+      <ContentStage className="space-y-4">
         <PageHeader
-          eyebrow="Accounts"
-          title="RuPay Accounts"
-          description="RuPay portal accounts used for automated ordering."
+          title="Accounts"
           actions={<AccountFormSheet />}
         />
         <ErrorPanel message={err instanceof Error ? err.message : String(err)} />
@@ -107,25 +105,14 @@ export default async function AccountsPage({
   });
 
   return (
-    <ContentStage className="max-w-6xl space-y-6 [.nav-unpinned_&]:max-w-7xl [.nav-unpinned_&]:2xl:max-w-[1536px]">
+    <ContentStage className="space-y-4">
       <PageHeader
-        eyebrow="Accounts"
-        title="RuPay Accounts"
-        description="RuPay portal accounts used for automated ordering."
+        title="Accounts"
         actions={<AccountFormSheet />}
       />
 
       {accounts.length > 0 && (
-        <ListSearchBar
-          placeholder="Search accounts by label or phone number…"
-          statusLabel="Account status"
-          statusOptions={[
-            { value: 'all', label: 'All accounts' },
-            { value: 'active', label: 'Active' },
-            { value: 'inactive', label: 'Paused / Inactive' },
-            { value: 'attention', label: 'Needs attention' },
-          ]}
-        />
+        <ListSearchBar placeholder="Search accounts or phone…" />
       )}
 
       {accounts.length === 0 ? (
