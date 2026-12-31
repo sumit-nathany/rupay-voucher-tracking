@@ -23,10 +23,7 @@ export default async function InboxPage() {
   try {
     [items, workspaceMailbox] = await Promise.all([
       listInboundReviewItemsAction(),
-      getWorkspaceInboundMailboxAction().catch((err) => {
-        console.error('[InboxPage] workspace mailbox', err);
-        return null;
-      }),
+      getWorkspaceInboundMailboxAction(),
     ]);
   } catch (err) {
     unstable_rethrow(err);

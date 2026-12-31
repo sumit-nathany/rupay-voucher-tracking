@@ -472,10 +472,13 @@ function FrequencyChangeTrigger({ benefit }: { benefit: CatalogBenefit }) {
   const [preview, setPreview] = React.useState<FrequencyChangePreview | null>(null);
   const [previewLoading, setPreviewLoading] = React.useState(false);
   const [previewError, setPreviewError] = React.useState<string | null>(null);
+  const previewRequest = React.useRef(0);
   const { run: runExecute, pending: executing, error: executeError, setError: setExecuteError } = useRunAction();
 
   React.useEffect(() => {
     if (open) {
+      previewRequest.current += 1;
+      setPreviewLoading(false);
       setPreview(null);
       setPreviewError(null);
       setExecuteError(null);
@@ -487,8 +490,16 @@ function FrequencyChangeTrigger({ benefit }: { benefit: CatalogBenefit }) {
 
   const canPreview = newFrequency !== benefit.frequency && !!effectiveFrom;
 
+  function invalidatePreview() {
+    previewRequest.current += 1;
+    setPreview(null);
+    setPreviewError(null);
+    setPreviewLoading(false);
+  }
+
   async function showPreview() {
     if (!canPreview) return;
+    const request = ++previewRequest.current;
     setPreviewLoading(true);
     setPreviewError(null);
     try {
@@ -498,17 +509,17 @@ function FrequencyChangeTrigger({ benefit }: { benefit: CatalogBenefit }) {
         effectiveFrom,
         instanceHandling,
       });
-      setPreview(result);
+      if (request === previewRequest.current) setPreview(result);
     } catch (e) {
-      setPreviewError(messageFor(e, 'Could not generate preview.'));
+      if (request === previewRequest.current) setPreviewError(messageFor(e, 'Could not generate preview.'));
     } finally {
-      setPreviewLoading(false);
+      if (request === previewRequest.current) setPreviewLoading(false);
     }
   }
 
   async function handleExecute() {
     if (!preview) return;
-    await runExecute(
+    const ok = await runExecute(
       async () => {
         await executeFrequencyChangeAction({
           benefitId: benefit.benefitId,
@@ -519,7 +530,7 @@ function FrequencyChangeTrigger({ benefit }: { benefit: CatalogBenefit }) {
       },
       'Could not change frequency.',
     );
-    setOpen(false);
+    if (ok) setOpen(false);
   }
 
   return (
@@ -547,7 +558,7 @@ function FrequencyChangeTrigger({ benefit }: { benefit: CatalogBenefit }) {
         </SheetHeader>
         <div className="mt-4 flex flex-col gap-4">
           <Field id="new-frequency" label="New frequency">
-            <Select value={newFrequency} onValueChange={(v) => setNewFrequency(v as Frequency)}>
+            <Select value={newFrequency} onValueChange={(v) => { invalidatePreview(); setNewFrequency(v as Frequency); }}>
               <SelectTrigger id="new-frequency" aria-label="New frequency" className="w-full">
                 <SelectValue />
               </SelectTrigger>
@@ -569,7 +580,7 @@ function FrequencyChangeTrigger({ benefit }: { benefit: CatalogBenefit }) {
               id="effective-from"
               type="date"
               value={effectiveFrom}
-              onChange={(e) => setEffectiveFrom(e.target.value)}
+              onChange={(e) => { invalidatePreview(); setEffectiveFrom(e.target.value); }}
               required
               min={benefit.effectiveFrom}
             />
@@ -582,11 +593,12 @@ function FrequencyChangeTrigger({ benefit }: { benefit: CatalogBenefit }) {
           >
             <Select
               value={instanceHandling}
-              onValueChange={(v) =>
+              onValueChange={(v) => {
+                invalidatePreview();
                 setInstanceHandling(
                   v as 'keep' | 'regenerate_current' | 'regenerate_all_future' | 'migrate',
-                )
-              }
+                );
+              }}
             >
               <SelectTrigger id="instance-handling" aria-label="Instance handling" className="w-full">
                 <SelectValue />

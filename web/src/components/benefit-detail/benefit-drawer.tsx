@@ -47,9 +47,16 @@ export function BenefitDrawer({ instanceId, open, onOpenChange, onChanged, title
     return null;
   });
   const [loadError, setLoadError] = React.useState<string | null>(null);
-  const prevIdRef = React.useRef<string | null>(null);
+  const initialDataRef = React.useRef(initialData);
+  initialDataRef.current = initialData;
+  const requestRef = React.useRef(0);
+  const activeIdRef = React.useRef<string | null>(null);
+  activeIdRef.current = open ? instanceId : null;
 
-  const load = React.useCallback(async (id: string, isCurrent: () => boolean) => {
+  const load = React.useCallback(async (id: string) => {
+    if (activeIdRef.current !== id) return;
+    const request = ++requestRef.current;
+    const isCurrent = () => activeIdRef.current === id && requestRef.current === request;
     setLoadError(null);
     try {
       const v = await getInstanceAction(id);
@@ -71,35 +78,31 @@ export function BenefitDrawer({ instanceId, open, onOpenChange, onChanged, title
   }, []);
 
   React.useEffect(() => {
-    if (!open || !instanceId) {
-      prevIdRef.current = null;
-      return;
-    }
-    let current = true;
-    if (prevIdRef.current !== instanceId) {
-      prevIdRef.current = instanceId;
-      const seed =
-        (initialData && initialData.id === instanceId ? initialData : null) ||
-        instanceCache.get(instanceId) ||
-        null;
-      setInst((curr) => {
-        if (seed) return seed;
-        return curr?.id === instanceId ? curr : null;
-      });
-      void load(instanceId, () => current);
-    } else if (initialData && initialData.id === instanceId) {
-      setInst((curr) => (curr?.id === instanceId ? curr : initialData));
-    }
+    if (!open || !instanceId) return;
+    const seed =
+      (initialDataRef.current?.id === instanceId ? initialDataRef.current : null) ||
+      instanceCache.get(instanceId) ||
+      null;
+    setInst((curr) => {
+      if (seed) return seed;
+      return curr?.id === instanceId ? curr : null;
+    });
+    void load(instanceId);
     return () => {
-      current = false;
+      // Invalidate outstanding requests, including retries started after this effect.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      requestRef.current++;
     };
-  }, [open, instanceId, initialData, load]);
+  }, [open, instanceId, load]);
 
   /** After a successful mutation: adopt the returned row and tell the parent. */
   const applied = React.useCallback(
     (v: InstanceView) => {
       instanceCache.set(v.id, v);
-      setInst(v);
+      if (activeIdRef.current === v.id) {
+        requestRef.current++;
+        setInst(v);
+      }
       onChanged();
     },
     [onChanged],
@@ -135,7 +138,7 @@ export function BenefitDrawer({ instanceId, open, onOpenChange, onChanged, title
           <div role="alert" className="space-y-3 py-6 text-center">
             <p className="text-sm text-destructive">{loadError}</p>
             {instanceId && (
-              <Button variant="outline" size="sm" onClick={() => void load(instanceId, () => true)}>
+              <Button variant="outline" size="sm" onClick={() => void load(instanceId)}>
                 Retry
               </Button>
             )}
@@ -151,7 +154,7 @@ export function BenefitDrawer({ instanceId, open, onOpenChange, onChanged, title
             inst={inst}
             open={open}
             applied={applied}
-            reload={() => load(inst.id, () => true)}
+            reload={() => load(inst.id)}
             title={title}
             subtitle={subtitle}
           />

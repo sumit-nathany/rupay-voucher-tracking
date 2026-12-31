@@ -38,10 +38,7 @@ export default async function AccountsPage({
       listPortalCardMappingsAction(),
       listCards(),
       listHolders(),
-      listInboundMailboxesAction().catch((err) => {
-        console.error('[AccountsPage] inbound mailboxes', err);
-        return [] as InboundMailboxView[];
-      }),
+      listInboundMailboxesAction(),
     ]);
 
     accounts = fetchedAccounts;
