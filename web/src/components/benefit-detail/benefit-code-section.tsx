@@ -98,14 +98,14 @@ export function CodeSection({ inst, open, editable, applied }: CodeSectionProps)
   );
 
   return (
-    <div className="rounded-2xl border border-border/80 bg-card p-4 space-y-3 shadow-xs">
+    <div className="rounded-xl border border-border bg-card p-4 space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <div className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-primary">
             <Tag className="h-3.5 w-3.5" />
           </div>
           <div>
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">Voucher Code</h4>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Voucher Code</h4>
           </div>
         </div>
         {inst.hasCode && editable && !editingCode && (
@@ -181,7 +181,7 @@ export function CodeSection({ inst, open, editable, applied }: CodeSectionProps)
         )
       ) : (
         !editingCode && (
-          <div className="flex items-center justify-between rounded-xl border border-dashed border-border/80 bg-muted/20 px-3.5 py-3">
+          <div className="flex items-center justify-between rounded-xl border border-dashed border-border bg-muted/20 px-3.5 py-3">
             <span className="text-xs text-muted-foreground">No voucher code stored</span>
             {editable && (
               <Button
@@ -221,7 +221,7 @@ export function CodeSection({ inst, open, editable, applied }: CodeSectionProps)
 
 function CodeRow({ label, value, action }: { label: string; value: string; action: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/30 px-3 py-2">
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2">
       <div className="min-w-0 flex-1">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
         <div className="break-all font-mono text-sm font-medium text-foreground select-all">{value}</div>

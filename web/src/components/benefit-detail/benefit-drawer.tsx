@@ -108,16 +108,16 @@ export function BenefitDrawer({ instanceId, open, onOpenChange, onChanged, title
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent aria-describedby="benefit-drawer-desc" className="gap-5 sm:max-w-md">
-        <SheetHeader className="pb-1 border-b border-border/50">
+        <SheetHeader className="pb-3 border-b border-border">
           <div className="flex items-start gap-3">
             <div
               aria-hidden
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary border border-primary/20"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
             >
-              <Gift className="h-5 w-5" />
+              <Gift className="h-4 w-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <SheetTitle className="text-base font-bold leading-snug truncate">
+              <SheetTitle className="truncate">
                 {title ?? 'Benefit details'}
               </SheetTitle>
               <SheetDescription id="benefit-drawer-desc" className="text-xs leading-snug break-words text-muted-foreground mt-0.5">

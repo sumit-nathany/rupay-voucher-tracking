@@ -54,20 +54,22 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
   const benefitDisplayName = inst.benefitName || title || 'Benefit';
 
   return (
-    <div className="rounded-2xl border border-border/70 bg-gradient-to-b from-muted/50 to-muted/20 p-4 space-y-3.5 shadow-xs">
+    <div className="rounded-xl border border-border bg-secondary/45 p-4 space-y-3.5">
       {/* Top Metrics Row */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">Value</span>
-          <div className="flex items-baseline gap-2">
-            <p className="text-2xl font-bold tracking-tight text-foreground">{formatMoney(inst.value ?? inst.cashValue)}</p>
+          <span className="text-xs font-medium text-muted-foreground">Value</span>
+          <div className="flex items-baseline gap-2 mt-0.5">
+            <p className="font-sans text-2xl font-semibold tracking-tight tabular-nums text-foreground">
+              {formatMoney(inst.value ?? inst.cashValue)}
+            </p>
             {inst.cashValue != null && inst.defaultCashValue != null && Number(inst.cashValue) !== inst.defaultCashValue && (
               <span className="text-xs text-muted-foreground">
-                (instance override)
+                (override)
               </span>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs">
             {inst.cashValue != null &&
             (inst.defaultCashValue == null || Number(inst.cashValue) !== inst.defaultCashValue) ? (
               <>
@@ -90,7 +92,7 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
             ) : (
               <>
                 {inst.defaultCashValue != null && (
-                  <span className="text-muted-foreground">
+                  <span className="text-muted-foreground tabular-nums">
                     {inst.customDefaultValue != null ? 'Workspace Default' : 'Default'}: {formatMoney(inst.defaultCashValue)}
                   </span>
                 )}
@@ -99,17 +101,17 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
                   onClick={() => setValuationOpen(true)}
                   className="text-primary hover:underline font-medium"
                 >
-                  Customize valuation
+                  Customize
                 </button>
               </>
             )}
           </div>
         </div>
-        <div className="text-right">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
-            Order Deadline
+        <div className="text-right shrink-0">
+          <span className="text-xs font-medium text-muted-foreground">
+            Order deadline
           </span>
-          <p className="text-xs font-semibold text-foreground flex items-center justify-end gap-1.5 mt-0.5">
+          <p className="text-xs font-semibold tabular-nums text-foreground flex items-center justify-end gap-1.5 mt-1">
             <Clock className="h-3.5 w-3.5 text-muted-foreground" />
             {formatDate(inst.orderDeadline)}
           </p>

@@ -128,8 +128,8 @@ export function AppShell({
         )}
       >
         {/* Top header bar */}
-        <header className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-background/90 px-4 py-2 backdrop-blur-xl sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3 lg:gap-4">
+        <header className="sticky top-0 z-40 flex items-center justify-between gap-2 border-b border-border bg-background/90 px-4 py-2 backdrop-blur-xl sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2 lg:gap-3">
             {/* Mobile menu trigger */}
             <Button
               type="button"
@@ -172,7 +172,7 @@ export function AppShell({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {user && (attentionBell ?? <AttentionBell counts={attentionCounts} />)}
 
             {/* Show profile & sign-out in topbar only when sidebar is unpinned or on mobile (otherwise they live in the sidebar footer) */}
@@ -180,15 +180,15 @@ export function AppShell({
               <Link
                 href="/profile"
                 className={cn(
-                  'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors',
+                  'flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors',
                   pinned && 'lg:hidden',
                 )}
-                title="View Profile & Settings"
+                title={user.email ?? 'View Profile & Settings'}
               >
-                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary font-bold text-[10px] uppercase ring-1 ring-primary/20">
+                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary font-semibold text-[10px] uppercase">
                   {user.email ? user.email.slice(0, 2).toUpperCase() : 'U'}
                 </div>
-                <span className="hidden sm:inline-block max-w-[130px] truncate text-xs font-semibold text-foreground">
+                <span className="hidden xl:inline-block max-w-[120px] truncate text-xs font-medium text-foreground">
                   {user.email ?? 'Profile'}
                 </span>
               </Link>
@@ -199,15 +199,15 @@ export function AppShell({
                 type="submit"
                 variant="ghost"
                 size="sm"
-                className="hidden lg:inline-flex text-muted-foreground hover:text-foreground gap-2"
+                className="hidden xl:inline-flex text-muted-foreground hover:text-foreground gap-1.5 px-2 text-xs"
               >
-                <LogOut className="h-4 w-4" /> Sign out
+                <LogOut className="h-3.5 w-3.5" /> Sign out
               </Button>
               <Button
                 type="submit"
                 variant="ghost"
                 size="icon"
-                className="lg:hidden text-muted-foreground"
+                className="xl:hidden h-8 w-8 text-muted-foreground hover:text-foreground"
                 aria-label="Sign out"
               >
                 <LogOut className="h-4 w-4" />

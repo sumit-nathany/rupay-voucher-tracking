@@ -32,7 +32,7 @@ export function RedeemedValueCards({ s, today }: { s: DashboardSummary; today: s
               Total value redeemed this quarter
             </div>
             <div className="flex flex-wrap items-baseline gap-3">
-              <p className="font-display text-4xl sm:text-5xl leading-none tabular-nums text-foreground">
+              <p className="font-sans text-4xl sm:text-5xl font-semibold tracking-tight leading-none tabular-nums text-foreground">
                 {formatINR(s.redeemedThisQuarter)}
               </p>
               <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-primary">
@@ -68,7 +68,7 @@ export function RedeemedValueCards({ s, today }: { s: DashboardSummary; today: s
             <p className="text-xs font-medium text-muted-foreground">
               Redeemed this year
             </p>
-            <p className="font-display text-3xl sm:text-[2.1rem] leading-tight tabular-nums text-foreground">
+            <p className="font-sans text-2xl sm:text-3xl font-semibold tracking-tight leading-tight tabular-nums text-foreground">
               {formatINR(s.redeemedThisYear)}
             </p>
             <p className="text-xs text-muted-foreground tabular-nums">
