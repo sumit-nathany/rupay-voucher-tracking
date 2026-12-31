@@ -93,7 +93,7 @@ const Row = memo(function Row({
         openDrawer();
       }}
       className={cn(
-        'w-full cursor-pointer px-4 py-3.5 text-left transition-colors duration-200 hover:bg-accent/80',
+        'w-full cursor-pointer px-4 py-2.5 text-left transition-colors duration-200 hover:bg-accent/80',
         'md:grid md:items-center md:gap-4',
         selected && 'bg-primary/[0.04]',
         muted && 'opacity-70',
@@ -163,15 +163,9 @@ const Row = memo(function Row({
                 key={col.id}
                 role="cell"
                 className="hidden min-w-0 truncate text-sm text-muted-foreground md:block"
-                title={cardLabel}
+                title={[cardLabel, it.portalAccountLabel, it.rupayBookingId ? `Booking: ${it.rupayBookingId}` : null].filter(Boolean).join(' · ')}
               >
                 <span>{cardLabel}</span>
-                {!hasCol('portalAccount') && it.portalAccountLabel && (
-                  <span className="text-muted-foreground/75"> · {it.portalAccountLabel}</span>
-                )}
-                {!hasCol('rupayBookingId') && it.rupayBookingId && (
-                  <span className="text-muted-foreground/75"> · Booking: {it.rupayBookingId}</span>
-                )}
               </div>
             );
 
@@ -248,17 +242,21 @@ const Row = memo(function Row({
           case 'status':
             return (
               <div key={col.id} role="cell" className="hidden md:flex flex-wrap items-center justify-end gap-1.5">
-                <StatusBadge item={it} />
+                {it.hasCode && (
+                  <span
+                    className="inline-flex h-5 w-5 items-center justify-center rounded text-primary/80"
+                    title="Voucher code stored"
+                    aria-label="Voucher code stored"
+                  >
+                    <Gift className="h-3.5 w-3.5" aria-hidden />
+                  </span>
+                )}
                 {it.offerKind === 'discount' && (
                   <Badge variant="secondary" title="Discount coupon — not a standard gift voucher">
                     Discount
                   </Badge>
                 )}
-                {it.hasCode && (
-                  <Badge variant="outline" className="gap-1" title="A voucher code is stored">
-                    <Gift className="h-3 w-3" aria-hidden /> Code
-                  </Badge>
-                )}
+                <StatusBadge item={it} />
               </div>
             );
 
@@ -509,12 +507,11 @@ export function BenefitList({
         <div className="flex flex-wrap items-center gap-2">
           <span
             aria-live="polite"
-            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+            className="text-xs tabular-nums text-muted-foreground"
           >
             {totalMatches > pageSize
-              ? `Showing ${startRow}\u2013${endRow} of ${totalMatches} benefits`
-              : `${totalMatches} ${totalMatches === 1 ? 'benefit match' : 'benefits match'}`}
-            {groups.length > 1 ? ` · ${groups.length} groups on page` : ''}
+              ? `${startRow}\u2013${endRow} of ${totalMatches}`
+              : `${totalMatches} ${totalMatches === 1 ? 'benefit' : 'benefits'}`}
           </span>
           {viewCtx.status === 'Ordered' && (
             <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
