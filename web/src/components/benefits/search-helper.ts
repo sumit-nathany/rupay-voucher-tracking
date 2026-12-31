@@ -79,6 +79,7 @@ export function buildClearFiltersParams(currentParams: string): string {
     'portal_account',
     'category',
     'benefit',
+    'merchant',
     'status',
     'discounts',
     'lapsed',

@@ -77,7 +77,7 @@ export function RedundantOverridesBanner({ matches }: { matches: RedundantOverri
                 variant="outline"
                 disabled={pending}
                 onClick={async () => {
-                  await run(() => deleteOverride({ overrideId: m.overrideId }), 'Could not remove override.');
+                  await run(() => deleteOverride({ id: m.overrideId }), 'Could not remove override.');
                 }}
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden />

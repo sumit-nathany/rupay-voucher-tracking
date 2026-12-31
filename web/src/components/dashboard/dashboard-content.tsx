@@ -2,7 +2,6 @@ import { cache } from 'react';
 import { unstable_rethrow } from 'next/navigation';
 import {
   isWorkspaceDeskEmptyAction,
-  loadDashboardAction,
   loadDashboardExpiringSoonAction,
   loadDashboardLifetimeAction,
   loadDashboardPeriodAction,
@@ -116,34 +115,4 @@ export async function LifetimeSectionContainer({ today, view }: { today?: string
     const msg = e instanceof Error ? e.message : String(e);
     return <ErrorPanel message={`Lifetime summary could not be loaded: ${msg}`} />;
   }
-}
-
-/** Full composite dashboard component for backwards compatibility. */
-export async function DashboardContent({ view, today }: { view: ViewedPeriod; today: string }) {
-  let s: DashboardSummary;
-  try {
-    s = await loadDashboardAction(view);
-  } catch (e) {
-    console.error('[DashboardContent] failed to load dashboard:', e);
-    unstable_rethrow(e);
-    const msg = e instanceof Error ? e.message : String(e);
-    return <ErrorPanel message={`The dashboard could not be loaded: ${msg}`} />;
-  }
-
-  if (s.isDeskEmpty || (s.counts && Object.values(s.counts).every((n) => n === 0) && s.expiringSoon.length === 0)) {
-    return <WelcomeOnboardingCard />;
-  }
-
-  return (
-    <div className="space-y-6">
-      <ActionQueueCards view={view} s={s} />
-      <RedeemedValueCards s={s} today={today} />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <StatusCounts view={view} s={s} />
-        <HolderProgress view={view} holders={s.perHolder} />
-      </div>
-      <ExpiringSoon items={s.expiringSoon} days={s.expiringWithinDays} today={today} />
-      <LifetimeSection s={s} />
-    </div>
-  );
 }

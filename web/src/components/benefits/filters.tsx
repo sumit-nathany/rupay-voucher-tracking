@@ -345,14 +345,11 @@ export function Filters({
     if (draft.discounts) p.set('discounts', draft.discounts);
     else p.delete('discounts');
 
-    if (!setClientViewParams) {
-      if (nextSort) p.set('sort', nextSort);
-      else p.delete('sort');
-      if (nextGroup) p.set('group', nextGroup);
-      else p.delete('group');
-    } else {
-      setClientViewParams({ sort: nextSort, group: nextGroup });
-    }
+    if (nextSort) p.set('sort', nextSort);
+    else p.delete('sort');
+    if (nextGroup) p.set('group', nextGroup);
+    else p.delete('group');
+    setClientViewParams?.({ sort: nextSort, group: nextGroup });
 
     setSheetOpen(false);
     start(() => router.replace(`${pathname}?${p.toString()}`, { scroll: false }));

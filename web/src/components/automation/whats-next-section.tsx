@@ -135,6 +135,3 @@ export function AttentionSection({
     </div>
   );
 }
-
-// Export alias for callers
-export const WhatsNextSection = AttentionSection;

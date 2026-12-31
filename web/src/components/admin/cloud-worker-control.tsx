@@ -37,6 +37,13 @@ const IST_DATE_FORMAT = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata',
 });
 
+const IST_DAY_FORMAT = new Intl.DateTimeFormat('en-CA', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: 'Asia/Kolkata',
+});
+
 function formatIST(isoString?: string | null): string {
   if (!isoString) return '—';
   try {
@@ -44,10 +51,10 @@ function formatIST(isoString?: string | null): string {
     if (isNaN(d.getTime())) return isoString;
 
     const now = new Date();
-    const isToday = d.toDateString() === now.toDateString();
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const isTomorrow = d.toDateString() === tomorrow.toDateString();
+    const day = IST_DAY_FORMAT.format(d);
+    const isToday = day === IST_DAY_FORMAT.format(now);
+    const tomorrow = new Date(now.getTime() + 86_400_000);
+    const isTomorrow = day === IST_DAY_FORMAT.format(tomorrow);
 
     const timeStr = IST_TIME_FORMAT.format(d);
     const dateStr = IST_DATE_FORMAT.format(d);

@@ -106,22 +106,3 @@ export function AttentionBuckets({
     </div>
   );
 }
-
-export function AttentionBar({
-  view,
-  active,
-  bucket,
-  counts,
-}: {
-  view: ViewedPeriod;
-  active: boolean;
-  bucket: AttentionBucket;
-  counts: AttentionBucketCounts | null;
-}) {
-  return (
-    <div className="mb-3 space-y-2">
-      <AttentionPills view={view} active={active} counts={counts} />
-      {active && <AttentionBuckets bucket={bucket} counts={counts} />}
-    </div>
-  );
-}

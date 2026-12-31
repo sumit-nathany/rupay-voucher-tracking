@@ -13,7 +13,7 @@ const ROWS: { key: keyof DashboardSummary['counts']; label: string; tone?: strin
 ];
 
 export function StatusCounts({ view, s }: { view: ViewedPeriod; s: DashboardSummary }) {
-  const total = Object.values(s.counts).reduce((a, b) => a + b, 0) || 1;
+  const total = Object.values(s.counts).reduce((a, b) => a + b, 0);
   return (
     <section className="panel h-full">
       <div className="panel-header">
@@ -30,7 +30,7 @@ export function StatusCounts({ view, s }: { view: ViewedPeriod; s: DashboardSumm
                 key={r.key}
                 href={benefitsStatusHref(view, r.key)}
                 className={`${r.tone} h-full transition-opacity hover:opacity-80`}
-                style={{ width: `${(n / total) * 100}%` }}
+                style={{ width: `${(n / (total || 1)) * 100}%` }}
                 title={`${r.label}: ${n}`}
                 aria-label={`${r.label}: ${n}`}
               />

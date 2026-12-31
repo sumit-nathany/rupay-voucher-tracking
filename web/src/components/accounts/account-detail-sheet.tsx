@@ -141,6 +141,10 @@ export function AccountDetailSheet({
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if ((loginId.trim() || password.trim() || pin.trim()) && (!loginId.trim() || !password.trim())) {
+      setError('Enter both the login ID and password to update portal credentials.');
+      return;
+    }
     const ok = await run(
       () =>
         updatePortalAccountAction({

@@ -358,6 +358,15 @@ export function BenefitList({
   useEffect(() => {
     setSelectedIds(new Set());
   }, [filterKey]);
+
+  // A refresh can replace the rows without changing the URL.
+  useEffect(() => {
+    const visibleIds = new Set(items.map((item) => item.id));
+    setSelectedIds((previous) => {
+      const remaining = new Set([...previous].filter((id) => visibleIds.has(id)));
+      return remaining.size === previous.size ? previous : remaining;
+    });
+  }, [items]);
   const sort = parseSort(sortParam ?? sp.get('sort'));
   const lifetime = isLifetimeScope({ lifetime: sp.get('lifetime') ?? undefined });
   const groupMode = resolveBenefitGroupMode(groupParam ?? sp.get('group'), lifetime);

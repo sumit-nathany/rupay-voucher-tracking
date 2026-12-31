@@ -83,7 +83,7 @@ export function AccountEditForm({
         <div className="pt-2 border-t border-border/40 space-y-3">
           <p className="text-xs font-medium text-foreground">Update Portal Credentials (optional)</p>
           <p className="text-[11px] text-muted-foreground">
-            Leave blank to keep existing stored credentials unchanged.
+            Leave all credential fields blank to keep existing credentials. To update them, enter both the login ID and password.
           </p>
 
           <div className="space-y-1.5">
