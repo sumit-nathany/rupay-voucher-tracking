@@ -172,6 +172,11 @@ export function formatReminderDigestMarkdown(options: TelegramDigestOptions): st
  * benefit order or voucher. Never accepts or renders voucher code, PIN, or
  * booking ID.
  */
+function escapeTelegramMarkdown(value: string): string {
+  // Telegram legacy parse_mode="Markdown" rejects unmatched _, *, `, or [.
+  return value.replace(/([_*`\[])/g, '\\$1');
+}
+
 export function formatVoucherAutoUpdatedMarkdown(options: TelegramVoucherAutoUpdatedOptions): string {
   const isOrderConfirmation = options.orderStatus === 'Ordered but Coupon not received';
   const targetPath = isOrderConfirmation ? '/benefits' : '/coupons';
@@ -179,25 +184,25 @@ export function formatVoucherAutoUpdatedMarkdown(options: TelegramVoucherAutoUpd
     ? '📦 *RuPay Order Auto-Updated*'
     : '🎟 *RuPay Voucher Auto-Updated*';
 
-  const lines: string[] = [header, '', `• *Merchant:* ${options.merchant}`];
+  const lines: string[] = [header, '', `• *Merchant:* ${escapeTelegramMarkdown(options.merchant)}`];
 
   if (options.cardLabel && options.cardLast4) {
-    lines.push(`• *Card:* ${options.cardLabel} (•••• ${options.cardLast4})`);
+    lines.push(`• *Card:* ${escapeTelegramMarkdown(options.cardLabel)} (•••• ${escapeTelegramMarkdown(options.cardLast4)})`);
   } else if (options.cardLabel) {
-    lines.push(`• *Card:* ${options.cardLabel}`);
+    lines.push(`• *Card:* ${escapeTelegramMarkdown(options.cardLabel)}`);
   } else if (options.cardLast4) {
-    lines.push(`• *Card:* •••• ${options.cardLast4}`);
+    lines.push(`• *Card:* •••• ${escapeTelegramMarkdown(options.cardLast4)}`);
   }
 
   if (options.cashValue !== null && options.cashValue !== undefined && String(options.cashValue).trim() !== '') {
-    lines.push(`• *Value:* ₹${options.cashValue}`);
+    lines.push(`• *Value:* ₹${escapeTelegramMarkdown(String(options.cashValue))}`);
   }
 
   if (options.expiryDate) {
-    lines.push(`• *Expiry:* ${options.expiryDate}`);
+    lines.push(`• *Expiry:* ${escapeTelegramMarkdown(options.expiryDate)}`);
   }
 
-  lines.push(`• *Status:* ${options.orderStatus}`);
+  lines.push(`• *Status:* ${escapeTelegramMarkdown(options.orderStatus)}`);
   lines.push('');
 
   if (options.appUrl) {
@@ -218,12 +223,12 @@ export function formatInboundReviewMarkdown(options: TelegramInboundReviewOption
   const lines: string[] = ['📥 *Inbound Email Needs Review*', ''];
 
   if (options.merchant) {
-    lines.push(`• *Merchant:* ${options.merchant}`);
+    lines.push(`• *Merchant:* ${escapeTelegramMarkdown(options.merchant)}`);
   }
   if (options.senderDomain) {
-    lines.push(`• *Sender Domain:* ${options.senderDomain}`);
+    lines.push(`• *Sender Domain:* ${escapeTelegramMarkdown(options.senderDomain)}`);
   }
-  lines.push(`• *Reason:* ${options.reasonLabel}`);
+  lines.push(`• *Reason:* ${escapeTelegramMarkdown(options.reasonLabel)}`);
   lines.push('');
 
   if (options.appUrl) {

@@ -725,13 +725,18 @@ async function sendReviewAlertBestEffort(
     const chatId = await getWorkspaceTelegramChatId(db, workspaceId);
     if (!chatId) return;
     const telegram = deps?.telegram ?? getTelegramClient();
-    await telegram.sendInboundReviewRequired({
+    const res = await telegram.sendInboundReviewRequired({
       chatId,
       senderDomain: opts.senderDomain,
       merchant: opts.merchant,
       reasonLabel: reasonToLabel(opts.reason),
       appUrl: deps?.appUrl,
     });
+    if (!res.success) {
+      console.warn(
+        `[inbound-email] Telegram review alert failed: reason=${opts.reason} error=${redactLogText(res.error ?? 'unknown')}`,
+      );
+    }
   } catch {
     // Best-effort notification: never fail ingestion.
   }
@@ -1435,7 +1440,7 @@ export async function processInboundEmail(
       const chatId = await getWorkspaceTelegramChatId(ingestionCtx.db, mailbox.workspaceId);
       if (chatId) {
         const telegram = deps?.telegram ?? getTelegramClient();
-        await telegram.sendVoucherAutoUpdated({
+        const tgRes = await telegram.sendVoucherAutoUpdated({
           chatId,
           merchant: parsed.merchant ?? candidate.merchantLabel ?? 'RuPay Voucher',
           cardLabel: candidate.cardLabel,
@@ -1445,6 +1450,11 @@ export async function processInboundEmail(
           orderStatus: appliedOrderStatus,
           appUrl: deps?.appUrl,
         });
+        if (!tgRes.success) {
+          console.warn(
+            `[inbound-email] Telegram auto-update alert failed: error=${redactLogText(tgRes.error ?? 'unknown')}`,
+          );
+        }
       }
     } catch {
       // Best-effort notification; never fail ingestion.
