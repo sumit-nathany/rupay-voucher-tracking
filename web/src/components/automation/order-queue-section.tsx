@@ -386,7 +386,7 @@ export function OrderQueueSection({
       {/* 1. Header: Section title, description & stats */}
       <div className="space-y-1">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+          <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
             Order Queue
           </h2>
           <Badge variant="secondary" className="text-xs font-semibold px-2 py-0.5">

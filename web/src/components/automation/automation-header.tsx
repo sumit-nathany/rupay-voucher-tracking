@@ -215,7 +215,7 @@ export function AutomationHeader({
               <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">Scheduled orders are suspended until resumed.</p>
             </div>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void handleToggle(true)} className="h-9 px-3.5 text-xs font-medium bg-background rounded-xl">
+          <Button variant="outline" size="sm" onClick={() => void handleToggle(true)} className="h-9 px-3.5 text-xs font-medium bg-card rounded-xl">
             Resume
           </Button>
         </div>

@@ -83,7 +83,7 @@ export function WoohooSyncDialog({
               onClick={() => setMode('curl')}
               className={`rounded-md py-1.5 transition-colors ${
                 mode === 'curl'
-                  ? 'bg-background text-foreground shadow-2xs'
+                  ? 'bg-card text-foreground shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -94,7 +94,7 @@ export function WoohooSyncDialog({
               onClick={() => setMode('fields')}
               className={`rounded-md py-1.5 transition-colors ${
                 mode === 'fields'
-                  ? 'bg-background text-foreground shadow-2xs'
+                  ? 'bg-card text-foreground shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground'
               }`}
             >
@@ -115,7 +115,7 @@ export function WoohooSyncDialog({
                 placeholder={`curl 'https://wallet.woohoo.in/api/v1/graphql' -H 'authorization: Bearer ...' -H 'x-auth-token: ...' -H 'x-user-email: +91...'`}
                 disabled={syncing}
                 required
-                className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="w-full rounded-lg border border-input bg-card px-3 py-2 font-mono text-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
           ) : (

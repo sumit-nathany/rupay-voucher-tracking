@@ -370,7 +370,7 @@ export function ReviewQueue({ items: initialItems }: ReviewQueueProps) {
                                 [item.id]: value,
                               }));
                             }}
-                            className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
+                            className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
                           >
                             {item.candidates.map((c) => (
                               <option key={c.instanceId} value={c.instanceId}>

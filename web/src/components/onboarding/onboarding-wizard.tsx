@@ -405,7 +405,7 @@ export function OnboardingWizard({
                         onClick={() => setHolderMode('existing')}
                         className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-all ${
                           holderMode === 'existing'
-                            ? 'bg-background shadow-xs text-foreground'
+                            ? 'bg-card shadow-xs text-foreground'
                             : 'text-muted-foreground hover:text-foreground'
                         }`}
                       >
@@ -416,7 +416,7 @@ export function OnboardingWizard({
                         onClick={() => setHolderMode('create')}
                         className={`flex-1 rounded-md py-1.5 text-xs font-semibold transition-all ${
                           holderMode === 'create'
-                            ? 'bg-background shadow-xs text-foreground'
+                            ? 'bg-card shadow-xs text-foreground'
                             : 'text-muted-foreground hover:text-foreground'
                         }`}
                       >
@@ -435,7 +435,7 @@ export function OnboardingWizard({
                         id="existing-holder"
                         value={selectedHolderId}
                         onChange={(e) => setSelectedHolderId(e.target.value)}
-                        className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20"
+                        className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20"
                       >
                         {holders.map((h) => (
                           <option key={h.id} value={h.id}>
@@ -532,7 +532,7 @@ export function OnboardingWizard({
                         setVariantId(e.target.value);
                         setCardType(null);
                       }}
-                      className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20"
+                      className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20"
                     >
                       {variants.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -633,7 +633,7 @@ export function OnboardingWizard({
                         <PartyPopper className="h-6 w-6" />
                       </div>
                       <div>
-                        <h4 className="font-bold text-foreground text-sm sm:text-base">
+                        <h4 className="font-semibold text-foreground text-sm sm:text-base">
                           {unlockedCard?.displayName}
                         </h4>
                         <p className="text-xs text-muted-foreground font-mono">
@@ -643,7 +643,7 @@ export function OnboardingWizard({
                     </div>
                     {/* Value Pill */}
                     <div className="flex items-center gap-2">
-                      <Badge variant="outline" className="text-xs font-bold px-2.5 py-1 bg-background text-primary border-primary/30">
+                      <Badge variant="outline" className="text-xs font-bold px-2.5 py-1 bg-card text-primary border-primary/30">
                         {unlockedBenefits.length} Benefits
                       </Badge>
                       {totalValue > 0 && (
@@ -697,7 +697,7 @@ export function OnboardingWizard({
                         {unlockedBenefits.map((item) => (
                           <div
                             key={item.id}
-                            className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-background p-2.5 shadow-2xs hover:border-border transition-colors"
+                            className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-card p-2.5 shadow-2xs hover:border-border transition-colors"
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
                               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">

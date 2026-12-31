@@ -476,7 +476,7 @@ export function AccountDetailView({
                 >
                   <span
                     className={cn(
-                      'pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-background shadow-xs transition-transform duration-200 ease-in-out',
+                      'pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-card shadow-xs transition-transform duration-200 ease-in-out',
                       account.automationEnabled ? 'translate-x-5' : 'translate-x-0',
                     )}
                   >

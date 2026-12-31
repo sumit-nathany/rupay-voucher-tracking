@@ -164,7 +164,7 @@ export function AssignAccountsDialog({
               id="mapping-account-select"
               value={selectedAccount}
               onChange={(e) => handleAccountChange(e.target.value)}
-              className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
+              className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
             >
               {selectableAccounts.length === 0 ? (
                 <option value="" disabled>
@@ -257,7 +257,7 @@ export function AssignAccountsDialog({
                               ? 'border-muted-foreground/20 bg-muted/40 text-transparent'
                               : isSelected
                               ? 'bg-primary border-primary text-primary-foreground'
-                              : 'border-muted-foreground/40 bg-background'
+                              : 'border-muted-foreground/40 bg-card'
                           }`}
                         >
                           {isSelected && isEligible && <Check className="h-3 w-3 stroke-[3]" />}

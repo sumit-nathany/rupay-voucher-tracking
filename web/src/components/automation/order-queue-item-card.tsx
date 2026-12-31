@@ -315,7 +315,7 @@ export function OrderQueueItemCard({
                 disabled={!item.enabled || isPending}
               >
                 <SelectTrigger
-                  className="h-8 text-xs rounded-xl border-border/80 bg-background font-medium"
+                  className="h-8 text-xs rounded-xl border-border/80 bg-card font-medium"
                   aria-label={`Pick ${item.benefitType || 'benefit'} option`}
                 >
                   <SelectValue placeholder={`Pick ${item.benefitType || 'benefit'} option...`} />
@@ -358,7 +358,7 @@ export function OrderQueueItemCard({
           <select
             value={item.chosenPortalAccountId || ''}
             onChange={(e) => onSelectAccount(item.instanceId, e.target.value || null)}
-            className="h-8 text-xs rounded-xl border border-input bg-background px-2.5 py-1 text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+            className="h-8 text-xs rounded-xl border border-input bg-card px-2.5 py-1 text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
           >
             <option value="">
               Auto-select ({activeAccount?.accountLabel || 'First eligible'})

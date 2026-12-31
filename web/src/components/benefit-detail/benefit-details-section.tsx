@@ -190,7 +190,7 @@ export function DetailsSection({ inst, editable, applied, reload }: DetailsSecti
                 aria-invalid={errors.orderDate ? true : undefined}
                 aria-describedby={errors.orderDate ? `${uid}-orderDate-err` : undefined}
                 className={cn(
-                  'h-8 w-48 sm:w-52 rounded-lg border border-border/60 bg-muted/30 px-2.5 text-xs font-medium text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-background focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 [&::-webkit-calendar-picker-indicator]:hover:opacity-100',
+                  'h-8 w-48 sm:w-52 rounded-lg border border-border/60 bg-muted/30 px-2.5 text-xs font-medium text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-card focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 [&::-webkit-calendar-picker-indicator]:hover:opacity-100',
                   errors.orderDate && 'border-destructive focus:border-destructive focus:ring-destructive/20',
                 )}
               />
@@ -226,7 +226,7 @@ export function DetailsSection({ inst, editable, applied, reload }: DetailsSecti
                 aria-invalid={errors.expiryDate ? true : undefined}
                 aria-describedby={errors.expiryDate ? `${uid}-expiryDate-err` : undefined}
                 className={cn(
-                  'h-8 w-48 sm:w-52 rounded-lg border border-border/60 bg-muted/30 px-2.5 text-xs font-medium text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-background focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 [&::-webkit-calendar-picker-indicator]:hover:opacity-100',
+                  'h-8 w-48 sm:w-52 rounded-lg border border-border/60 bg-muted/30 px-2.5 text-xs font-medium text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-card focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 [&::-webkit-calendar-picker-indicator]:hover:opacity-100',
                   errors.expiryDate && 'border-destructive focus:border-destructive focus:ring-destructive/20',
                 )}
               />
@@ -264,7 +264,7 @@ export function DetailsSection({ inst, editable, applied, reload }: DetailsSecti
                 aria-invalid={errors.rupayBookingId ? true : undefined}
                 aria-describedby={errors.rupayBookingId ? `${uid}-rupayBookingId-err` : undefined}
                 className={cn(
-                  'h-8 w-48 sm:w-52 rounded-lg border border-border/60 bg-muted/30 px-2.5 text-xs font-mono font-medium text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-background focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50 placeholder:font-sans',
+                  'h-8 w-48 sm:w-52 rounded-lg border border-border/60 bg-muted/30 px-2.5 text-xs font-mono font-medium text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-card focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50 placeholder:font-sans',
                   errors.rupayBookingId && 'border-destructive focus:border-destructive focus:ring-destructive/20',
                 )}
               />
@@ -299,7 +299,7 @@ export function DetailsSection({ inst, editable, applied, reload }: DetailsSecti
                 aria-invalid={errors.portalAccountId ? true : undefined}
                 aria-describedby={errors.portalAccountId ? `${uid}-portalAccountId-err` : undefined}
                 className={cn(
-                  'h-8 w-48 sm:w-52 rounded-lg border border-border/60 bg-muted/30 px-2 text-xs font-medium text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-background focus:ring-1 focus:ring-primary/20 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
+                  'h-8 w-48 sm:w-52 rounded-lg border border-border/60 bg-muted/30 px-2 text-xs font-medium text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-card focus:ring-1 focus:ring-primary/20 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50',
                   errors.portalAccountId && 'border-destructive focus:border-destructive focus:ring-destructive/20',
                 )}
               >
@@ -360,7 +360,7 @@ export function DetailsSection({ inst, editable, applied, reload }: DetailsSecti
                   aria-invalid={errors.cashValue ? true : undefined}
                   aria-describedby={errors.cashValue ? `${uid}-cashValue-err` : undefined}
                   className={cn(
-                    'h-8 w-full rounded-lg border border-border/60 bg-muted/30 pl-6 pr-2.5 text-xs font-medium text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-background focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50',
+                    'h-8 w-full rounded-lg border border-border/60 bg-muted/30 pl-6 pr-2.5 text-xs font-medium text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-card focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50',
                     errors.cashValue && 'border-destructive focus:border-destructive focus:ring-destructive/20',
                   )}
                 />
@@ -398,7 +398,7 @@ export function DetailsSection({ inst, editable, applied, reload }: DetailsSecti
               aria-invalid={errors.comments ? true : undefined}
               aria-describedby={errors.comments ? `${uid}-comments-err` : undefined}
               className={cn(
-                'w-full min-h-[72px] rounded-xl border border-border/60 bg-muted/30 p-3 text-xs leading-relaxed text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-background focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50 resize-y',
+                'w-full min-h-[72px] rounded-xl border border-border/60 bg-muted/30 p-3 text-xs leading-relaxed text-foreground outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:bg-card focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50 placeholder:text-muted-foreground/50 resize-y',
                 errors.comments && 'border-destructive focus:border-destructive focus:ring-destructive/20',
               )}
             />

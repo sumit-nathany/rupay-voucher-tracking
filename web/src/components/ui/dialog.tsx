@@ -82,7 +82,7 @@ export const DialogTitle = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
 >(({ className, ...props }, ref) => (
-  <DialogPrimitive.Title ref={ref} className={cn('font-display text-2xl leading-tight text-foreground', className)} {...props} />
+  <DialogPrimitive.Title ref={ref} className={cn('font-display font-normal text-2xl leading-tight text-foreground', className)} {...props} />
 ));
 DialogTitle.displayName = 'DialogTitle';
 

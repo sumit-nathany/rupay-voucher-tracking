@@ -149,7 +149,7 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
           value={inst.orderStatus}
           onChange={(e) => void onStatusChange(e.target.value)}
           disabled={busy || kind === 'withdrawn'}
-          className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm font-medium text-foreground shadow-xs outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground shadow-xs outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
         >
           {options.map((s) => {
             const needsCode = s === 'Coupon Received' && !inst.hasCode && inst.orderStatus !== 'Coupon Received';

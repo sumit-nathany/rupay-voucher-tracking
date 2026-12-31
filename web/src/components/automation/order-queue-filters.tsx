@@ -78,7 +78,7 @@ export function OrderQueueFilters({
           >
             <SelectTrigger
               className={cn(
-                'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-background shadow-2xs hover:bg-accent/50 cursor-pointer',
+                'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer',
                 selectedCategory !== 'all'
                   ? 'border-primary/50 bg-primary/5 text-primary font-semibold'
                   : 'text-foreground',
@@ -108,7 +108,7 @@ export function OrderQueueFilters({
           >
             <SelectTrigger
               className={cn(
-                'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-background shadow-2xs hover:bg-accent/50 cursor-pointer',
+                'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer',
                 selectedCardId !== 'all'
                   ? 'border-primary/50 bg-primary/5 text-primary font-semibold'
                   : 'text-foreground',
@@ -139,7 +139,7 @@ export function OrderQueueFilters({
           >
             <SelectTrigger
               className={cn(
-                'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-background shadow-2xs hover:bg-accent/50 cursor-pointer',
+                'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer',
                 selectedAccountId !== 'all'
                   ? 'border-primary/50 bg-primary/5 text-primary font-semibold'
                   : 'text-foreground',
@@ -192,7 +192,7 @@ export function OrderQueueFilters({
             onValueChange={(v) => onAutoSort(v as 'nearest_expiring' | 'highest_value')}
             disabled={isPending}
           >
-            <SelectTrigger className="h-8 min-w-[175px] text-xs font-medium rounded-lg gap-2 border-border/80 bg-background shadow-2xs hover:bg-accent/50 cursor-pointer">
+            <SelectTrigger className="h-8 min-w-[175px] text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer">
               <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
               <SelectValue placeholder="Sort..." />
             </SelectTrigger>
@@ -238,7 +238,7 @@ export function OrderQueueFilters({
                 onClick={() => onCardChange('all')}
                 className={cn(
                   'h-7 sm:h-8 text-xs font-medium rounded-lg px-2.5 sm:px-3 cursor-pointer',
-                  selectedCardId === 'all' ? 'shadow-2xs' : 'bg-background hover:bg-accent',
+                  selectedCardId === 'all' ? 'shadow-2xs' : 'bg-card hover:bg-accent',
                 )}
               >
                 <span>All {selectedCategory} Cards</span>
@@ -260,7 +260,7 @@ export function OrderQueueFilters({
                     onClick={() => onCardChange(isSelected ? 'all' : c.id)}
                     className={cn(
                       'h-7 sm:h-8 text-xs font-medium rounded-lg px-2.5 sm:px-3 gap-1.5 cursor-pointer',
-                      isSelected ? 'shadow-2xs' : 'bg-background hover:bg-accent',
+                      isSelected ? 'shadow-2xs' : 'bg-card hover:bg-accent',
                     )}
                     title={`Filter queue to ${c.name} (••${c.last4})`}
                   >

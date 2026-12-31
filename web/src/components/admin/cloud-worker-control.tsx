@@ -215,7 +215,7 @@ export function CloudWorkerControl({
 
       {/* Workspace Automation Status Banner */}
       {!workspaceAutomationEnabled ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-warning/40 bg-warning/10 p-5 sm:p-6 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-warning/40 bg-warning/10 p-5 sm:p-6 shadow-sm">
           <div className="flex items-start gap-3.5">
             <AlertTriangle className="h-5 w-5 shrink-0 text-warning dark:text-warning mt-0.5" />
             <div className="space-y-1">
@@ -248,7 +248,7 @@ export function CloudWorkerControl({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-3xl border border-primary/30 bg-primary/5 p-4 sm:p-5 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-4 sm:p-5 shadow-sm">
           <div className="flex items-center gap-3">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-primary dark:text-primary" />
             <div>
@@ -278,7 +278,7 @@ export function CloudWorkerControl({
       )}
 
       {/* Main Status & Controls Card */}
-      <div className="rounded-3xl border border-border/70 bg-card p-6 sm:p-8 shadow-sm space-y-6">
+      <div className="rounded-xl border border-border/70 bg-card p-6 sm:p-8 shadow-sm space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-border/50">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
@@ -417,7 +417,7 @@ export function CloudWorkerControl({
       </div>
 
       {/* Recent Cloud Run Executions Table */}
-      <div className="rounded-3xl border border-border/70 bg-card p-6 sm:p-8 shadow-sm space-y-5">
+      <div className="rounded-xl border border-border/70 bg-card p-6 sm:p-8 shadow-sm space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-foreground">Recent Cloud Run Executions</h3>
@@ -506,7 +506,7 @@ export function CloudWorkerControl({
       </div>
 
       {/* Terminal monitoring helper */}
-      <div className="rounded-3xl border border-border/70 bg-muted/15 p-6 shadow-sm space-y-3">
+      <div className="rounded-xl border border-border/70 bg-muted/15 p-6 shadow-sm space-y-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-foreground uppercase tracking-wider">
           <Terminal className="h-4 w-4 text-primary" />
           <span>Real-Time CLI Log Streaming</span>

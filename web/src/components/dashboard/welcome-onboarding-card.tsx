@@ -59,7 +59,7 @@ export function WelcomeOnboardingCard({
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Welcome to RuPay Voucher Tracker</span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+              <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
                 Unlock your card perks in 60 seconds
               </h2>
               <p className="text-sm text-muted-foreground max-w-2xl leading-relaxed">

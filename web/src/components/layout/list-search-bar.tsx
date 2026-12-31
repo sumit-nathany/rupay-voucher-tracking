@@ -110,7 +110,7 @@ export function ListSearchBar({
             value={urlStatus}
             disabled={isPending}
             onChange={(e) => navigateWith(query, e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-3 text-xs font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20"
+            className="h-9 rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20"
           >
             {statusOptions.map((o) => (
               <option key={o.value} value={o.value}>

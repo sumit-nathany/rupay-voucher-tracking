@@ -105,7 +105,7 @@ function AccountFormBody({
                placeholder="Leave blank to keep existing"
                value={loginId}
                onChange={(e) => setLoginId(e.target.value)}
-               className="h-9 text-sm bg-background"
+               className="h-9 text-sm bg-card"
              />
            </div>
 
@@ -120,7 +120,7 @@ function AccountFormBody({
                placeholder="Leave blank to keep existing"
                value={password}
                onChange={(e) => setPassword(e.target.value)}
-               className="h-9 text-sm bg-background"
+               className="h-9 text-sm bg-card"
              />
            </div>
 
@@ -134,7 +134,7 @@ function AccountFormBody({
                placeholder="Optional portal PIN"
                value={pin}
                onChange={(e) => setPin(e.target.value)}
-               className="h-9 text-sm bg-background"
+               className="h-9 text-sm bg-card"
              />
            </div>
          </div>

@@ -100,7 +100,7 @@ export function CardEditForm({
             aria-label="Holder"
             value={holderId}
             onChange={(e) => onHolderIdChange(e.target.value)}
-            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {holders.map((h) => (
               <option key={h.id} value={h.id}>
@@ -253,7 +253,7 @@ export function CardEditForm({
             disabled={!canAssignAccount}
             value={editPortalAccountId}
             onChange={(e) => onEditPortalAccountIdChange(e.target.value)}
-            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <option value="">— None (Unassigned) —</option>
             {accounts

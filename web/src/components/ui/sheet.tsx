@@ -128,7 +128,7 @@ export const SheetTitle = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof SheetPrimitive.Title>
 >(({ className, ...props }, ref) => (
-  <SheetPrimitive.Title ref={ref} className={cn('font-display text-2xl leading-tight text-foreground', className)} {...props} />
+  <SheetPrimitive.Title ref={ref} className={cn('font-display font-normal text-2xl leading-tight text-foreground', className)} {...props} />
 ));
 SheetTitle.displayName = 'SheetTitle';
 export const SheetDescription = React.forwardRef<

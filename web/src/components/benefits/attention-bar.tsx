@@ -37,7 +37,7 @@ export function AttentionPills({
           'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
           !active
             ? 'border-primary bg-primary text-primary-foreground'
-            : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+            : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
         )}
       >
         All benefits
@@ -48,7 +48,7 @@ export function AttentionPills({
           'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
           active
             ? 'border-primary bg-primary text-primary-foreground'
-            : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+            : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
         )}
       >
         <BellRing className="h-3.5 w-3.5" aria-hidden />
@@ -90,7 +90,7 @@ export function AttentionBuckets({
             className={cn(
               'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium transition-colors',
               selected
-                ? 'bg-background text-foreground shadow-2xs ring-1 ring-border'
+                ? 'bg-card text-foreground shadow-2xs ring-1 ring-border'
                 : 'text-muted-foreground hover:bg-background/60 hover:text-foreground',
             )}
           >

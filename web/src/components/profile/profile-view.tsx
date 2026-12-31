@@ -139,7 +139,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
             </div>
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-bold tracking-tight text-foreground truncate">
+                <h2 className="text-xl font-semibold tracking-tight text-foreground truncate">
                   {profile.email}
                 </h2>
                 {profile.emailConfirmedAt && (
@@ -259,7 +259,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
                   placeholder="Workspace name"
                   required
                   maxLength={100}
-                  className="bg-background max-w-sm"
+                  className="bg-card max-w-sm"
                 />
                 <div className="flex items-center gap-2">
                   <Button type="submit" size="sm" disabled={isWsPending}>

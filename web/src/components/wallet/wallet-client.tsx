@@ -423,7 +423,7 @@ export function WalletClient({
             className={cn(
               'flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors',
               tab === 'active'
-                ? 'bg-background text-foreground shadow-2xs'
+                ? 'bg-card text-foreground shadow-2xs'
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >
@@ -449,7 +449,7 @@ export function WalletClient({
             className={cn(
               'flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors',
               tab === 'expired'
-                ? 'bg-background text-foreground shadow-2xs'
+                ? 'bg-card text-foreground shadow-2xs'
                 : 'text-muted-foreground hover:text-foreground',
             )}
           >
@@ -571,7 +571,7 @@ export function WalletClient({
                     'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors',
                     onlyMissingExpiry
                       ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground',
+                      : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
                   )}
                 >
                   <span>Missing expiry</span>
@@ -580,7 +580,7 @@ export function WalletClient({
                 <button
                   type="button"
                   onClick={() => setSyncDialogOpen(true)}
-                  className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-background px-2.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
+                  className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
                 >
                   <RefreshCw className="h-3 w-3" aria-hidden />
                   <span>Sync expiry</span>
@@ -763,7 +763,7 @@ function Chip({
         active
           ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
           : subtle
-            ? 'border-border/70 bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
+            ? 'border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
             : 'border-border bg-card text-foreground hover:bg-muted',
       )}
     >
@@ -929,7 +929,7 @@ const CouponCard = React.memo(function CouponCard({
                 }}
                 aria-label="Expiry date"
                 disabled={savingExpiry}
-                className="h-9 min-w-[145px] flex-1 rounded-lg bg-background px-2.5 text-sm"
+                className="h-9 min-w-[145px] flex-1 rounded-lg bg-card px-2.5 text-sm"
               />
             ) : (
               <ExpiryMeta expiryDate={item.expiryDate} daysUntilExpiry={item.daysUntilExpiry} />

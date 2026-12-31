@@ -75,7 +75,7 @@ function PendingRequestRow({
   const [displayName, setDisplayName] = React.useState(`${request.bankName} ${request.cardName}`.trim());
 
   return (
-    <li className="rounded-lg border border-border/70 bg-background p-3 space-y-2.5 text-xs">
+    <li className="rounded-lg border border-border/70 bg-card p-3 space-y-2.5 text-xs">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-0.5 min-w-0">
           <p className="font-semibold text-foreground text-sm">
@@ -93,7 +93,7 @@ function PendingRequestRow({
             value={variantId}
             disabled={pending}
             onChange={(e) => setVariantId(e.target.value)}
-            className="h-8 rounded-md border border-input bg-background px-2 text-xs text-foreground"
+            className="h-8 rounded-md border border-input bg-card px-2 text-xs text-foreground"
           >
             {variants.map((v) => (
               <option key={v.id} value={v.id}>

@@ -377,7 +377,7 @@ export function CardDetailView({
                       disabled={pending || !hasValidPaymentDetails}
                       value={selectedAccountIdToLink}
                       onChange={(e) => onSelectedAccountIdToLinkChange(e.target.value)}
-                      className="flex h-8 flex-1 rounded-md border border-input bg-background px-2.5 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="flex h-8 flex-1 rounded-md border border-input bg-card px-2.5 py-1 text-xs shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <option value="">
                         {hasValidPaymentDetails ? '— Select RuPay Account —' : '— Payment details required to link —'}

@@ -96,7 +96,7 @@ export function AccountEditForm({
               placeholder="Leave blank to keep existing"
               value={loginId}
               onChange={(e) => onLoginIdChange(e.target.value)}
-              className="h-9 text-sm bg-background"
+              className="h-9 text-sm bg-card"
               autoComplete="off"
             />
           </div>
@@ -112,7 +112,7 @@ export function AccountEditForm({
               placeholder="Leave blank to keep existing"
               value={password}
               onChange={(e) => onPasswordChange(e.target.value)}
-              className="h-9 text-sm bg-background"
+              className="h-9 text-sm bg-card"
               autoComplete="off"
               data-bwignore="true"
               data-1p-ignore="true"
@@ -130,7 +130,7 @@ export function AccountEditForm({
               placeholder="Optional portal PIN"
               value={pin}
               onChange={(e) => onPinChange(e.target.value)}
-              className="h-9 text-sm bg-background"
+              className="h-9 text-sm bg-card"
               autoComplete="off"
             />
           </div>

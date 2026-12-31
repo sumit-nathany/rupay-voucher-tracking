@@ -167,7 +167,16 @@
   h2,
   h3 {
     font-weight: 600;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
+  }
+
+  .font-display,
+  h1.font-display,
+  h2.font-display,
+  h3.font-display {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.02em;
   }
 }
 

@@ -152,7 +152,7 @@ export function OtpChannelsSection({
               @rupay_tracker_bot
               <ExternalLink className="h-3 w-3 inline" />
             </a>
-            <span>or send <code className="bg-background px-1 py-0.2 rounded text-[11px] font-mono border">/start</code></span>
+            <span>or send <code className="bg-card px-1 py-0.2 rounded text-[11px] font-mono border">/start</code></span>
           </span>
           <span className="text-muted-foreground/90">2. Copy your Chat ID & save below</span>
         </div>

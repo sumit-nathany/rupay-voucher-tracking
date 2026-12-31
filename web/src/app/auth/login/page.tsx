@@ -17,7 +17,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             >
               RV
             </span>
-            <h1 className="font-display text-5xl leading-[1.03] text-foreground sm:text-6xl">
+            <h1 className="font-display font-normal text-5xl leading-[1.03] text-foreground sm:text-6xl">
               Your voucher desk
             </h1>
             <div className="my-8 h-px max-w-xs bg-border" />
@@ -32,7 +32,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <section className="flex items-center justify-center px-4 py-12 sm:px-10 bg-background">
           <div className="w-full max-w-md">
             <div className="rounded-xl border border-border bg-card p-8 shadow-sm sm:p-10">
-              <h2 className="font-display text-3xl text-foreground">Sign in</h2>
+              <h2 className="font-display font-normal text-3xl text-foreground">Sign in</h2>
               <p className="mt-2 text-sm text-muted-foreground">Use the email and password from your invite.</p>
               <p className="mb-6 mt-4 rounded-xl bg-muted/50 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
                 First time? Open your <strong className="font-medium text-foreground">invite email</strong>, set a password, then return here.

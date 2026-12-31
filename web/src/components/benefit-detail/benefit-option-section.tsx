@@ -58,7 +58,7 @@ export function OptionSection({ inst, editable, applied }: OptionSectionProps) {
         value={inst.chosenOptionId ?? ''}
         disabled={busy || !editable}
         onChange={(e) => void choose(e.target.value)}
-        className="h-9 w-full rounded-lg border border-input bg-background px-3 text-xs font-medium text-foreground shadow-xs outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+        className="h-9 w-full rounded-lg border border-input bg-card px-3 text-xs font-medium text-foreground shadow-xs outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
       >
         <option value="">Not chosen yet</option>
         {options.map((o) => (
