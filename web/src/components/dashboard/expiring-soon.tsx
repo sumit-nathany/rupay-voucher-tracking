@@ -16,25 +16,23 @@ export function ExpiringSoon({ items, days, today }: { items: InstanceListItem[]
   const { open, drawer } = useBenefitDrawer();
   return (
     <section className="panel h-full">
-      <div className="panel-header flex items-center justify-between gap-3">
-        <div>
+      <div className="panel-header flex items-center justify-between gap-3 py-2.5">
+        <div className="flex items-baseline gap-2">
           <h2 className="text-sm font-semibold text-foreground">Expiring soon</h2>
-          <p className="text-xs text-muted-foreground">
-            Next {days} days ·{' '}
-            <Link href={benefitsAttentionHref('expiring_soon')} className="font-medium text-primary hover:underline">
-              Saved view
-            </Link>
-            {' · '}
-            <Link href="/coupons" className="hover:text-foreground hover:underline">
-              Coupons
-            </Link>
-          </p>
+          <span className="text-xs text-muted-foreground">Next {days}d</span>
         </div>
-        <AlarmClock className="h-4 w-4 shrink-0 text-warning" aria-hidden />
+        <div className="flex items-center gap-2.5 text-xs">
+          {items.length > 0 && (
+            <Link href={benefitsAttentionHref('expiring_soon')} className="font-medium text-primary hover:underline">
+              View all
+            </Link>
+          )}
+          <AlarmClock className="h-4 w-4 shrink-0 text-warning" aria-hidden />
+        </div>
       </div>
       <div className="px-5 py-1.5">
         {items.length === 0 ? (
-          <p className="py-5 text-sm text-muted-foreground">No received coupons are about to expire. You&apos;re clear.</p>
+          <p className="py-3 text-xs text-muted-foreground">No coupons expiring in the next {days} days.</p>
         ) : (
           <ul className="divide-y divide-border">
             {items.map((it) => {

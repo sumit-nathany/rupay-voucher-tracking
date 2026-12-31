@@ -6,15 +6,14 @@ import { benefitsViewHref } from './benefits-link';
 export function HolderProgress({ view, holders }: { view: ViewedPeriod; holders: HP[] }) {
   return (
     <section className="panel h-full">
-      <div className="panel-header">
+      <div className="panel-header py-2.5">
         <h2 className="text-sm font-semibold text-foreground">Holder utilization</h2>
-        <p className="text-xs text-muted-foreground">Redeemed vs total in this period</p>
       </div>
-      <div className="panel-body">
+      <div className="panel-body py-3">
         {holders.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No benefits in this period.</p>
+          <p className="text-xs text-muted-foreground">No benefits in this period.</p>
         ) : (
-          <ul className="space-y-4">
+          <ul className="space-y-3">
             {holders.map((h) => {
               const pct = h.total === 0 ? 0 : Math.round((h.redeemed / h.total) * 100);
               return (

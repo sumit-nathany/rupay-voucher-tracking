@@ -34,15 +34,13 @@ export default async function DashboardPage({
   const viewKey = JSON.stringify(view);
 
   return (
-    <ContentStage className="max-w-6xl [.nav-unpinned_&]:max-w-7xl [.nav-unpinned_&]:2xl:max-w-[1536px]">
+    <ContentStage>
       <PageHeader
-        eyebrow="Overview"
         title={viewLabel(view)}
-        description="What needs ordering, what is in hand, and what is about to lapse."
         actions={<PeriodSelector view={view} today={today} />}
       />
 
-      <div className="space-y-5">
+      <div className="space-y-4">
         {/* Verdict Hero: Current Quarter & Year Redeemed Values */}
         <Suspense fallback={<RedeemedValueSkeleton />}>
           <RedeemedValueSection today={today} view={view} />
