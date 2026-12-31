@@ -106,13 +106,18 @@ async function runLoginHelper() {
 
   console.log('Starting sign-in...');
   const loginButton = page.locator('button:has-text("Login")').first();
-  if (await loginButton.isVisible()) {
+  const emailInput = page.locator('input[type="email"]:visible').first();
+  const passwordInput = page.locator('input[type="password"]:visible').first();
+  await page
+    .locator('button:has-text("Login"):visible, input[type="email"]:visible')
+    .first()
+    .waitFor({ state: 'visible', timeout: 20000 });
+  if (await loginButton.isVisible().catch(() => false)) {
     await loginButton.click();
     await page.waitForTimeout(500);
   }
 
-  const emailInput = page.locator('input[type="email"]:visible').first();
-  const passwordInput = page.locator('input[type="password"]:visible').first();
+  await emailInput.waitFor({ state: 'visible', timeout: 15000 });
   await emailInput.fill(creds.loginId);
   await passwordInput.fill(creds.password);
 

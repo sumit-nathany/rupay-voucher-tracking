@@ -879,12 +879,18 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   if (!jwtCookie || !activeSessionMatches) {
     console.log(`Starting login sequence for "${account.label}" (${creds.loginId})...`);
     const loginButton = page.locator('button:has-text("Login"), a:has-text("Login")').first();
+    const emailInput = page.locator('input[type="email"]:visible').first();
+    const passwordInput = page.locator('input[type="password"]:visible').first();
+
+    // Wait for Angular to render either a visible Login button or an already-open email input.
+    await page
+      .locator('button:has-text("Login"):visible, a:has-text("Login"):visible, input[type="email"]:visible')
+      .first()
+      .waitFor({ state: 'visible', timeout: 20000 });
     if (await loginButton.isVisible().catch(() => false)) {
       await humanClick(loginButton, { hesitateBeforeMs: 400, pauseAfterMs: 600 });
     }
-
-    const emailInput = page.locator('input[type="email"]:visible').first();
-    const passwordInput = page.locator('input[type="password"]:visible').first();
+    await emailInput.waitFor({ state: 'visible', timeout: 15000 });
     console.log('Typing login ID naturally...');
     await humanType(emailInput, creds.loginId, { minCharDelayMs: 90, maxCharDelayMs: 170 });
     await humanHesitate(500, 1000);
