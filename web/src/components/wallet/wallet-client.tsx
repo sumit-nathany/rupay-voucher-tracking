@@ -15,6 +15,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Ticket,
   X,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import { revealCodeAction, setStatusAction, updateDetailsAction } from '@/action
 import { formatDate, formatINR } from '@/components/dashboard/format';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { RevealedCode } from '@/domain/instances';
 import type { UpdatedExpiryEntry } from '@/domain/voucher-expiry-sync';
 import type { CouponListItem } from '@/domain/wallet';
@@ -245,11 +247,12 @@ export function WalletClient({
     [filteredItems],
   );
 
-  const hasActiveFilter =
-    query.trim() !== '' ||
-    selectedCategory !== 'ALL' ||
-    selectedMerchant !== 'ALL' ||
-    onlyMissingExpiry;
+  const activeFilterCount =
+    (selectedCategory !== 'ALL' ? 1 : 0) +
+    (selectedMerchant !== 'ALL' ? 1 : 0) +
+    (onlyMissingExpiry ? 1 : 0);
+
+  const hasActiveFilter = query.trim() !== '' || activeFilterCount > 0;
 
   function clearFilters() {
     setQuery('');
@@ -405,196 +408,211 @@ export function WalletClient({
 
   return (
     <div className="space-y-4 pb-24">
-      {/* Sticky tab toggle, quick-search & filter bar */}
-      <div className="sticky top-[57px] z-20 -mx-3 border-b border-border/70 bg-background/95 px-3 pb-3 pt-1 sm:mx-0 sm:rounded-2xl sm:border sm:px-4 sm:py-3">
-        {/* Active vs Expired segmented toggle */}
-        <div
-          role="tablist"
-          aria-label="Coupon expiry status"
-          className="mb-2.5 grid grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1"
-        >
-          <button
-            id="coupons-tab-active"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'active'}
-            aria-controls="coupons-tabpanel"
-            onClick={() => selectTab('active')}
-            className={cn(
-              'flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors',
-              tab === 'active'
-                ? 'bg-card text-foreground shadow-2xs'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
+      {/* Compact single-row sticky toolbar */}
+      <div className="sticky top-[57px] z-20 -mx-4 border-b border-border/70 bg-background/95 px-4 py-2.5 backdrop-blur-md sm:mx-0 sm:rounded-xl sm:border sm:px-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Active vs Expired segmented toggle */}
+          <div
+            role="tablist"
+            aria-label="Coupon expiry status"
+            className="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-muted/70 p-0.5"
           >
-            <span>Active</span>
-            <span
-              className={cn(
-                'rounded-full px-1.5 py-0.5 text-xs tabular-nums leading-none',
-                tab === 'active'
-                  ? 'bg-primary/10 text-primary'
-                  : 'bg-background/70 text-muted-foreground',
-              )}
-            >
-              {activeItems.length}
-            </span>
-          </button>
-          <button
-            id="coupons-tab-expired"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'expired'}
-            aria-controls="coupons-tabpanel"
-            onClick={() => selectTab('expired')}
-            className={cn(
-              'flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors',
-              tab === 'expired'
-                ? 'bg-card text-foreground shadow-2xs'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <span>Expired</span>
-            <span
-              className={cn(
-                'rounded-full px-1.5 py-0.5 text-xs tabular-nums leading-none',
-                expiredItems.length > 0
-                  ? tab === 'expired'
-                    ? 'bg-destructive/15 text-destructive'
-                    : 'bg-destructive/10 text-destructive'
-                  : tab === 'expired'
-                    ? 'bg-muted text-muted-foreground'
-                    : 'bg-background/70 text-muted-foreground',
-              )}
-            >
-              {expiredItems.length}
-            </span>
-          </button>
-        </div>
-
-        {/* Search input */}
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search merchant or category..."
-            aria-label={tab === 'expired' ? 'Search expired coupons' : 'Search active coupons'}
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            className="h-11 rounded-xl bg-muted/40 pl-9 pr-10 text-base sm:text-sm"
-          />
-          {query && (
             <button
+              id="coupons-tab-active"
               type="button"
-              onClick={() => setQuery('')}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+              role="tab"
+              aria-selected={tab === 'active'}
+              aria-controls="coupons-tabpanel"
+              onClick={() => selectTab('active')}
+              className={cn(
+                'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                tab === 'active'
+                  ? 'bg-card text-foreground shadow-2xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
             >
-              <X className="h-4 w-4" />
+              <span>Active</span>
+              <span
+                className={cn(
+                  'tabular-nums text-[11px]',
+                  tab === 'active' ? 'text-primary font-semibold' : 'text-muted-foreground',
+                )}
+              >
+                {activeItems.length}
+              </span>
             </button>
-          )}
-        </div>
+            <button
+              id="coupons-tab-expired"
+              type="button"
+              role="tab"
+              aria-selected={tab === 'expired'}
+              aria-controls="coupons-tabpanel"
+              onClick={() => selectTab('expired')}
+              className={cn(
+                'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                tab === 'expired'
+                  ? 'bg-card text-foreground shadow-2xs'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              <span>Expired</span>
+              <span
+                className={cn(
+                  'tabular-nums text-[11px]',
+                  expiredItems.length > 0 ? 'text-destructive font-semibold' : 'text-muted-foreground',
+                )}
+              >
+                {expiredItems.length}
+              </span>
+            </button>
+          </div>
 
-        {/* Category chips */}
-        {categories.length > 1 && (
-          <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <Chip
-              active={selectedCategory === 'ALL'}
-              label="All"
-              count={tabItems.length}
-              onClick={() => {
-                setSelectedCategory('ALL');
-                setSelectedMerchant('ALL');
-              }}
+          {/* Search input */}
+          <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search merchant or category..."
+              aria-label={tab === 'expired' ? 'Search expired coupons' : 'Search active coupons'}
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className="h-9 rounded-lg bg-card pl-8 pr-8 text-sm"
             />
-            {categories.map((cat) => (
-              <Chip
-                key={cat.name}
-                active={selectedCategory === cat.name}
-                label={cat.name}
-                count={cat.count}
-                onClick={() => {
-                  setSelectedCategory((prev) => (prev === cat.name ? 'ALL' : cat.name));
-                  setSelectedMerchant('ALL');
-                }}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Merchant chips */}
-        {merchants.length > 1 && (
-          <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <Chip
-              subtle
-              active={selectedMerchant === 'ALL'}
-              label="All merchants"
-              count={categoryItems.length}
-              onClick={() => setSelectedMerchant('ALL')}
-            />
-            {merchants.map((m) => (
-              <Chip
-                key={m.name}
-                subtle
-                active={selectedMerchant === m.name}
-                label={m.name}
-                count={m.count}
-                onClick={() => setSelectedMerchant((prev) => (prev === m.name ? 'ALL' : m.name))}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Compact status strip */}
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <div className="tabular-nums">
-            <span className="font-semibold text-foreground">{filteredItems.length}</span>{' '}
-            {filteredItems.length === 1 ? 'coupon' : 'coupons'}
-            {totalValue > 0 && (
-              <>
-                {' · '}
-                <span className="font-semibold text-foreground">{formatINR(totalValue)}</span>{' '}
-                {tab === 'expired' ? 'past expiry' : 'ready'}
-              </>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            {tab === 'active' && missingExpiryCount > 0 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setOnlyMissingExpiry((v) => !v)}
-                  aria-pressed={onlyMissingExpiry}
-                  className={cn(
-                    'inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors',
-                    onlyMissingExpiry
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground',
-                  )}
-                >
-                  <span>Missing expiry</span>
-                  <span className="tabular-nums opacity-80">{missingExpiryCount}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSyncDialogOpen(true)}
-                  className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  <RefreshCw className="h-3 w-3" aria-hidden />
-                  <span>Sync expiry</span>
-                </button>
-              </>
-            )}
-            {hasActiveFilter && (
+            {query && (
               <button
                 type="button"
-                onClick={clearFilters}
-                className="font-medium text-primary hover:underline"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="absolute right-1.5 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                Clear filters
+                <X className="h-3.5 w-3.5" />
               </button>
+            )}
+          </div>
+
+          {/* Filters popover */}
+          {(categories.length > 1 || merchants.length > 1 || (tab === 'active' && missingExpiryCount > 0)) && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant={activeFilterCount > 0 ? 'secondary' : 'outline'}
+                  size="sm"
+                  className={cn(
+                    'h-9 gap-1.5 rounded-lg px-3 text-xs font-medium',
+                    activeFilterCount > 0 && 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/15',
+                  )}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden />
+                  <span>Filters</span>
+                  {activeFilterCount > 0 && (
+                    <span className="rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary-foreground tabular-nums">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" sideOffset={6} className="w-72 space-y-3 rounded-xl p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-foreground">Filter coupons</span>
+                  {hasActiveFilter && (
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      Clear all
+                    </button>
+                  )}
+                </div>
+
+                {categories.length > 1 && (
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-muted-foreground">Category</span>
+                    <select
+                      value={selectedCategory}
+                      onChange={(e) => {
+                        setSelectedCategory(e.target.value);
+                        setSelectedMerchant('ALL');
+                      }}
+                      className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+                    >
+                      <option value="ALL">All categories ({tabItems.length})</option>
+                      {categories.map((cat) => (
+                        <option key={cat.name} value={cat.name}>
+                          {cat.name} ({cat.count})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {merchants.length > 1 && (
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-medium text-muted-foreground">Merchant</span>
+                    <select
+                      value={selectedMerchant}
+                      onChange={(e) => setSelectedMerchant(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+                    >
+                      <option value="ALL">All merchants ({categoryItems.length})</option>
+                      {merchants.map((m) => (
+                        <option key={m.name} value={m.name}>
+                          {m.name} ({m.count})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {tab === 'active' && missingExpiryCount > 0 && (
+                  <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-border/70 px-2.5 py-2 text-xs">
+                    <span className="text-foreground">Missing expiry only</span>
+                    <span className="flex items-center gap-2">
+                      <span className="tabular-nums text-muted-foreground">{missingExpiryCount}</span>
+                      <input
+                        type="checkbox"
+                        checked={onlyMissingExpiry}
+                        onChange={(e) => setOnlyMissingExpiry(e.target.checked)}
+                        className="h-4 w-4 rounded border-border accent-primary"
+                      />
+                    </span>
+                  </label>
+                )}
+              </PopoverContent>
+            </Popover>
+          )}
+
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
+            >
+              Reset
+            </button>
+          )}
+
+          <div className="ml-auto flex items-center gap-2.5">
+            <span className="hidden text-xs tabular-nums text-muted-foreground sm:inline">
+              <strong className="font-semibold text-foreground">{filteredItems.length}</strong>
+              {totalValue > 0 && <> · {formatINR(totalValue)}</>}
+            </span>
+            {tab === 'active' && missingExpiryCount > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setSyncDialogOpen(true)}
+                className="h-9 gap-1.5 rounded-lg px-2.5 text-xs font-medium"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+                <span className="hidden sm:inline">Sync expiry</span>
+                <span className="tabular-nums text-muted-foreground">{missingExpiryCount}</span>
+              </Button>
             )}
           </div>
         </div>
@@ -665,7 +683,7 @@ export function WalletClient({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               {visibleItems.map((item) => (
                 <CouponCard
                   key={item.id}
@@ -736,47 +754,6 @@ export function WalletClient({
         />
       )}
     </div>
-  );
-}
-
-function Chip({
-  active,
-  subtle,
-  label,
-  count,
-  onClick,
-}: {
-  active: boolean;
-  subtle?: boolean;
-  label: string;
-  count: number;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors active:scale-[0.98]',
-        subtle ? 'h-8' : 'h-9',
-        active
-          ? 'border-primary bg-primary text-primary-foreground shadow-2xs'
-          : subtle
-            ? 'border-border/70 bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
-            : 'border-border bg-card text-foreground hover:bg-muted',
-      )}
-    >
-      <span className="whitespace-nowrap">{label}</span>
-      <span
-        className={cn(
-          'tabular-nums text-[11px]',
-          active ? 'text-primary-foreground/80' : 'text-muted-foreground',
-        )}
-      >
-        {count}
-      </span>
-    </button>
   );
 }
 
@@ -902,21 +879,21 @@ const CouponCard = React.memo(function CouponCard({
   }
 
   return (
-    <article className="flex flex-col gap-3 rounded-2xl border border-border/90 bg-card p-4 shadow-xs">
+    <article className="flex flex-col gap-2.5 rounded-xl border border-border/80 bg-card p-3.5 transition-shadow hover:shadow-xs">
       {/* Header: Merchant + Value + Expiry */}
-      <div className="space-y-1">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="min-w-0 truncate text-base font-semibold leading-snug text-foreground">
+      <div className="space-y-0.5">
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="min-w-0 truncate text-[15px] font-semibold leading-snug text-foreground">
             {item.merchant}
           </h2>
           {item.value > 0 && (
-            <span className="shrink-0 text-lg font-bold tabular-nums leading-none text-foreground">
+            <span className="shrink-0 text-[15px] font-semibold tabular-nums leading-none text-foreground">
               {formatINR(item.value)}
             </span>
           )}
         </div>
 
-        <form onSubmit={handleExpiryFormSubmit} className="space-y-1.5">
+        <form onSubmit={handleExpiryFormSubmit} className="space-y-1">
           <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
             {editingExpiry ? (
               <Input
@@ -929,16 +906,16 @@ const CouponCard = React.memo(function CouponCard({
                 }}
                 aria-label="Expiry date"
                 disabled={savingExpiry}
-                className="h-9 min-w-[145px] flex-1 rounded-lg bg-card px-2.5 text-sm"
+                className="h-8 min-w-[140px] flex-1 rounded-lg bg-background px-2 text-xs"
               />
             ) : (
               <ExpiryMeta expiryDate={item.expiryDate} daysUntilExpiry={item.daysUntilExpiry} />
             )}
 
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               <Button
                 type={editingExpiry ? 'submit' : 'button'}
-                variant={editingExpiry ? 'default' : 'outline'}
+                variant={editingExpiry ? 'default' : 'ghost'}
                 size="sm"
                 disabled={savingExpiry || busy}
                 onClick={(e) => {
@@ -947,16 +924,19 @@ const CouponCard = React.memo(function CouponCard({
                     openExpiryEditor();
                   }
                 }}
-                className="h-8 gap-1.5 rounded-lg px-2.5 text-xs font-semibold"
+                className={cn(
+                  'h-7 gap-1 rounded-md px-2 text-[11px] font-medium',
+                  !editingExpiry && 'text-muted-foreground hover:text-foreground',
+                )}
               >
                 {editingExpiry ? (
                   <>
-                    {savingExpiry && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {savingExpiry && <Loader2 className="h-3 w-3 animate-spin" />}
                     Save
                   </>
                 ) : (
                   <>
-                    <CalendarCog className="h-3.5 w-3.5" aria-hidden />
+                    <CalendarCog className="h-3 w-3" aria-hidden />
                     {expiryActionLabel}
                   </>
                 )}
@@ -971,9 +951,9 @@ const CouponCard = React.memo(function CouponCard({
                       size="sm"
                       disabled={savingExpiry}
                       onClick={() => void submitExpiry(null)}
-                      className="h-8 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                      className="h-7 rounded-md px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
                     >
-                      Clear date
+                      Clear
                     </Button>
                   )}
                   <Button
@@ -982,7 +962,7 @@ const CouponCard = React.memo(function CouponCard({
                     size="sm"
                     disabled={savingExpiry}
                     onClick={cancelExpiryEditor}
-                    className="h-8 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                    className="h-7 rounded-md px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
                   >
                     Cancel
                   </Button>
@@ -1003,7 +983,7 @@ const CouponCard = React.memo(function CouponCard({
       {item.hasCode ? (
         revealed ? (
           revealed.number != null && revealed.pin != null ? (
-            <div className="grid gap-2">
+            <div className="grid gap-1.5">
               <CodeBox
                 label="Card Number"
                 value={revealed.number}
@@ -1026,45 +1006,45 @@ const CouponCard = React.memo(function CouponCard({
             />
           )
         ) : (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/35 px-3 py-2.5">
-            <span className="font-mono text-base tracking-widest text-muted-foreground">
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/45 px-3 py-1.5">
+            <span className="font-mono text-sm tracking-widest text-muted-foreground">
               {CODE_MASK}
             </span>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
               disabled={revealing}
               onClick={() => void onReveal(item.id)}
-              className="h-10 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-semibold"
+              className="h-7 shrink-0 gap-1 rounded-md px-2 text-xs font-medium text-foreground hover:bg-background"
             >
               {revealing ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Eye className="h-4 w-4" />
+                <Eye className="h-3.5 w-3.5" />
               )}
               Reveal
             </Button>
           </div>
         )
       ) : (
-        <div className="flex items-center rounded-xl border border-dashed border-border bg-muted/25 px-3 py-2.5 text-xs text-muted-foreground">
+        <div className="flex h-10 items-center rounded-lg border border-dashed border-border/80 bg-muted/20 px-3 text-xs text-muted-foreground">
           <span>No code saved</span>
         </div>
       )}
 
-      {/* Primary action: one-tap Mark as used */}
+      {/* Calm one-tap action */}
       <Button
         type="button"
-        variant="default"
+        variant="outline"
         disabled={busy || savingExpiry}
         onClick={() => void onMarkUsed(item.id)}
-        className="mt-auto h-11 w-full gap-2 rounded-xl text-sm font-semibold active:scale-[0.99]"
+        className="mt-auto h-9 w-full gap-1.5 rounded-lg border-border/90 text-xs font-medium text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground active:scale-[0.99]"
       >
         {busy ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
         ) : (
-          <CheckCircle2 className="h-4 w-4" />
+          <CheckCircle2 className="h-3.5 w-3.5" />
         )}
         Mark as used
       </Button>
@@ -1084,24 +1064,24 @@ function CodeBox({
   onCopy: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/35 px-3 py-2.5">
+    <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/45 px-3 py-1.5">
       <div className="min-w-0 flex-1">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
           {label}
         </div>
-        <div className="select-all break-all font-mono text-base font-semibold tracking-wide text-foreground">
+        <div className="select-all break-all font-mono text-sm font-semibold tracking-wide text-foreground">
           {value}
         </div>
       </div>
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="sm"
         onClick={onCopy}
         aria-label={`Copy ${label}`}
-        className="h-10 shrink-0 gap-1.5 rounded-lg px-3 text-xs font-semibold"
+        className="h-7 shrink-0 gap-1 rounded-md px-2 text-xs font-medium hover:bg-background"
       >
-        {copied ? <Check className="h-4 w-4 text-primary" /> : <Copy className="h-4 w-4" />}
+        {copied ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
         {copied ? 'Copied' : 'Copy'}
       </Button>
     </div>

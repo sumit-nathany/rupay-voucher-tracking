@@ -29,13 +29,8 @@ export default async function CouponsPage({
   }
 
   return (
-    <ContentStage className="max-w-4xl">
-      <PageHeader
-        eyebrow="Quick redeem"
-        title="Coupons"
-        description="All unused coupons across every benefit period, grouped by active vs past expiry date."
-        className="mb-4 sm:mb-6"
-      />
+    <ContentStage>
+      <PageHeader title="Coupons" className="mb-3" />
       {errorMessage ? (
         <ErrorPanel message={errorMessage} />
       ) : (
