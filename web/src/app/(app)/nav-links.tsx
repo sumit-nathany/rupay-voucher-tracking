@@ -13,7 +13,6 @@ import {
   Bot,
   KeyRound,
   Mail,
-  User,
   Loader2,
   ChevronDown,
   MoreHorizontal,
@@ -61,13 +60,6 @@ export const adminWorkerLink: NavItem = {
 };
 
 export const adminLinks: NavItem[] = [adminLink, adminWorkerLink];
-
-export const profileLink: NavItem = {
-  href: '/profile',
-  label: 'Profile',
-  icon: User,
-  hint: 'Account & password',
-};
 
 function TopbarMoreMenu({
   items,

@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canRecordSale,
-  canSkip,
   errorMessage,
-  neighbours,
   parseMoney,
   statusKind,
   validateCode,
@@ -16,15 +14,7 @@ describe('stepper rules', () => {
     expect(statusKind('Skipped')).toBe('skipped');
     expect(statusKind('Coupon Received')).toBe('workflow');
   });
-  it('finds neighbours at the ends and middle', () => {
-    expect(neighbours('Not Ordered')).toEqual({ prev: null, next: 'Ordered but Coupon not received' });
-    expect(neighbours('Coupon Received')).toEqual({ prev: 'Ordered but Coupon not received', next: 'Coupon Redeemed' });
-    expect(neighbours('Coupon Redeemed').next).toBeNull();
-    expect(neighbours('Skipped')).toEqual({ prev: null, next: null });
-  });
-  it('skip only from Not Ordered; sale only in workflow', () => {
-    expect(canSkip('Not Ordered')).toBe(true);
-    expect(canSkip('Coupon Received')).toBe(false);
+  it('sale only in workflow', () => {
     expect(canRecordSale('Skipped')).toBe(false);
     expect(canRecordSale('Withdrawn')).toBe(false);
     expect(canRecordSale('Coupon Redeemed')).toBe(true);

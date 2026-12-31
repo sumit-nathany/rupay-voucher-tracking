@@ -24,19 +24,6 @@ export function statusKind(status: string): StatusKind {
   return 'workflow';
 }
 
-export function workflowIndex(status: string): number {
-  return WORKFLOW_STATUSES.indexOf(status as WorkflowStatus);
-}
-
-/** Neighbouring workflow statuses, or null at the ends / outside the workflow. */
-export function neighbours(status: string): { prev: WorkflowStatus | null; next: WorkflowStatus | null } {
-  const i = workflowIndex(status);
-  if (i < 0) return { prev: null, next: null };
-  return { prev: WORKFLOW_STATUSES[i - 1] ?? null, next: WORKFLOW_STATUSES[i + 1] ?? null };
-}
-
-/** Skipped is reachable only from Not Ordered (domain rule). */
-export const canSkip = (status: string) => status === 'Not Ordered';
 /** Sales are not allowed on Skipped or Withdrawn instances. */
 export const canRecordSale = (status: string) => statusKind(status) === 'workflow';
 /** Withdrawn instances are read-only. */
