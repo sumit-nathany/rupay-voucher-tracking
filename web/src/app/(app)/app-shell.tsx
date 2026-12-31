@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { LogOut, Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, User } from 'lucide-react';
 import { signOut } from '@/app/auth/actions';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { NavigationProgressProvider } from '@/components/layout/navigation-progress';
@@ -175,44 +176,47 @@ export function AppShell({
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {user && (attentionBell ?? <AttentionBell counts={attentionCounts} />)}
 
-            {/* Show profile & sign-out in topbar only when sidebar is unpinned or on mobile (otherwise they live in the sidebar footer) */}
+            {/* Show compact avatar menu in topbar only when sidebar is unpinned or on mobile */}
             {user && (
-              <Link
-                href="/profile"
-                className={cn(
-                  'flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors',
-                  pinned && 'lg:hidden',
-                )}
-                title={user.email ?? 'View Profile & Settings'}
-              >
-                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary font-semibold text-[10px] uppercase">
-                  {user.email ? user.email.slice(0, 2).toUpperCase() : 'U'}
-                </div>
-                <span className="hidden xl:inline-block max-w-[120px] truncate text-xs font-medium text-foreground">
-                  {user.email ?? 'Profile'}
-                </span>
-              </Link>
+              <div className={cn(pinned && 'lg:hidden')}>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary font-semibold text-[11px] uppercase hover:bg-primary/15 transition-colors"
+                      aria-label={user.email ?? 'Account menu'}
+                      title={user.email ?? 'Account menu'}
+                    >
+                      {user.email ? user.email.slice(0, 2).toUpperCase() : 'U'}
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" sideOffset={6} className="w-56 p-1.5 rounded-xl border-border/80 shadow-md bg-popover">
+                    <div className="px-2.5 py-2 border-b border-border/70 mb-1">
+                      <p className="truncate text-xs font-medium text-foreground">{user.email ?? 'My Profile'}</p>
+                      <p className="text-[10px] text-muted-foreground capitalize">
+                        {user.isSystemAdmin ? 'System Admin' : user.role === 'admin' ? 'Workspace Admin' : 'Member'}
+                      </p>
+                    </div>
+                    <Link
+                      href="/profile"
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                    >
+                      <User className="h-3.5 w-3.5" />
+                      <span>Profile & settings</span>
+                    </Link>
+                    <form action={signOut}>
+                      <button
+                        type="submit"
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                      >
+                        <LogOut className="h-3.5 w-3.5" />
+                        <span>Sign out</span>
+                      </button>
+                    </form>
+                  </PopoverContent>
+                </Popover>
+              </div>
             )}
-
-            <form action={signOut} className={cn(pinned && 'lg:hidden')}>
-              <Button
-                type="submit"
-                variant="ghost"
-                size="sm"
-                className="hidden xl:inline-flex text-muted-foreground hover:text-foreground gap-1.5 px-2 text-xs"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Sign out
-              </Button>
-              <Button
-                type="submit"
-                variant="ghost"
-                size="icon"
-                className="xl:hidden h-8 w-8 text-muted-foreground hover:text-foreground"
-                aria-label="Sign out"
-              >
-                <LogOut className="h-4 w-4" />
-              </Button>
-            </form>
           </div>
         </header>
 
@@ -220,7 +224,7 @@ export function AppShell({
         <main
           data-nav-pinned={pinned ? 'true' : 'false'}
           className={cn(
-            'flex-1 px-3 py-4 sm:px-5 sm:py-6 lg:px-8 lg:pb-10 w-full',
+            'flex-1 px-4 py-4 sm:px-6 sm:py-5 lg:px-7 lg:pb-8 w-full',
             !pinned && 'nav-unpinned',
           )}
         >

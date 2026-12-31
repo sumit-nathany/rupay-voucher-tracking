@@ -97,9 +97,9 @@ function TopbarMoreMenu({
           className={cn(
             'group relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-[color,background] duration-150 ease-out active:scale-[0.98]',
             isNavigating
-              ? 'bg-primary/15 text-primary border border-primary/25 shadow-2xs animate-pulse font-semibold'
+              ? 'bg-primary/10 text-primary animate-pulse font-medium'
               : activeItem
-              ? 'bg-primary/10 text-primary font-semibold'
+              ? 'bg-primary/10 text-primary font-medium'
               : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           )}
         >
@@ -221,9 +221,9 @@ export function NavLinks({
               className={cn(
                 'group relative flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-[color,background] duration-150 ease-out active:scale-[0.98]',
                 isNavigating
-                  ? 'bg-primary/15 text-primary border border-primary/25 shadow-2xs animate-pulse font-semibold'
+                  ? 'bg-primary/10 text-primary animate-pulse font-medium'
                   : active
-                  ? 'bg-primary/10 text-primary font-semibold'
+                  ? 'bg-primary/10 text-primary font-medium'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
