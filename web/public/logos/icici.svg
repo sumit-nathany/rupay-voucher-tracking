@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 92 24" fill="none">
+  <circle cx="12" cy="12" r="9.5" stroke="#FB923C" stroke-width="2.2"/>
+  <path d="M12 6.5c2 3 4 4.5 4 7.2a4 4 0 0 1-8 0c0-2.7 2-4.2 4-7.2Z" fill="#FB923C"/>
+  <text x="27" y="16.5" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" letter-spacing="1">ICICI</text>
+</svg>

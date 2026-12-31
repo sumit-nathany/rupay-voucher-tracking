@@ -17,21 +17,21 @@ export interface CardSummaryTriggerProps
   linkedAccounts: CardPortalAccountOption[];
 }
 
-function bankStyle(name: string): { short: string; gradient: string } {
+function bankStyle(name: string): { short: string; gradient: string; logo?: string } {
   const upper = name.toUpperCase();
-  if (upper.includes('HDFC')) return { short: 'HDFC', gradient: 'from-[#102A43] via-[#1D4E89] to-[#0B1D30]' };
-  if (upper.includes('AXIS')) return { short: 'AXIS', gradient: 'from-[#4A1128] via-[#831843] to-[#2D0A18]' };
-  if (upper.includes('SBI')) return { short: 'SBI', gradient: 'from-[#0E374D] via-[#0E7490] to-[#082433]' };
-  if (upper.includes('ICICI')) return { short: 'ICICI', gradient: 'from-[#4A2311] via-[#9A3412] to-[#2B140A]' };
-  if (upper.includes('KOTAK')) return { short: 'KOTAK', gradient: 'from-[#1F2937] via-[#374151] to-[#111827]' };
-  if (upper.includes('BOB') || upper.includes('BARODA')) return { short: 'BOB', gradient: 'from-[#134E4A] via-[#0F766E] to-[#0A2E2B]' };
-  if (upper.includes('BOI') || upper.includes('BANK OF INDIA')) return { short: 'BOI', gradient: 'from-[#1E293B] via-[#334155] to-[#0F172A]' };
-  if (upper.includes('INDUS')) return { short: 'INDUS', gradient: 'from-[#3B1D38] via-[#6B2158] to-[#231021]' };
-  if (upper.includes('AU ')) return { short: 'AU', gradient: 'from-[#3F204F] via-[#6D28D9] to-[#261133]' };
-  if (upper.includes('YES')) return { short: 'YES', gradient: 'from-[#172554] via-[#1E40AF] to-[#0F172A]' };
-  if (upper.includes('FEDERAL')) return { short: 'FED', gradient: 'from-[#0C2D48] via-[#145DA0] to-[#061A2B]' };
-  if (upper.includes('IDFC')) return { short: 'IDFC', gradient: 'from-[#450A0A] via-[#7F1D1D] to-[#280707]' };
-  if (upper.includes('PNB') || upper.includes('PUNJAB')) return { short: 'PNB', gradient: 'from-[#4C1D24] via-[#881337] to-[#2D0E14]' };
+  if (upper.includes('HDFC')) return { short: 'HDFC', logo: '/logos/hdfc.svg', gradient: 'from-[#102A43] via-[#1D4E89] to-[#0B1D30]' };
+  if (upper.includes('AXIS')) return { short: 'AXIS', logo: '/logos/axis.svg', gradient: 'from-[#4A1128] via-[#831843] to-[#2D0A18]' };
+  if (upper.includes('SBI')) return { short: 'SBI', logo: '/logos/sbi.svg', gradient: 'from-[#0E374D] via-[#0E7490] to-[#082433]' };
+  if (upper.includes('ICICI')) return { short: 'ICICI', logo: '/logos/icici.svg', gradient: 'from-[#4A2311] via-[#9A3412] to-[#2B140A]' };
+  if (upper.includes('KOTAK')) return { short: 'KOTAK', logo: '/logos/kotak.svg', gradient: 'from-[#1F2937] via-[#374151] to-[#111827]' };
+  if (upper.includes('BOB') || upper.includes('BARODA')) return { short: 'BOB', logo: '/logos/bob.svg', gradient: 'from-[#134E4A] via-[#0F766E] to-[#0A2E2B]' };
+  if (upper.includes('BOI') || upper.includes('BANK OF INDIA')) return { short: 'BOI', logo: '/logos/boi.svg', gradient: 'from-[#1E293B] via-[#334155] to-[#0F172A]' };
+  if (upper.includes('INDUS')) return { short: 'INDUS', logo: '/logos/indusind.svg', gradient: 'from-[#3B1D38] via-[#6B2158] to-[#231021]' };
+  if (upper.includes('AU ')) return { short: 'AU', logo: '/logos/au.svg', gradient: 'from-[#3F204F] via-[#6D28D9] to-[#261133]' };
+  if (upper.includes('YES')) return { short: 'YES', logo: '/logos/yes.svg', gradient: 'from-[#172554] via-[#1E40AF] to-[#0F172A]' };
+  if (upper.includes('FEDERAL')) return { short: 'FED', logo: '/logos/federal.svg', gradient: 'from-[#0C2D48] via-[#145DA0] to-[#061A2B]' };
+  if (upper.includes('IDFC')) return { short: 'IDFC', logo: '/logos/idfc.svg', gradient: 'from-[#450A0A] via-[#7F1D1D] to-[#280707]' };
+  if (upper.includes('PNB') || upper.includes('PUNJAB')) return { short: 'PNB', logo: '/logos/pnb.svg', gradient: 'from-[#4C1D24] via-[#881337] to-[#2D0E14]' };
   const word = upper.split(/\s+/)[0]?.replace(/[^A-Z]/g, '').slice(0, 5) || 'CARD';
   return { short: word, gradient: 'from-[#1F2937] via-[#334155] to-[#0F172A]' };
 }
@@ -73,8 +73,13 @@ export const CardSummaryTrigger = React.forwardRef<HTMLButtonElement, CardSummar
               )}
             >
               <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(125deg,rgba(255,255,255,0.18)_0%,transparent_45%,rgba(0,0,0,0.2)_100%)]" />
-              <div className="relative z-10 flex items-start justify-between">
-                <span className="text-[11px] font-bold tracking-[0.18em] text-white/90">{bank.short}</span>
+              <div className="relative z-10 flex items-center justify-between">
+                {bank.logo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={bank.logo} alt="" className="h-5 w-auto object-contain" />
+                ) : (
+                  <span className="text-[11px] font-bold tracking-[0.18em] text-white/90">{bank.short}</span>
+                )}
                 <div className="flex items-center gap-1.5">
                   {card.active === false && (
                     <span className="rounded bg-black/40 px-1.5 py-0.5 text-[10px] font-medium text-white/90">

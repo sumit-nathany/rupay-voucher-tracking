@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 24" fill="none">
+  <circle cx="12" cy="12" r="9.5" stroke="#FBBF24" stroke-width="2"/>
+  <path d="M8 14c1.5-3 6.5-3 8 0" stroke="#FBBF24" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="12" cy="8.5" r="1.8" fill="#FBBF24"/>
+  <text x="27" y="16.5" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" letter-spacing="0.8">INDUS</text>
+</svg>
