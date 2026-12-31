@@ -4,7 +4,6 @@ import { useState } from 'react';
 import {
   Play,
   Pause,
-  Clock,
   RotateCw,
   CheckCircle2,
   AlertCircle,
@@ -12,9 +11,6 @@ import {
   ExternalLink,
   Terminal,
   Loader2,
-  Calendar,
-  Layers,
-  Activity,
   Cpu,
   Power,
 } from 'lucide-react';
@@ -187,20 +183,20 @@ export function CloudWorkerControl({
   )}`;
 
   return (
-    <div className="space-y-6 sm:space-y-8">
+    <div className="space-y-4">
       {/* Feedback banner */}
       {feedback && (
         <div
-          className={`flex items-start gap-3 rounded-2xl p-4 text-sm border ${
+          className={`flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-xs border ${
             feedback.type === 'success'
-              ? 'bg-primary/10 border-primary/30 text-primary dark:text-primary'
+              ? 'bg-primary/10 border-primary/30 text-primary'
               : 'bg-destructive/10 border-destructive/30 text-destructive'
           }`}
         >
           {feedback.type === 'success' ? (
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-primary dark:text-primary mt-0.5" />
+            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
           ) : (
-            <AlertCircle className="h-5 w-5 shrink-0 text-destructive mt-0.5" />
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
           )}
           <div className="flex-1 font-medium">{feedback.message}</div>
           <button
@@ -213,104 +209,91 @@ export function CloudWorkerControl({
         </div>
       )}
 
-      {/* Workspace Automation Status Banner */}
+      {/* Compact Workspace Automation Status Strip */}
       {!workspaceAutomationEnabled ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-warning/40 bg-warning/10 p-5 sm:p-6 shadow-sm">
-          <div className="flex items-start gap-3.5">
-            <AlertTriangle className="h-5 w-5 shrink-0 text-warning dark:text-warning mt-0.5" />
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-warning dark:text-warning text-sm sm:text-base">
-                  Workspace Automation is Paused
-                </span>
-                <Badge variant="outline" className="border-warning/40 text-warning dark:text-warning text-xs">
-                  Orders Blocked
-                </Badge>
-              </div>
-              <p className="text-xs sm:text-sm text-warning/80 dark:text-warning/80">
-                The Google Cloud Worker runs on schedule, but will skip all connected portal accounts because Workspace Automation is currently paused.
-              </p>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/35 bg-warning/10 px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-warning font-medium">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>Workspace automation is paused — worker will skip all accounts.</span>
           </div>
           <Button
             variant="default"
             size="sm"
             disabled={togglingWorkspace}
             onClick={() => handleToggleWorkspaceAutomation(true)}
-            className="shrink-0 h-9 px-4 text-xs font-semibold rounded-xl bg-warning hover:bg-warning/90 text-white"
+            className="h-7 px-3 text-xs rounded-lg bg-warning hover:bg-warning/90 text-white"
           >
             {togglingWorkspace ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+              <Loader2 className="h-3 w-3 animate-spin mr-1" />
             ) : (
-              <Power className="h-3.5 w-3.5 mr-1.5" />
+              <Power className="h-3 w-3 mr-1" />
             )}
-            Enable Workspace Automation
+            Enable
           </Button>
         </div>
       ) : (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-primary/30 bg-primary/5 p-4 sm:p-5 shadow-sm">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-primary dark:text-primary" />
-            <div>
-              <span className="text-sm font-semibold text-primary dark:text-primary">
-                Workspace Automation is Active
-              </span>
-              <p className="text-xs text-muted-foreground">
-                The Cloud Worker is authorized to evaluate queue priorities and initiate orders for this workspace.
-              </p>
-            </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/25 px-4 py-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
+            <span className="font-medium text-foreground">Workspace automation active</span>
           </div>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             disabled={togglingWorkspace}
             onClick={() => handleToggleWorkspaceAutomation(false)}
-            className="shrink-0 h-8 px-3 text-xs text-destructive hover:bg-destructive/10 border-destructive/30 rounded-xl"
+            className="h-7 px-2.5 text-xs text-muted-foreground hover:text-destructive"
           >
             {togglingWorkspace ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+              <Loader2 className="h-3 w-3 animate-spin mr-1" />
             ) : (
-              <Pause className="h-3.5 w-3.5 mr-1.5" />
+              <Pause className="h-3 w-3 mr-1" />
             )}
-            Pause Automation
+            Pause
           </Button>
         </div>
       )}
 
-      {/* Main Status & Controls Card */}
-      <div className="rounded-xl border border-border/70 bg-card p-6 sm:p-8 shadow-sm space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-border/50">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-lg font-semibold text-foreground">Cloud Scheduler & Batch Worker</h2>
+      {/* Compact Scheduler & Controls Card */}
+      <div className="rounded-xl border border-border/80 bg-card px-4 py-3.5 sm:px-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-foreground">Cloud Scheduler</span>
               {isEnabled ? (
-                <Badge className="bg-primary/15 text-primary dark:text-primary border-primary/30 gap-1.5 font-medium px-2.5 py-0.5">
-                  <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
-                  Active (Hourly)
+                <Badge className="bg-primary/10 text-primary border-primary/25 gap-1 font-medium py-0 text-[11px]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                  Active
                 </Badge>
               ) : isPaused ? (
-                <Badge variant="outline" className="border-warning/40 text-warning dark:text-warning bg-warning/10 gap-1.5 font-medium px-2.5 py-0.5">
-                  <span className="h-2 w-2 rounded-full bg-warning" />
+                <Badge variant="outline" className="border-warning/35 text-warning bg-warning/10 gap-1 font-medium py-0 text-[11px]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-warning" />
                   Paused
                 </Badge>
               ) : (
-                <Badge variant="secondary" className="gap-1.5 font-medium">
+                <Badge variant="secondary" className="font-medium py-0 text-[11px]">
                   {status.schedulerState}
                 </Badge>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-muted-foreground">
-              Direct connection to GCP project <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono">{status.projectId}</code>
-            </p>
+            <span className="text-muted-foreground">
+              Cadence: <strong className="font-medium text-foreground">{status.scheduleInterval}</strong>
+            </span>
+            <span className="text-muted-foreground">
+              Next: <strong className="font-medium text-foreground">{isEnabled ? formatIST(status.nextRunTime) : 'Paused'}</strong>
+            </span>
+            <span className="text-muted-foreground">
+              Last: <strong className="font-medium text-foreground">{formatIST(status.lastRunTime)}</strong>
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
               disabled={refreshing}
               onClick={handleRefresh}
-              className="h-9 px-3 gap-1.5 text-xs rounded-xl"
+              className="h-8 px-2.5 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
               title="Refresh status from Google Cloud"
             >
               <RotateCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
@@ -323,27 +306,27 @@ export function CloudWorkerControl({
                 size="sm"
                 disabled={togglingScheduler}
                 onClick={() => handleToggleScheduler(false)}
-                className="h-9 px-3.5 gap-1.5 text-xs rounded-xl border-warning/40 text-warning dark:text-warning hover:bg-warning/10"
+                className="h-8 px-3 gap-1.5 text-xs rounded-lg border-warning/40 text-warning hover:bg-warning/10"
               >
                 {togglingScheduler ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3 w-3 animate-spin" />
                 ) : (
-                  <Pause className="h-3.5 w-3.5 fill-current" />
+                  <Pause className="h-3 w-3 fill-current" />
                 )}
                 Pause Scheduler
               </Button>
             ) : (
               <Button
-                variant="default"
+                variant="outline"
                 size="sm"
                 disabled={togglingScheduler}
                 onClick={() => handleToggleScheduler(true)}
-                className="h-9 px-3.5 gap-1.5 text-xs rounded-xl bg-primary hover:bg-primary/90 text-white"
+                className="h-8 px-3 gap-1.5 text-xs rounded-lg"
               >
                 {togglingScheduler ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-3 w-3 animate-spin" />
                 ) : (
-                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <Play className="h-3 w-3 fill-current" />
                 )}
                 Start Scheduler
               </Button>
@@ -354,88 +337,37 @@ export function CloudWorkerControl({
               size="sm"
               disabled={triggeringRun}
               onClick={handleTriggerRun}
-              className="h-9 px-4 gap-1.5 text-xs rounded-xl font-medium shadow-xs"
+              className="h-8 px-3 gap-1.5 text-xs rounded-lg font-medium"
             >
               {triggeringRun ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3 w-3 animate-spin" />
               ) : (
-                <Cpu className="h-3.5 w-3.5" />
+                <Cpu className="h-3 w-3" />
               )}
               Trigger Run Now
             </Button>
           </div>
         </div>
 
-        {/* Telemetry Metrics Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-2xl border border-border/50 bg-muted/20 p-4 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-              <Calendar className="h-3.5 w-3.5" />
-              <span>Schedule Cadence</span>
-            </div>
-            <div className="text-sm font-semibold text-foreground">
-              {status.scheduleInterval}
-            </div>
-            <div className="text-[11px] text-muted-foreground">{status.timeZone}</div>
-          </div>
-
-          <div className="rounded-2xl border border-border/50 bg-muted/20 p-4 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-              <Clock className="h-3.5 w-3.5 text-primary" />
-              <span>Next Scheduled Run</span>
-            </div>
-            <div className="text-sm font-semibold text-foreground">
-              {isEnabled ? formatIST(status.nextRunTime) : 'Paused'}
-            </div>
-            <div className="text-[11px] text-muted-foreground">
-              {isEnabled ? 'Automatic wake-up' : 'Scheduler is paused'}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-border/50 bg-muted/20 p-4 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-              <Activity className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>Last Scheduler Trigger</span>
-            </div>
-            <div className="text-sm font-semibold text-foreground">
-              {formatIST(status.lastRunTime)}
-            </div>
-            <div className="text-[11px] text-muted-foreground">Cloud Scheduler invocation</div>
-          </div>
-
-          <div className="rounded-2xl border border-border/50 bg-muted/20 p-4 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
-              <Layers className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>Cloud Run Job</span>
-            </div>
-            <div className="text-sm font-semibold text-foreground truncate">
-              {status.runJobName}
-            </div>
-            <div className="text-[11px] text-muted-foreground">{status.region}</div>
-          </div>
-        </div>
+        <p className="border-t border-border/50 pt-2 font-mono text-[11px] text-muted-foreground">
+          {status.projectId} · {status.runJobName} · {status.region} · {status.timeZone}
+        </p>
       </div>
 
       {/* Recent Cloud Run Executions Table */}
-      <div className="rounded-xl border border-border/70 bg-card p-6 sm:p-8 shadow-sm space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-semibold text-foreground">Recent Cloud Run Executions</h3>
-            <p className="text-xs text-muted-foreground">
-              Direct telemetry from the Google Cloud Run Jobs execution history.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" asChild className="h-8 text-xs gap-1.5 rounded-lg text-primary hover:text-primary">
+      <div className="rounded-xl border border-border/80 bg-card p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-foreground">Recent Cloud Run Executions</h3>
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="sm" asChild className="h-7 text-xs gap-1 px-2 text-primary hover:text-primary">
               <a href={cloudRunConsoleUrl} target="_blank" rel="noopener noreferrer">
-                <span>View in GCP Console</span>
+                <span>GCP Console</span>
                 <ExternalLink className="h-3 w-3" />
               </a>
             </Button>
-            <Button variant="ghost" size="sm" asChild className="h-8 text-xs gap-1.5 rounded-lg text-muted-foreground hover:text-foreground">
+            <Button variant="ghost" size="sm" asChild className="h-7 text-xs gap-1 px-2 text-muted-foreground hover:text-foreground">
               <a href={logsExplorerUrl} target="_blank" rel="noopener noreferrer">
-                <span>Open Logs Explorer</span>
+                <span>Logs Explorer</span>
                 <ExternalLink className="h-3 w-3" />
               </a>
             </Button>
@@ -443,50 +375,50 @@ export function CloudWorkerControl({
         </div>
 
         {status.recentExecutions.length === 0 ? (
-          <div className="text-center py-8 text-xs sm:text-sm text-muted-foreground rounded-2xl border border-dashed border-border/70 p-6">
+          <div className="text-center py-6 text-xs text-muted-foreground rounded-lg border border-dashed border-border/70">
             No recent executions found.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-border/60">
-            <table className="w-full text-left text-xs sm:text-sm">
+          <div className="overflow-x-auto rounded-lg border border-border/60">
+            <table className="w-full text-left text-xs">
               <thead className="bg-muted/40 text-muted-foreground border-b border-border/60">
                 <tr>
-                  <th className="py-2.5 px-4 font-medium">Execution</th>
-                  <th className="py-2.5 px-4 font-medium">Status</th>
-                  <th className="py-2.5 px-4 font-medium">Started At (IST)</th>
-                  <th className="py-2.5 px-4 font-medium">Completed At (IST)</th>
-                  <th className="py-2.5 px-4 font-medium text-right">Logs</th>
+                  <th className="py-2 px-3.5 font-medium">Execution</th>
+                  <th className="py-2 px-3.5 font-medium">Status</th>
+                  <th className="py-2 px-3.5 font-medium">Started (IST)</th>
+                  <th className="py-2 px-3.5 font-medium">Completed (IST)</th>
+                  <th className="py-2 px-3.5 font-medium text-right">Logs</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40 font-mono text-xs">
                 {status.recentExecutions.map((exec) => (
                   <tr key={exec.name} className="hover:bg-muted/20 transition-colors">
-                    <td className="py-3 px-4 font-medium text-foreground">{exec.name}</td>
-                    <td className="py-3 px-4 font-sans">
+                    <td className="py-2.5 px-3.5 font-medium text-foreground">{exec.name}</td>
+                    <td className="py-2.5 px-3.5 font-sans">
                       {exec.running ? (
-                        <Badge className="bg-secondary text-foreground border-border gap-1 font-medium">
+                        <Badge className="bg-secondary text-foreground border-border gap-1 font-medium py-0 text-[11px]">
                           <Loader2 className="h-3 w-3 animate-spin" />
                           Running
                         </Badge>
                       ) : exec.succeeded ? (
-                        <Badge className="bg-primary/15 text-primary dark:text-primary border-primary/30 gap-1 font-medium">
+                        <Badge className="bg-primary/10 text-primary border-primary/25 gap-1 font-medium py-0 text-[11px]">
                           <CheckCircle2 className="h-3 w-3" />
                           Succeeded
                         </Badge>
                       ) : (
-                        <Badge variant="destructive" className="gap-1 font-medium">
+                        <Badge variant="destructive" className="gap-1 font-medium py-0 text-[11px]">
                           <AlertCircle className="h-3 w-3" />
                           Failed
                         </Badge>
                       )}
                     </td>
-                    <td className="py-3 px-4 text-muted-foreground font-sans">
+                    <td className="py-2.5 px-3.5 text-muted-foreground font-sans">
                       {formatIST(exec.startTime)}
                     </td>
-                    <td className="py-3 px-4 text-muted-foreground font-sans">
+                    <td className="py-2.5 px-3.5 text-muted-foreground font-sans">
                       {formatIST(exec.completionTime)}
                     </td>
-                    <td className="py-3 px-4 text-right font-sans">
+                    <td className="py-2.5 px-3.5 text-right font-sans">
                       <a
                         href={exec.logUri || logsExplorerUrl}
                         target="_blank"
@@ -505,19 +437,15 @@ export function CloudWorkerControl({
         )}
       </div>
 
-      {/* Terminal monitoring helper */}
-      <div className="rounded-xl border border-border/70 bg-muted/15 p-6 shadow-sm space-y-3">
-        <div className="flex items-center gap-2 text-xs font-semibold text-foreground uppercase tracking-wider">
-          <Terminal className="h-4 w-4 text-primary" />
-          <span>Real-Time CLI Log Streaming</span>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          You can stream live logs from any running or scheduled task directly in your terminal:
-        </p>
-        <div className="rounded-xl bg-zinc-950 p-3.5 font-mono text-xs text-zinc-200 border border-zinc-800 flex items-center justify-between">
-          <code>./worker/infra/logs.sh -f</code>
-          <span className="text-[10px] text-zinc-500">live stream (tail -f)</span>
-        </div>
+      {/* Compact CLI streaming note */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/20 px-4 py-2.5 text-xs">
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <Terminal className="h-3.5 w-3.5 text-primary" />
+          Live CLI logs:
+        </span>
+        <code className="rounded bg-zinc-950 px-2.5 py-1 font-mono text-[11px] text-zinc-200">
+          ./worker/infra/logs.sh -f
+        </code>
       </div>
     </div>
   );

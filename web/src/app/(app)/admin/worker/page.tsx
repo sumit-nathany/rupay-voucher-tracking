@@ -40,12 +40,8 @@ export default async function AdminWorkerPage() {
   }
 
   return (
-    <ContentStage className="max-w-5xl space-y-8 sm:space-y-10 p-6 sm:p-10 [.nav-unpinned_&]:max-w-6xl [.nav-unpinned_&]:2xl:max-w-7xl">
-      <PageHeader
-        eyebrow="System admin"
-        title="Cloud Ordering Worker"
-        description="Monitor Google Cloud worker status, toggle the hourly Cloud Scheduler, and trigger batch ordering jobs on demand."
-      />
+    <ContentStage className="space-y-4">
+      <PageHeader title="Cloud Worker" />
 
       <Suspense fallback={<CloudWorkerSkeleton />}>
         <CloudWorkerSection workspaceId={ctx.workspaceId} />
