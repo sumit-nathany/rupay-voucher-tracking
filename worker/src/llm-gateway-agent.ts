@@ -1324,6 +1324,7 @@ export async function handlePostPaymentTransition(
   const maxWaitSec = options?.maxWaitSec ?? 60;
   const trajectory: TrajectoryStep[] = [];
   let activePage: Page = initialPage;
+  let consecutiveNoActionSteps = 0;
   const instanceId = options?.instanceId || `run_${Date.now()}`;
 
   console.log(`\n[trajectory] 🎬 Starting Visual Step-by-Step Gateway Navigation (Attempt ID: ${instanceId})...`);
@@ -1556,6 +1557,7 @@ export async function handlePostPaymentTransition(
     }
 
     if (resolution.classification === 'ACTION_NEEDED' && resolution.recommendedAction?.targetCandidate) {
+      consecutiveNoActionSteps = 0;
       const candidate = resolution.recommendedAction.targetCandidate;
       const targetFrame = [activePage, ...activePage.frames()][candidate.frameIndex] || activePage;
       const loc = targetFrame.locator(candidate.selector).first();
@@ -1604,9 +1606,21 @@ export async function handlePostPaymentTransition(
       continue;
     }
 
+    consecutiveNoActionSteps++;
     stepRecord.outcome = 'Waiting for transition';
     trajectory.push(stepRecord);
     logTrajectoryStep(stepRecord);
+    if (consecutiveNoActionSteps >= 3) {
+      saveTrajectoryToDisk(trajectory, instanceId);
+      console.log(`[trajectory] 🛑 Stuck loop detected: ${consecutiveNoActionSteps} consecutive steps with no actionable element.`);
+      return {
+        reachedOtp: false,
+        reachedSuccess: false,
+        reason: `Stuck waiting for transition with no actionable element detected (${consecutiveNoActionSteps} consecutive steps): ${resolution.explanation}`,
+        activeOtpPage: activePage,
+        trajectory,
+      };
+    }
     if (step < maxSteps) {
       await activePage.waitForTimeout(1500);
     }
