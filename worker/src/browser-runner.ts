@@ -76,6 +76,7 @@ export interface BrowserRunResult {
     | 'card_limit_exhausted'
     | 'gateway_redirect_failed'
     | 'payment_failed'
+    | 'otp_screen_not_reached'
     | 'otp_timeout'
     | 'timeout_unconfirmed'
     | 'portal_refused'
@@ -1986,6 +1987,12 @@ async function addCardToPortalAccount(
         'truztee_20m_lock',
       ).catch(() => {});
     }
+    return {
+      attempted: true,
+      accountLabel: account.label,
+      instanceId: candidate.instanceId,
+      reason: 'otp_screen_not_reached',
+    };
   }
 
   if (otpCompleted) {
