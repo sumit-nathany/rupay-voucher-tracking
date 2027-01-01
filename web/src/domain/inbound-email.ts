@@ -761,7 +761,7 @@ export async function processInboundEmail(
     .from(inboundMailboxes)
     .where(
       and(
-        eq(inboundMailboxes.aliasToken, aliasToken),
+        sql`lower(${inboundMailboxes.aliasToken}) = ${aliasToken.toLowerCase()}`,
         eq(inboundMailboxes.status, 'active'),
       ),
     )
