@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lte, ne } from 'drizzle-orm';
+import { and, eq, gte, isNull, lte, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { benefitInstances, cards, catalogTables, workspaces } from '@/db/tables';
 import { NotFoundError, type Ctx } from '@/lib/context';
@@ -401,46 +401,33 @@ export async function executeFrequencyChange(
       .from(cards)
       .where(eq(cards.bankCardTypeId, benefit.bankCardTypeId));
 
-    for (const { workspaceId, cardId } of cardRows) {
-      if (p.instanceHandling === 'regenerate_current') {
-        // Archive Not Ordered instances in current period
+    if (p.instanceHandling === 'regenerate_current' || p.instanceHandling === 'regenerate_all_future') {
+      // Keep the selected workspace/card pairs: the selection is a snapshot, and
+      // matching both columns preserves the original tenant boundary. Bound each
+      // statement so large catalogs do not exceed PostgreSQL parameter limits.
+      const chunkSize = 500;
+      for (let offset = 0; offset < cardRows.length; offset += chunkSize) {
+        const pairs = cardRows.slice(offset, offset + chunkSize);
+        const pairValues = sql.join(
+          pairs.map(({ workspaceId, cardId }) => sql`(${workspaceId}::uuid, ${cardId}::uuid)`),
+          sql`, `,
+        );
+        const current = p.instanceHandling === 'regenerate_current';
         const res = await ctx.db
           .update(benefitInstances)
-          .set({ archived: true, archivedAt: new Date(), archivedBy: ctx.userId, archiveReason: `frequency_regenerate_current:${p.effectiveFrom}` })
-          .where(
-            and(
-              eq(benefitInstances.workspaceId, workspaceId),
-              eq(benefitInstances.cardId, cardId),
-              eq(benefitInstances.benefitId, p.benefitId),
-              lte(benefitInstances.periodStart, todayStr),
-              gte(benefitInstances.periodEnd, todayStr),
-              eq(benefitInstances.orderStatus, 'Not Ordered'),
-              eq(benefitInstances.archived, false),
-            ),
-          )
+          .set({ archived: true, archivedAt: new Date(), archivedBy: ctx.userId, archiveReason: `frequency_${p.instanceHandling}:${p.effectiveFrom}` })
+          .where(and(
+            sql`(${benefitInstances.workspaceId}, ${benefitInstances.cardId}) in (${pairValues})`,
+            eq(benefitInstances.benefitId, p.benefitId),
+            ...(current ? [lte(benefitInstances.periodStart, todayStr), gte(benefitInstances.periodEnd, todayStr)] : [gte(benefitInstances.periodEnd, p.effectiveFrom)]),
+            eq(benefitInstances.orderStatus, 'Not Ordered'),
+            eq(benefitInstances.archived, false),
+          ))
           .returning({ id: benefitInstances.id });
         archived += res.length;
-
-        // Trigger ensureInstances for this card to generate new instances
-        // (handled by view refresh)
-      } else if (p.instanceHandling === 'regenerate_all_future') {
-        // Archive all future Not Ordered instances
-        const res = await ctx.db
-          .update(benefitInstances)
-          .set({ archived: true, archivedAt: new Date(), archivedBy: ctx.userId, archiveReason: `frequency_regenerate_all_future:${p.effectiveFrom}` })
-          .where(
-            and(
-              eq(benefitInstances.workspaceId, workspaceId),
-              eq(benefitInstances.cardId, cardId),
-              eq(benefitInstances.benefitId, p.benefitId),
-              gte(benefitInstances.periodEnd, p.effectiveFrom),
-              eq(benefitInstances.orderStatus, 'Not Ordered'),
-              eq(benefitInstances.archived, false),
-            ),
-          )
-          .returning({ id: benefitInstances.id });
-        archived += res.length;
-      } else if (p.instanceHandling === 'migrate') {
+      }
+    } else if (p.instanceHandling === 'migrate') {
+      for (const { workspaceId, cardId } of cardRows) {
         // Find the non-Not-Ordered instance (if any)
         const [sourceInst] = await ctx.db
           .select({
