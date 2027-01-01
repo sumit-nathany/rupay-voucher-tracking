@@ -386,8 +386,8 @@ export function CloudWorkerControl({
             No recent executions found.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border/60">
-            <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto rounded-lg border border-border/60" role="region" aria-label="Recent executions, scroll horizontally for all columns" tabIndex={0}>
+            <table className="w-full min-w-[38rem] text-left text-xs">
               <thead className="border-b border-border bg-muted/55 text-muted-foreground">
                 <tr>
                   <th className="py-2 px-3.5 font-medium">Execution</th>

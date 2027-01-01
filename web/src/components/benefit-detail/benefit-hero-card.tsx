@@ -5,7 +5,6 @@ import { Clock, Sparkles } from 'lucide-react';
 import { setStatusAction, unskipInstanceAction } from '@/actions/instances';
 import type { InstanceView, OrderStatus } from '@/domain/instances';
 import { Label } from '@/components/ui/label';
-import { cn } from '@/lib/utils';
 import { CustomValuationDialog } from './custom-valuation-dialog';
 import { WORKFLOW_STATUSES, errorMessage, formatDate, formatMoney, statusKind } from './helpers';
 
@@ -53,7 +52,6 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
       ? (['Skipped', 'Not Ordered'] as const)
       : WORKFLOW_STATUSES;
   const benefitDisplayName = inst.benefitName || title || 'Benefit';
-  const workflowIndex = WORKFLOW_STATUSES.findIndex((status) => status === inst.orderStatus);
 
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs">
@@ -140,31 +138,6 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
       />
 
       <div className="h-px bg-border/60" />
-
-      {workflowIndex >= 0 && (
-        <ol aria-label="Benefit lifecycle" className="grid grid-cols-4 gap-1.5">
-          {['Not ordered', 'Ordered', 'Received', 'Redeemed'].map((label, index) => (
-            <li
-              key={label}
-              aria-current={index === workflowIndex ? 'step' : undefined}
-              className={cn(
-                'min-w-0 space-y-1.5 text-[11px] leading-tight text-muted-foreground',
-                index === workflowIndex && 'font-semibold text-primary',
-              )}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  'block h-1 rounded-full bg-muted',
-                  index < workflowIndex && 'bg-primary/45',
-                  index === workflowIndex && 'bg-primary',
-                )}
-              />
-              {label}
-            </li>
-          ))}
-        </ol>
-      )}
 
       <div className="space-y-1.5">
         <Label htmlFor={selectId} className="text-xs font-semibold text-foreground">

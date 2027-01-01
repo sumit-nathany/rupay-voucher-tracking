@@ -71,18 +71,18 @@ export function AutomationDashboard({
       <AttentionSection attention={attention} onNavigate={handleNavigate} />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as TabValue)} className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <TabsList className="gap-1 flex flex-wrap sm:inline-flex w-full sm:w-auto">
-            <TabsTrigger value="queue">
-              <ListOrdered className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>Order Queue</span>
+        <div className="min-w-0 py-1">
+          <TabsList className="flex h-11 w-full gap-0 sm:inline-flex sm:h-10 sm:w-auto sm:gap-1">
+            <TabsTrigger value="queue" aria-label="Order queue" className="flex-1 px-1.5 sm:flex-none sm:px-3">
+              <ListOrdered className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />
+              <span className="sm:hidden">Queue</span><span className="hidden sm:inline">Order Queue</span>
               <span className="tabular-nums text-[11px] text-muted-foreground">
                 {queueBadgeLabel}
               </span>
             </TabsTrigger>
 
-            <TabsTrigger value="activity">
-              <History className="h-3.5 w-3.5 text-muted-foreground" />
+            <TabsTrigger value="activity" className="flex-1 px-1.5 sm:flex-none sm:px-3">
+              <History className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />
               <span>Activity</span>
               {uncertainCount > 0 ? (
                 <Badge variant="destructive" className="ml-0.5 px-1.5 py-0 text-[10px] font-medium">
@@ -95,9 +95,9 @@ export function AutomationDashboard({
               )}
             </TabsTrigger>
 
-            <TabsTrigger value="setup">
-              <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>Setup & Channels</span>
+            <TabsTrigger value="setup" aria-label="Setup and channels" className="flex-1 px-1.5 sm:flex-none sm:px-3">
+              <KeyRound className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />
+              <span className="sm:hidden">Setup</span><span className="hidden sm:inline">Setup &amp; Channels</span>
               <span className="tabular-nums text-[11px] text-muted-foreground">
                 {accounts.length}
               </span>

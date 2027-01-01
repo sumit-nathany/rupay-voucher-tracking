@@ -129,7 +129,7 @@ export default async function CardsPage({
         eyebrow="Card register"
         description="Manage the cards you track and the holders they belong to."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <CatalogRequestSheet />
             <CardFormSheet holders={holderOptions} types={typeOptions} variants={variants} />
           </div>
@@ -172,13 +172,13 @@ export default async function CardsPage({
           description="Try clearing your search or switching the card status filter."
         />
       ) : (
-        <CardAccountProvider accounts={accountOptions}><ul className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <CardAccountProvider accounts={accountOptions}><ul className="grid min-w-0 grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {visibleCards.map((c) => {
             const t = typeById.get(c.bankCardTypeId);
             const holder = holderById.get(c.holderId);
             const v = t?.variantId ? variantById.get(t.variantId) : undefined;
             return (
-              <li key={c.id}>
+              <li key={c.id} className="min-w-0">
                 <CardDetailSheet
                   card={{
                     id: c.id,
@@ -226,7 +226,7 @@ export default async function CardsPage({
                 key={req.id}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-background px-3 py-2 text-xs"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 break-words">
                   <span className="font-medium text-foreground">
                     {req.bankName} — {req.cardName}
                   </span>

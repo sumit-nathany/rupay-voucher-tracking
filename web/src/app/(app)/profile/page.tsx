@@ -31,7 +31,7 @@ export default async function ProfilePage() {
   }
 
   return (
-    <ContentStage className="max-w-5xl space-y-6 sm:space-y-8 p-6 sm:p-8">
+    <ContentStage className="max-w-5xl space-y-6 sm:space-y-8 lg:p-8">
       <PageHeader
         eyebrow="Account & Access"
         title="User Profile"

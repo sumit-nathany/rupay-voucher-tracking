@@ -176,7 +176,7 @@ export function OrderQueueItemCard({
       )}
     >
       {/* Row 1: Position, Benefit Details, Expand & Skip Switch */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           {/* Position Badge & Controls */}
           <div className="flex items-center gap-1 shrink-0">
@@ -265,7 +265,7 @@ export function OrderQueueItemCard({
         </div>
 
         {/* Right Controls: Expand options + Skip switch */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
           <Button
             type="button"
             variant="ghost"

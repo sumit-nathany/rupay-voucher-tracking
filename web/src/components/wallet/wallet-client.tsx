@@ -408,7 +408,7 @@ export function WalletClient({
 
   return (
     <div className="space-y-5 pb-24">
-      <section aria-label="Coupon ledger summary" className="grid grid-cols-3 divide-x divide-border/70 rounded-2xl border border-border bg-card px-2 py-4 sm:px-4">
+      <section aria-label="Coupon ledger summary" className="grid grid-cols-[0.75fr_1.5fr_0.75fr] divide-x divide-border/70 rounded-2xl border border-border bg-card px-2 py-3 sm:grid-cols-3 sm:px-4 sm:py-4">
         <div className="min-w-0 px-2 sm:px-4">
           <p className="eyebrow">Active</p>
           <p className="mt-1 font-display text-2xl tabular-nums text-primary sm:text-3xl">{activeItems.length}</p>
@@ -416,7 +416,7 @@ export function WalletClient({
         </div>
         <div className="min-w-0 px-2 sm:px-4">
           <p className="eyebrow">Value</p>
-          <p className="mt-1 break-words font-display text-2xl tabular-nums text-foreground sm:text-3xl">
+          <p className="mt-1 whitespace-nowrap font-display text-base tabular-nums text-foreground min-[380px]:text-xl sm:text-3xl">
             {formatINR(activeItems.reduce((sum, item) => sum + item.value, 0))}
           </p>
           <p className="text-xs text-muted-foreground">Active coupons</p>
@@ -428,7 +428,7 @@ export function WalletClient({
         </div>
       </section>
       {/* Coupon filters */}
-      <div className="sticky top-[57px] z-20 -mx-4 border-b border-border/70 bg-background/95 px-4 py-2.5 backdrop-blur-md sm:mx-0 sm:rounded-xl sm:border sm:px-3">
+      <div className="sticky top-[48px] z-20 -mx-4 border-b border-border/70 bg-background/95 px-4 py-2.5 backdrop-blur-md sm:top-[57px] sm:mx-0 sm:rounded-xl sm:border sm:px-3">
         <div className="flex flex-wrap items-center gap-2">
           {/* Active vs Expired segmented toggle */}
           <div
@@ -444,7 +444,7 @@ export function WalletClient({
               aria-controls="coupons-tabpanel"
               onClick={() => selectTab('active')}
               className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                'inline-flex h-10 items-center gap-1 rounded-md px-1.5 text-xs font-medium transition-colors min-[380px]:px-2.5 sm:h-8',
                 tab === 'active'
                   ? 'bg-card text-foreground shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground',
@@ -468,7 +468,7 @@ export function WalletClient({
               aria-controls="coupons-tabpanel"
               onClick={() => selectTab('expired')}
               className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                'inline-flex h-10 items-center gap-1 rounded-md px-1.5 text-xs font-medium transition-colors min-[380px]:px-2.5 sm:h-8',
                 tab === 'expired'
                   ? 'bg-card text-foreground shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground',
@@ -487,7 +487,7 @@ export function WalletClient({
           </div>
 
           {/* Search input */}
-          <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
+          <div className="relative order-first min-w-0 basis-full sm:order-none sm:min-w-[180px] sm:max-w-xs sm:flex-1 sm:basis-auto">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
@@ -498,7 +498,7 @@ export function WalletClient({
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
-              className="h-9 rounded-lg bg-card pl-8 pr-8 text-sm"
+              className="h-11 rounded-lg bg-card pl-8 pr-8 text-base sm:h-9 sm:text-sm"
             />
             {query && (
               <button
@@ -521,7 +521,7 @@ export function WalletClient({
                   variant={activeFilterCount > 0 ? 'secondary' : 'outline'}
                   size="sm"
                   className={cn(
-                    'h-9 gap-1.5 rounded-lg px-3 text-xs font-medium',
+                    'h-10 gap-1 rounded-lg px-2 text-xs font-medium min-[380px]:px-3 sm:h-9',
                     activeFilterCount > 0 && 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/15',
                   )}
                 >
@@ -626,7 +626,8 @@ export function WalletClient({
                 variant="outline"
                 size="sm"
                 onClick={() => setSyncDialogOpen(true)}
-                className="h-9 gap-1.5 rounded-lg px-2.5 text-xs font-medium"
+                aria-label={`Sync expiry for ${missingExpiryCount} coupons`}
+                className="h-10 gap-1 rounded-lg px-1.5 text-xs font-medium min-[380px]:px-2.5 sm:h-9"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden />
                 <span className="hidden sm:inline">Sync expiry</span>
@@ -1029,14 +1030,14 @@ const CouponCard = React.memo(function CouponCard({
             <span className="font-mono text-sm tracking-widest text-muted-foreground" aria-hidden>
               {CODE_MASK}
             </span>
-            <span className="mr-auto text-[11px] text-muted-foreground">Code hidden</span>
+            <span className="mr-auto hidden text-[11px] text-muted-foreground min-[380px]:inline">Code hidden</span>
             <Button
               type="button"
               variant="ghost"
               size="sm"
               disabled={revealing}
               onClick={() => void onReveal(item.id)}
-              className="h-7 shrink-0 gap-1 rounded-md px-2 text-xs font-medium text-foreground hover:bg-background"
+              className="h-10 shrink-0 gap-1 rounded-md px-2 text-sm font-medium text-foreground hover:bg-background sm:h-7 sm:text-xs"
             >
               {revealing ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1059,7 +1060,7 @@ const CouponCard = React.memo(function CouponCard({
           variant="outline"
           disabled={busy || savingExpiry}
           onClick={() => void onMarkUsed(item.id)}
-          className="mt-auto h-9 w-full gap-1.5 rounded-lg border-border/90 text-xs font-medium text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground active:scale-[0.99]"
+          className="mt-auto h-11 w-full gap-1.5 rounded-lg border-border/90 text-sm font-medium text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground active:scale-[0.99] sm:h-9 sm:text-xs"
         >
           {busy ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1100,7 +1101,7 @@ function CodeBox({
         size="sm"
         onClick={onCopy}
         aria-label={`Copy ${label}`}
-        className="h-7 shrink-0 gap-1 rounded-md px-2 text-xs font-medium hover:bg-background"
+        className="h-10 shrink-0 gap-1 rounded-md px-2 text-sm font-medium hover:bg-background sm:h-7 sm:text-xs"
       >
         {copied ? <Check className="h-3.5 w-3.5 text-primary" /> : <Copy className="h-3.5 w-3.5" />}
         {copied ? 'Copied' : 'Copy'}
