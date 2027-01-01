@@ -137,7 +137,9 @@ export function AccountDetailSheet({
   const isAutomationPaused = account.active && !account.automationEnabled;
 
   const formattedCooldownTime = formatCooldown(account.cooldownUntil);
-  const accountMappings = localMappings.filter((m) => m.portalAccountId === account.id);
+  // Closed sheets do not render account details. Avoid scanning every mapping
+  // for every account until its sheet actually needs the result.
+  const accountMappings = open ? localMappings.filter((m) => m.portalAccountId === account.id) : [];
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();

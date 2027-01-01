@@ -1,0 +1,1 @@
+import React from 'react'; export default ()=>function MappingDialog({onSuccess,onOpenChange}) { return <button onClick={()=>{onSuccess('acc-0',['card-new']);onOpenChange(false)}}>Mock add mapping</button> }
