@@ -10,7 +10,7 @@ export function LifetimeSection({ s }: { s: DashboardSummary }) {
   const missedCount = s.missedOrderLifetimeCount;
   return (
     <section aria-labelledby="dashboard-lifetime-heading" className="space-y-4">
-      <h2 id="dashboard-lifetime-heading" className="text-sm font-semibold tracking-tight text-foreground">
+      <h2 id="dashboard-lifetime-heading" className="font-display text-xl font-medium tracking-tight text-foreground">
         Lifetime
       </h2>
       <div className="grid gap-4 md:grid-cols-2">

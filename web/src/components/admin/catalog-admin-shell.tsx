@@ -74,7 +74,11 @@ export function CatalogAdminShell({
     <div className="space-y-6">
       <CatalogRequestsPanel requests={requests} variants={data.variants} />
 
-      <div className="rounded-xl border border-border/70 bg-card/60 p-4 space-y-3">
+      <div className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5">
+        <div>
+          <h2 className="text-base font-semibold tracking-tight text-foreground">Browse catalog</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Search card types and filter by curation status.</p>
+        </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 max-w-md">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -107,6 +111,7 @@ export function CatalogAdminShell({
                   size="sm"
                   variant={active ? 'default' : 'outline'}
                   onClick={() => setCurationFilter(chip.value)}
+                  aria-pressed={active}
                   className="h-8 text-xs"
                 >
                   {chip.label}

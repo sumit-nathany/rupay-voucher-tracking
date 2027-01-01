@@ -7,7 +7,7 @@ export function HolderProgress({ view, holders }: { view: ViewedPeriod; holders:
   return (
     <section className="panel h-full">
       <div className="panel-header py-2.5">
-        <h2 className="text-sm font-semibold text-foreground">Holder utilization</h2>
+        <h2 className="font-display text-xl font-medium tracking-tight text-foreground">Holder utilization</h2>
       </div>
       <div className="panel-body py-3">
         {holders.length === 0 ? (

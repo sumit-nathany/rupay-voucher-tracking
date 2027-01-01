@@ -8,24 +8,24 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         {/* Brand panel */}
         <section className="relative flex flex-col justify-between border-r border-border bg-sidebar p-8 sm:p-12 lg:p-14">
           <div>
-            <span className="eyebrow">RuPay benefits</span>
+            <span className="eyebrow">CardPerks · RuPay benefits</span>
           </div>
           <div className="max-w-lg py-12 lg:py-0">
             <span
               aria-hidden
               className="mb-8 inline-grid h-14 w-14 place-items-center rounded-2xl bg-primary text-lg font-bold tracking-tight text-primary-foreground shadow-sm"
             >
-              RV
+              C
             </span>
             <h1 className="font-display font-normal text-5xl leading-[1.03] text-foreground sm:text-6xl">
-              Your voucher desk
+              Your benefits, in good order.
             </h1>
             <div className="my-8 h-px max-w-xs bg-border" />
             <p className="text-lg leading-relaxed text-muted-foreground">
-              Track every RuPay benefit from order to redemption — by holder, by card, by quarter.
+              A little more value from every card. Keep track of benefits, orders, and coupons in one place.
             </p>
           </div>
-          <p className="text-xs text-muted-foreground">Invite-only · Supabase Auth</p>
+          <p className="text-xs text-muted-foreground">An invite-only space for your RuPay benefits.</p>
         </section>
 
         {/* Login panel */}

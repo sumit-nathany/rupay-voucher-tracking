@@ -147,7 +147,8 @@ export function OrderQueueItemCard({
   const isUrgent = item.daysRemaining <= 7;
   const hasOptions = item.availableOptions.length > 0;
   const optionNeeded = hasOptions && !item.chosenOptionId;
-  const [expanded, setExpanded] = useState(optionNeeded && item.enabled);
+  const needsCategory = /^any one of\b/i.test(item.exactBenefit.trim()) && Boolean(item.benefitType?.trim());
+  const [expanded, setExpanded] = useState(false);
 
   // Mapped accounts for this card
   const mappedAccounts = (item.suggestedAccounts || []).filter((a) => a.isMapped);
@@ -162,12 +163,14 @@ export function OrderQueueItemCard({
       mappedAccounts.find((a) => a.isEligible) ||
       null;
 
-  const activeStatusBadge = renderActiveStatusBadge(item, activeAccount);
+  // If no account is eligible, show the mapped account's reason rather than
+  // suggesting that no mapping exists.
+  const activeStatusBadge = renderActiveStatusBadge(item, activeAccount ?? mappedAccounts[0] ?? null);
 
   return (
     <div
       className={cn(
-        'relative flex flex-col gap-2.5 p-3.5 rounded-xl border transition-all',
+        'relative flex flex-col gap-3 p-4 rounded-2xl border transition-all',
         item.enabled
           ? isGlobalFirst
             ? 'bg-primary/[0.025] border-primary/35'
@@ -176,7 +179,7 @@ export function OrderQueueItemCard({
       )}
     >
       {/* Row 1: Position, Benefit Details, Expand & Skip Switch */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           {/* Position Badge & Controls */}
           <div className="flex items-center gap-1 shrink-0">
@@ -231,7 +234,8 @@ export function OrderQueueItemCard({
           {/* Benefit Details & Title */}
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-semibold text-sm text-foreground truncate">
+              <span className="font-display text-lg text-foreground break-words">
+                {needsCategory && <>{item.benefitType} · </>}
                 {item.benefitProvider
                   ? `${item.benefitProvider} - ${item.exactBenefit}`
                   : item.exactBenefit}
@@ -260,12 +264,15 @@ export function OrderQueueItemCard({
                 <Calendar className="h-3 w-3" />
                 <span>{item.orderDeadline} ({item.daysRemaining}d)</span>
               </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span>Account:</span> {activeStatusBadge}
+              </span>
             </div>
           </div>
         </div>
 
         {/* Right Controls: Expand options + Skip switch */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
           <Button
             type="button"
             variant="ghost"
@@ -274,7 +281,7 @@ export function OrderQueueItemCard({
             aria-expanded={expanded}
             className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
           >
-            <span className="hidden sm:inline">{expanded ? 'Hide' : 'Options'}</span>
+            <span>{expanded ? 'Hide' : optionNeeded ? 'Choose offer' : 'Options'}</span>
             <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-180')} />
           </Button>
           <button
@@ -364,7 +371,6 @@ export function OrderQueueItemCard({
                 );
               })}
             </select>
-            {activeStatusBadge}
             {mappedAccounts.length > 1 && (
               <span className="text-[11px] text-muted-foreground/75">
                 {mappedAccounts.length} mapped

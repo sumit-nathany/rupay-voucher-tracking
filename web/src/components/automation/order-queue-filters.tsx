@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpDown, CreditCard, KeyRound, Layers, X } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, CreditCard, KeyRound, Layers, SlidersHorizontal, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -64,12 +64,20 @@ export function OrderQueueFilters({
   onClearFilters,
   onAutoSort,
 }: OrderQueueFiltersProps) {
+  const activeFilterCount = Number(selectedCategory !== 'all') + Number(selectedCardId !== 'all') + Number(selectedAccountId !== 'all');
   return (
     <>
       {/* 2. Dedicated Filter & Sort Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 sm:p-2.5 rounded-xl border border-border/70 bg-muted/30">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 sm:flex-row sm:items-start sm:justify-between">
         {/* Left: Filters */}
-        <div className="flex items-center gap-2 flex-wrap min-w-0">
+        <details className="group min-w-0 flex-1">
+          <summary className="flex min-h-10 w-fit cursor-pointer list-none items-center gap-2 rounded-lg px-2 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <SlidersHorizontal className="h-4 w-4 text-muted-foreground" aria-hidden />
+            Filters
+            {activeFilterCount > 0 && <span className="rounded-full bg-primary/10 px-2 text-xs text-primary">{activeFilterCount}</span>}
+            <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 pt-2">
           {/* Category Filter */}
           <Select
             value={selectedCategory}
@@ -77,6 +85,7 @@ export function OrderQueueFilters({
             disabled={isPending}
           >
             <SelectTrigger
+              aria-label="Filter by category"
               className={cn(
                 'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer',
                 selectedCategory !== 'all'
@@ -107,6 +116,7 @@ export function OrderQueueFilters({
             disabled={isPending}
           >
             <SelectTrigger
+              aria-label="Filter by card"
               className={cn(
                 'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer',
                 selectedCardId !== 'all'
@@ -121,7 +131,7 @@ export function OrderQueueFilters({
               <SelectItem value="all" className="text-xs">
                 {selectedCategory !== 'all'
                   ? `All ${selectedCategory} Cards (${cardsForCategory.length})`
-                  : `All Cards (${items.length})`}
+                  : 'All Cards'}
               </SelectItem>
               {(selectedCategory !== 'all' ? cardsForCategory : cardSummaries).map((c) => (
                 <SelectItem key={c.id} value={c.id} className="text-xs">
@@ -138,6 +148,7 @@ export function OrderQueueFilters({
             disabled={isPending}
           >
             <SelectTrigger
+              aria-label="Filter by account"
               className={cn(
                 'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer',
                 selectedAccountId !== 'all'
@@ -184,6 +195,7 @@ export function OrderQueueFilters({
             </Button>
           )}
         </div>
+        </details>
 
         {/* Right: Sort */}
         <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
@@ -192,7 +204,7 @@ export function OrderQueueFilters({
             onValueChange={(v) => onAutoSort(v as 'nearest_expiring' | 'highest_value')}
             disabled={isPending}
           >
-            <SelectTrigger className="h-8 min-w-[175px] text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer">
+            <SelectTrigger aria-label="Sort queue" className="h-10 min-w-[175px] text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer">
               <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
               <SelectValue placeholder="Sort..." />
             </SelectTrigger>

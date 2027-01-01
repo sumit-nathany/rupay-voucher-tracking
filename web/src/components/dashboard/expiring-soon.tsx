@@ -15,10 +15,10 @@ function daysLeft(expiry: string, today: string): number {
 export function ExpiringSoon({ items, days, today }: { items: InstanceListItem[]; days: number; today: string }) {
   const { open, drawer } = useBenefitDrawer();
   return (
-    <section className="panel h-full">
+    <section className="panel">
       <div className="panel-header flex items-center justify-between gap-3 py-2.5">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-sm font-semibold text-foreground">Expiring soon</h2>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="font-display text-xl font-medium tracking-tight text-foreground">Expiring soon</h2>
           <span className="text-xs text-muted-foreground">Next {days}d</span>
         </div>
         <div className="flex items-center gap-2.5 text-xs">

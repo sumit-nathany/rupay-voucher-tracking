@@ -29,6 +29,8 @@ export function OtpChannelsSection({
 }) {
   // Telegram State
   const [telegramInput, setTelegramInput] = useState(telegramChatId ?? '');
+  const [savedTelegramId, setSavedTelegramId] = useState(telegramChatId ?? '');
+  const [showTelegramSetup, setShowTelegramSetup] = useState(!telegramChatId);
   const [savingTelegram, setSavingTelegram] = useState(false);
   const [testingTelegram, setTestingTelegram] = useState(false);
   const [telegramFeedback, setTelegramFeedback] = useState<{
@@ -50,6 +52,10 @@ export function OtpChannelsSection({
     setTelegramFeedback(null);
     try {
       await saveAutomationSettingsAction({ telegramChatId: telegramInput.trim() || null });
+      const savedId = telegramInput.trim();
+      setTelegramInput(savedId);
+      setSavedTelegramId(savedId);
+      if (savedId) setShowTelegramSetup(false);
       setTelegramFeedback({
         success: true,
         message: 'Telegram Chat ID saved successfully!',
@@ -111,16 +117,16 @@ export function OtpChannelsSection({
   }
 
   return (
-    <div className="flex flex-col h-full space-y-4">
-      <div className="rounded-2xl border border-border/70 bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between h-full space-y-4">
+    <div className="min-w-0 space-y-4">
+      <div className="space-y-5 rounded-2xl border border-border/70 bg-card p-5 shadow-xs sm:p-6">
       {/* Header row */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-500/10 text-sky-500">
             <Send className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="font-semibold text-base text-foreground leading-tight">
+            <h3 className="font-display text-xl text-foreground leading-tight">
               Telegram OTP Delivery
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -128,7 +134,7 @@ export function OtpChannelsSection({
             </p>
           </div>
         </div>
-        {telegramChatId ? (
+        {savedTelegramId ? (
           <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary dark:text-primary font-normal">
             <CheckCircle2 className="h-3 w-3" /> Connected
           </Badge>
@@ -139,8 +145,26 @@ export function OtpChannelsSection({
         )}
       </div>
 
+        {savedTelegramId && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">Telegram is connected for bank OTPs.</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-expanded={showTelegramSetup}
+              aria-controls="telegram-setup"
+              onClick={() => setShowTelegramSetup((open) => !open)}
+            >
+              {showTelegramSetup ? 'Close setup' : 'Reconnect'}
+            </Button>
+          </div>
+        )}
+
+        {showTelegramSetup && (
+        <div id="telegram-setup" className="space-y-4">
         {/* Quick setup hint */}
-        <div className="rounded-xl border border-border/60 bg-muted/40 px-3.5 py-2 text-xs text-muted-foreground flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3">
+        <div className="flex flex-col gap-2 rounded-xl border border-border/60 bg-muted/40 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
           <span className="flex items-center gap-1.5 flex-wrap">
             <span>1. Message</span>
             <a
@@ -159,8 +183,9 @@ export function OtpChannelsSection({
 
         {/* Form: Unified input + actions in one clean row */}
         <form onSubmit={handleSaveTelegram} className="space-y-2.5">
-          <div className="flex flex-col sm:flex-row gap-2">
-            <div className="relative flex-1">
+          <Label htmlFor="telegram-chat-id" className="text-xs font-medium">Telegram Chat ID</Label>
+          <div className="flex flex-col gap-2 lg:flex-row">
+            <div className="relative min-w-0 flex-1">
               <Input
                 id="telegram-chat-id"
                 type="text"
@@ -174,7 +199,7 @@ export function OtpChannelsSection({
               <Button
                 type="submit"
                 size="sm"
-                disabled={savingTelegram || telegramInput === (telegramChatId ?? '')}
+                disabled={savingTelegram || telegramInput.trim() === savedTelegramId}
                 className="h-9 px-4 rounded-xl text-xs font-semibold gap-1.5"
               >
                 {savingTelegram && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -185,7 +210,7 @@ export function OtpChannelsSection({
                 variant="outline"
                 size="sm"
                 onClick={() => void handleSendTestTelegram()}
-                disabled={testingTelegram || (!telegramInput && !telegramChatId)}
+                disabled={testingTelegram || (!telegramInput && !savedTelegramId)}
                 className="h-9 px-3.5 rounded-xl text-xs font-medium gap-1.5"
               >
                 {testingTelegram ? (
@@ -215,6 +240,11 @@ export function OtpChannelsSection({
             </div>
           )}
         </form>
+        </div>
+        )}
+        {!showTelegramSetup && telegramFeedback && (
+          <p role="status" className="text-xs text-primary">{telegramFeedback.message}</p>
+        )}
       </div>
 
       {/* WhatsApp Card (hidden via SHOW_WHATSAPP) */}
@@ -225,7 +255,7 @@ export function OtpChannelsSection({
               <Phone className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-semibold text-base text-foreground">WhatsApp Delivery</h3>
+              <h3 className="font-display text-xl text-foreground">WhatsApp Delivery</h3>
               <p className="text-xs text-muted-foreground">Direct WhatsApp notification to phone</p>
             </div>
           </div>

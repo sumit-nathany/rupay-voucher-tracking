@@ -30,7 +30,12 @@ export default async function CouponsPage({
 
   return (
     <ContentStage>
-      <PageHeader title="Coupons" className="mb-3" />
+      <PageHeader
+        eyebrow="Personal ledger"
+        title="Coupons"
+        description="Your received vouchers, organized by expiry and ready to use."
+        className="mb-5"
+      />
       {errorMessage ? (
         <ErrorPanel message={errorMessage} />
       ) : (

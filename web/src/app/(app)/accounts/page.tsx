@@ -83,7 +83,7 @@ export default async function AccountsPage({
   } catch (err) {
     console.error('[AccountsPage]', err);
     return (
-      <ContentStage className="space-y-4">
+      <ContentStage className="max-w-4xl space-y-4">
         <PageHeader
           title="Accounts"
           actions={<AccountFormSheet />}
@@ -102,9 +102,11 @@ export default async function AccountsPage({
   });
 
   return (
-    <ContentStage className="space-y-4">
+    <ContentStage className="max-w-4xl space-y-4">
       <PageHeader
         title="Accounts"
+        eyebrow="Portal access"
+        description="Manage RuPay portal connections and the cards linked for ordering."
         actions={<AccountFormSheet />}
       />
 

@@ -47,7 +47,7 @@ export const AccountSummaryTrigger = React.forwardRef<HTMLDivElement, AccountSum
           }
         }}
         className={cn(
-          'group flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          'group flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           isInactive
             ? 'opacity-70 hover:opacity-100 hover:bg-muted/30'
             : 'hover:bg-accent/40',
@@ -72,7 +72,7 @@ export const AccountSummaryTrigger = React.forwardRef<HTMLDivElement, AccountSum
           <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
             <p
               className={cn(
-                'truncate text-sm font-medium transition-colors',
+                'truncate font-display text-lg font-medium transition-colors',
                 isInactive
                   ? 'text-muted-foreground group-hover:text-foreground'
                   : 'text-foreground group-hover:text-primary',

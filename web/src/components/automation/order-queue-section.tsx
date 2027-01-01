@@ -146,11 +146,7 @@ export function OrderQueueSection({
     setSelectedCardId('all');
   };
 
-  // Default view is on a card basis: select the first card with benefits, or 'all'
-  const [selectedCardId, setSelectedCardId] = useState<string>(() => {
-    const firstWithBenefits = cardSummaries.find((c) => c.count > 0);
-    return firstWithBenefits?.id ?? cardSummaries[0]?.id ?? 'all';
-  });
+  const [selectedCardId, setSelectedCardId] = useState<string>('all');
 
   const activeAccounts = useMemo(() => accounts.filter((a) => a.active), [accounts]);
   const [selectedAccountId, setSelectedAccountId] = useState<string>('all');
@@ -383,7 +379,8 @@ export function OrderQueueSection({
   return (
     <div className="space-y-3">
       {/* Compact queue summary */}
-      <div className="flex items-center justify-end gap-2 flex-wrap">
+      <div className="flex items-baseline justify-between gap-2 flex-wrap">
+        <h2 className="font-display text-xl text-foreground">Order queue</h2>
         <span className="text-xs tabular-nums text-muted-foreground">
           {displayedItems.length} {displayedItems.length === 1 ? 'voucher' : 'vouchers'}
           {totalValue > 0 ? ` · ₹${Math.round(totalValue)} queued` : ''}

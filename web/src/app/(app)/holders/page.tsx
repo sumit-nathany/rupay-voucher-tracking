@@ -38,7 +38,7 @@ export default async function HoldersPage({
     unstable_rethrow(err);
     console.error('[holders] page load failed:', err);
     return (
-      <ContentStage>
+      <ContentStage className="max-w-4xl">
         <PageHeader
           title="Holders"
           actions={<HolderFormSheet />}
@@ -81,9 +81,11 @@ export default async function HoldersPage({
   });
 
   return (
-    <ContentStage>
+    <ContentStage className="max-w-4xl">
       <PageHeader
         title="Holders"
+        eyebrow="People"
+        description="Organize cards by the people who hold them."
         actions={<HolderFormSheet />}
       />
 

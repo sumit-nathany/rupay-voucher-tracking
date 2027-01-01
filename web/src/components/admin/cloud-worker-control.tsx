@@ -262,11 +262,11 @@ export function CloudWorkerControl({
       )}
 
       {/* Compact Scheduler & Controls Card */}
-      <div className="rounded-xl border border-border/80 bg-card px-4 py-3.5 sm:px-5 space-y-3">
+      <div className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-foreground">Cloud Scheduler</span>
+              <h2 className="text-base font-semibold tracking-tight text-foreground">Cloud Scheduler</h2>
               {isEnabled ? (
                 <Badge className="bg-primary/10 text-primary border-primary/25 py-0 text-[11px]">
                   <span className="h-1.5 w-1.5 rounded-full bg-primary" />
@@ -362,9 +362,9 @@ export function CloudWorkerControl({
       </div>
 
       {/* Recent Cloud Run Executions Table */}
-      <div className="rounded-xl border border-border/80 bg-card p-4 sm:p-5 space-y-3">
+      <div className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-foreground">Recent Cloud Run Executions</h3>
+          <h2 className="text-base font-semibold tracking-tight text-foreground">Recent Cloud Run Executions</h2>
           <div className="flex items-center gap-1">
             <Button variant="ghost" size="sm" asChild className="h-7 text-xs gap-1 px-2 text-primary hover:text-primary">
               <a href={cloudRunConsoleUrl} target="_blank" rel="noopener noreferrer">
@@ -386,9 +386,9 @@ export function CloudWorkerControl({
             No recent executions found.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border/60">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-muted/40 text-muted-foreground border-b border-border/60">
+          <div className="overflow-x-auto rounded-lg border border-border/60" role="region" aria-label="Recent executions, scroll horizontally for all columns" tabIndex={0}>
+            <table className="w-full min-w-[38rem] text-left text-xs">
+              <thead className="border-b border-border bg-muted/55 text-muted-foreground">
                 <tr>
                   <th className="py-2 px-3.5 font-medium">Execution</th>
                   <th className="py-2 px-3.5 font-medium">Status</th>

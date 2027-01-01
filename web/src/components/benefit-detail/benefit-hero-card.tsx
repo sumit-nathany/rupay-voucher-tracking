@@ -54,11 +54,11 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
   const benefitDisplayName = inst.benefitName || title || 'Benefit';
 
   return (
-    <div className="rounded-xl border border-border bg-secondary/45 p-4 space-y-3.5">
+    <div className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs">
       {/* Top Metrics Row */}
       <div className="flex items-start justify-between gap-3">
         <div>
-          <span className="text-xs font-medium text-muted-foreground">Value</span>
+          <span className="text-xs font-medium text-muted-foreground">Benefit value</span>
           <div className="flex items-baseline gap-2 mt-0.5">
             <p className="font-sans text-2xl font-semibold tracking-tight tabular-nums text-foreground">
               {formatMoney(inst.value ?? inst.cashValue)}
@@ -139,10 +139,9 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
 
       <div className="h-px bg-border/60" />
 
-      {/* Status Row */}
-      <div className="space-y-1.5">
-        <Label htmlFor={selectId} className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Status
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Label htmlFor={selectId} className="shrink-0 text-xs font-semibold text-foreground">
+          Update status
         </Label>
 
         <select
@@ -151,7 +150,7 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
           value={inst.orderStatus}
           onChange={(e) => void onStatusChange(e.target.value)}
           disabled={busy || kind === 'withdrawn'}
-          className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground shadow-xs outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-9 min-w-[12rem] flex-1 rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground shadow-xs outline-none transition-all hover:bg-muted/50 focus:border-primary/50 focus:ring-1 focus:ring-primary/20 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
         >
           {options.map((s) => {
             const needsCode = s === 'Coupon Received' && !inst.hasCode && inst.orderStatus !== 'Coupon Received';

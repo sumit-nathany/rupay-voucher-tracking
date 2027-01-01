@@ -131,7 +131,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
   return (
     <div className="space-y-8">
       {/* Top Profile Card */}
-      <Card className="border-border bg-card/60 backdrop-blur-xs">
+      <Card className="border-border bg-card shadow-xs">
         <CardHeader className="pb-4 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
           <div className="flex items-center gap-4">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary font-bold text-xl ring-1 ring-primary/20">
@@ -294,7 +294,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
 
       {/* Workspace Quick Resource Stats */}
       <div className="space-y-3">
-        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+        <h3 className="text-lg font-semibold tracking-tight text-foreground">
           Workspace Overview
         </h3>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -304,7 +304,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
           >
             <div className="space-y-0.5">
               <p className="text-xs font-medium text-muted-foreground">Saved Cards</p>
-              <p className="text-2xl font-bold text-foreground">{profile.stats.cardsCount}</p>
+              <p className="text-2xl font-semibold tabular-nums text-foreground">{profile.stats.cardsCount}</p>
             </div>
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
               <CreditCard className="h-5 w-5" />
@@ -317,7 +317,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
           >
             <div className="space-y-0.5">
               <p className="text-xs font-medium text-muted-foreground">Card Holders</p>
-              <p className="text-2xl font-bold text-foreground">{profile.stats.holdersCount}</p>
+              <p className="text-2xl font-semibold tabular-nums text-foreground">{profile.stats.holdersCount}</p>
             </div>
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
               <Users className="h-5 w-5" />
@@ -330,7 +330,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
           >
             <div className="space-y-0.5">
               <p className="text-xs font-medium text-muted-foreground">RuPay Logins</p>
-              <p className="text-2xl font-bold text-foreground">{profile.stats.accountsCount}</p>
+              <p className="text-2xl font-semibold tabular-nums text-foreground">{profile.stats.accountsCount}</p>
             </div>
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
               <KeyRound className="h-5 w-5" />
@@ -343,7 +343,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
           >
             <div className="space-y-0.5">
               <p className="text-xs font-medium text-muted-foreground">Tracked Benefits</p>
-              <p className="text-2xl font-bold text-foreground">{profile.stats.activeBenefitsCount}</p>
+              <p className="text-2xl font-semibold tabular-nums text-foreground">{profile.stats.activeBenefitsCount}</p>
             </div>
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
               <Gift className="h-5 w-5" />
@@ -353,7 +353,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
       </div>
 
       {/* Change Password Card */}
-      <Card>
+      <Card className="border-border bg-card shadow-xs">
         <CardHeader>
           <div className="flex items-center gap-2 text-primary">
             <Lock className="h-5 w-5" />

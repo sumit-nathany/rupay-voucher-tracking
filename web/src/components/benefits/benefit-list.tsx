@@ -93,7 +93,7 @@ const Row = memo(function Row({
         openDrawer();
       }}
       className={cn(
-        'w-full cursor-pointer px-4 py-2.5 text-left transition-colors duration-200 hover:bg-accent/80',
+        'w-full cursor-pointer px-4 py-2.5 text-left transition-colors duration-150 hover:bg-primary/[0.06] focus-within:bg-primary/[0.04]',
         'md:grid md:items-center md:gap-4',
         selected && 'bg-primary/[0.04]',
         muted && 'opacity-70',
@@ -141,7 +141,7 @@ const Row = memo(function Row({
                 key={col.id}
                 role="cell"
                 className={cn(
-                  'hidden min-w-0 truncate text-sm font-medium md:block',
+                  'hidden min-w-0 text-sm font-semibold md:block',
                   it.status === 'Withdrawn' && 'line-through decoration-muted-foreground/60',
                 )}
                 title={label}
@@ -150,10 +150,15 @@ const Row = memo(function Row({
                   type="button"
                   aria-label={accessibleRowName}
                   onClick={openDrawer}
-                  className="max-w-full truncate text-left hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                  className="block max-w-full truncate rounded text-left hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {label}
                 </button>
+                {it.benefitProvider && it.benefitProvider !== label && (
+                  <span className="block truncate text-xs font-normal text-muted-foreground" title={it.benefitProvider}>
+                    {it.benefitProvider}
+                  </span>
+                )}
               </div>
             );
 
@@ -162,10 +167,13 @@ const Row = memo(function Row({
               <div
                 key={col.id}
                 role="cell"
-                className="hidden min-w-0 truncate text-sm text-muted-foreground md:block"
+                className="hidden min-w-0 text-sm md:block"
                 title={[cardLabel, it.portalAccountLabel, it.rupayBookingId ? `Booking: ${it.rupayBookingId}` : null].filter(Boolean).join(' · ')}
               >
-                <span>{cardLabel}</span>
+                <span className="block truncate font-medium text-foreground">{it.holderName || 'Cardholder'}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {it.cardName}{it.cardLastDigits ? ` ·· ${it.cardLastDigits}` : ''}
+                </span>
               </div>
             );
 
@@ -294,11 +302,11 @@ const Row = memo(function Row({
                 it.status === 'Withdrawn' && 'line-through decoration-muted-foreground/60',
               )}
             >
-              <span className="text-muted-foreground">{it.benefitType}: </span>
               {label}
             </span>
             <span className="shrink-0 text-sm font-medium tabular-nums">{formatINR(it.value)}</span>
           </div>
+          <div className="text-xs text-muted-foreground">{it.benefitType}{it.benefitProvider ? ` · ${it.benefitProvider}` : ''}</div>
           <div className="text-xs text-muted-foreground">
             {cardLabel}
             {it.portalAccountLabel ? ` · ${it.portalAccountLabel}` : ''}
@@ -570,7 +578,7 @@ export function BenefitList({
           const allGroupSelected = g.items.length > 0 && g.items.every((it) => selectedIds.has(it.id));
           return (
             <section key={g.key} aria-labelledby={`g-${g.key}`}>
-              <div className="mb-2 flex items-center justify-between gap-3 border-b border-border/60 pb-1.5">
+              <div className="mb-2 flex items-center justify-between gap-3 pb-1">
                 <h2 id={`g-${g.key}`} className="text-base font-semibold tracking-tight text-foreground sm:text-lg">
                   {g.title}
                 </h2>
@@ -579,7 +587,7 @@ export function BenefitList({
                 </span>
               </div>
               <div
-                className="panel overflow-x-auto"
+                className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs"
                 role="table"
                 aria-labelledby={`g-${g.key}`}
                 aria-describedby={captionId}
@@ -587,7 +595,7 @@ export function BenefitList({
                 <div role="rowgroup" className="hidden md:block">
                   <div
                     role="row"
-                    className="grid items-center gap-4 border-b border-border/80 bg-muted/40 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:min-w-[var(--benefits-min-w)]"
+                    className="grid items-center gap-4 border-b border-border bg-muted/55 px-4 py-2.5 text-xs font-semibold text-muted-foreground md:min-w-[var(--benefits-min-w)]"
                     style={
                       {
                         gridTemplateColumns: gridTemplate,

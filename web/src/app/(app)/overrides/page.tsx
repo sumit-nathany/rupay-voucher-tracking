@@ -66,7 +66,11 @@ export default async function OverridesPage({
     console.error('[overrides] page load failed:', err);
     return (
       <ContentStage className="space-y-4">
-        <PageHeader title="Overrides & Valuations" />
+        <PageHeader
+          eyebrow="Personal ledger"
+          title="Overrides & Valuations"
+          description="Manage your workspace’s benefit values and card-specific changes to the shared catalog."
+        />
         <ErrorPanel message={sanitizeErrorMessage(err, 'Could not load overrides and valuations.')} />
       </ContentStage>
     );
@@ -127,7 +131,11 @@ export default async function OverridesPage({
 
   return (
     <ContentStage className="space-y-4">
-      <PageHeader title="Overrides & Valuations" />
+      <PageHeader
+        eyebrow="Personal ledger"
+        title="Overrides & Valuations"
+        description="Manage your workspace’s benefit values and card-specific changes to the shared catalog."
+      />
 
       {(hasAnyItem || q || statusFilter !== 'all' || cardFilter) && (
         <ListSearchBar
@@ -182,19 +190,19 @@ export default async function OverridesPage({
 
                 return (
                   <li key={v.id}>
-                    <Card className="hover:border-border transition-colors h-full">
+                    <Card className="h-full rounded-2xl border-border bg-card shadow-2xs">
                       <CardContent className="flex flex-col justify-between gap-4 p-5 h-full">
-                        <div className="min-w-0 space-y-2">
+                        <div className="min-w-0 space-y-3">
                           <div className="flex items-center justify-between gap-2">
                             <Badge variant="default" className="font-normal text-xs">
                               Custom Valuation
                             </Badge>
-                            <span className="text-base font-semibold text-foreground">
+                            <span className="font-display text-xl text-primary tabular-nums">
                               ₹{v.customValue.toFixed(2)}
                             </span>
                           </div>
                           <div>
-                            <p className="font-medium text-base text-foreground break-words">{v.benefitName}</p>
+                            <p className="font-display text-xl leading-tight text-foreground break-words">{v.benefitName}</p>
                             <p className="text-xs text-muted-foreground mt-0.5">
                               {[v.benefitType ?? info?.benefitType, v.benefitProvider ?? info?.benefitProvider]
                                 .filter(Boolean)
@@ -244,22 +252,22 @@ export default async function OverridesPage({
                 const title = isAdd ? (o.exactBenefit ?? 'Added benefit') : 'Hidden catalog benefit';
                 return (
                   <li key={o.id}>
-                    <Card className="hover:border-border transition-colors h-full">
+                    <Card className="h-full rounded-2xl border-border bg-card shadow-2xs">
                       <CardContent className="flex flex-col justify-between gap-4 p-5 h-full">
-                        <div className="min-w-0 space-y-2">
+                        <div className="min-w-0 space-y-3">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-1.5">
                               <Badge variant={isAdd ? 'default' : 'outline'}>{isAdd ? 'Added' : 'Suppressed'}</Badge>
                               <Badge variant={o.active ? 'success' : 'secondary'}>{o.active ? 'On' : 'Off'}</Badge>
                             </div>
                             {isAdd && o.defaultCashValue ? (
-                              <span className="text-sm font-semibold text-foreground">
+                              <span className="font-display text-lg text-primary tabular-nums">
                                 ₹{o.defaultCashValue}
                               </span>
                             ) : null}
                           </div>
                           <div>
-                            <p className="font-medium text-base text-foreground break-words">{title}</p>
+                            <p className="font-display text-xl leading-tight text-foreground break-words">{title}</p>
                             <p className="text-xs text-muted-foreground mt-0.5">
                               {cardName.get(o.cardId) ?? 'Unknown card'}
                               {isAdd &&

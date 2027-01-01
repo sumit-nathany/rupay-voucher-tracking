@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Pencil, Plus, Lock } from 'lucide-react';
+import { ChevronDown, Pencil, Plus, Lock } from 'lucide-react';
 import { createCard, updateCard } from '@/actions/cards';
 import { createHolder } from '@/actions/holders';
 import { Button } from '@/components/ui/button';
@@ -363,16 +363,14 @@ function CardFormBody({
         </div>
       </Field>
 
-      <div className="rounded-xl border border-border/70 bg-muted/20 p-3.5 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-            <Lock className="h-3.5 w-3.5 text-primary dark:text-primary" />
-            Full Card Details (Optional, for Automation)
-          </div>
-          <span className="text-[10px] text-muted-foreground font-mono">AES-256-GCM Encrypted</span>
-        </div>
-        <p className="text-[11px] text-muted-foreground leading-relaxed">
-          Stored securely for automated RuPay voucher checkout. Never exposed in plain text.
+      <details className="group rounded-xl border border-border/70 bg-muted/20 p-3.5">
+        <summary className="flex cursor-pointer items-center gap-2 rounded-md text-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Lock className="h-4 w-4 text-primary" aria-hidden />
+          Optional checkout details
+          <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <p className="mt-3 text-xs text-muted-foreground leading-relaxed">
+          Add encrypted card details for automated RuPay voucher checkout. Details entered here are included when you save, even if this section is closed.
         </p>
 
         <div className="space-y-2.5 pt-1">
@@ -380,6 +378,11 @@ function CardFormBody({
             <Label htmlFor="full-card-number" className="text-[11px]">16-Digit Card Number</Label>
             <Input
               id="full-card-number"
+              inputMode="numeric"
+              autoComplete="off"
+              data-bwignore="true"
+              data-1p-ignore="true"
+              data-lpignore="true"
               placeholder="•••• •••• •••• ••••"
               maxLength={19}
               className="h-8 text-xs font-mono"
@@ -441,7 +444,7 @@ function CardFormBody({
             />
           </div>
         </div>
-      </div>
+      </details>
 
       <Field id="card-digits" label="Last 4 digits" hint="Enter the last 4 digits of the card number.">
         <Input

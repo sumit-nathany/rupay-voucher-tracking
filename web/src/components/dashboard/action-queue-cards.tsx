@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Clock, Package, Ticket } from 'lucide-react';
+import { ArrowUpRight, Clock, Package, Ticket } from 'lucide-react';
 import type { DashboardSummary } from '@/domain/instance-queries';
 import type { ViewedPeriod } from '@/lib/periods';
 import { cn } from '@/lib/utils';
@@ -14,8 +14,8 @@ const CARDS = [
     countKey: 'needOrderCount' as const,
     title: 'Needs ordering',
     icon: Package,
-    iconClass: 'text-destructive',
-    badgeClass: 'bg-destructive/10 text-destructive',
+    iconClass: 'text-primary',
+    badgeClass: 'bg-primary/10 text-primary',
   },
   {
     key: 'awaitingCoupon' as const,
@@ -39,7 +39,7 @@ const CARDS = [
 
 export function ActionQueueCards({ view, s }: { view: ViewedPeriod; s: DashboardSummary }) {
   return (
-    <section aria-label="Action queue" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <section aria-label="Action queue" className="grid gap-3 md:grid-cols-3">
       {CARDS.map((c) => {
         const value = s.actionValues[c.key];
         const count = s.actionValues[c.countKey];
@@ -52,19 +52,25 @@ export function ActionQueueCards({ view, s }: { view: ViewedPeriod; s: Dashboard
           <Link
             key={c.key}
             href={href}
-            className="panel group flex cursor-pointer items-center justify-between gap-3 px-4 py-3.5 transition-all hover:border-foreground/20 hover:bg-muted/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(
+              "group flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-5 transition-colors hover:border-primary/45 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              c.key === 'needOrder' && "border-primary/30 bg-primary/5",
+            )}
           >
-            <div className="min-w-0 space-y-1">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <Icon className={cn('h-3.5 w-3.5 shrink-0', c.iconClass)} aria-hidden />
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <span className={cn('flex h-8 w-8 items-center justify-center rounded-lg', c.badgeClass)}>
+                  <Icon className={cn('h-4 w-4 shrink-0', c.iconClass)} aria-hidden />
+                </span>
                 {c.title}
               </span>
-              <div className="flex items-baseline gap-2">
-                <p className="font-semibold tracking-tight text-2xl tabular-nums text-foreground">{formatINR(value)}</p>
-                <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums', c.badgeClass)}>
-                  {count}
-                </span>
-              </div>
+              <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" aria-hidden />
+            </div>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <p className="text-2xl font-semibold tracking-tight tabular-nums text-foreground">{formatINR(value)}</p>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {count} {count === 1 ? 'benefit' : 'benefits'}
+              </span>
             </div>
           </Link>
         );

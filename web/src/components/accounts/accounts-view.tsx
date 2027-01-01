@@ -70,7 +70,7 @@ export function AccountsView({
           <>
             <section className="space-y-2">
               <div className="flex items-center gap-2">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <h2 className="font-display text-xl font-medium text-foreground">
                   Active
                 </h2>
                 <span className="text-xs tabular-nums text-muted-foreground/75">{activeAccounts.length}</span>
@@ -87,7 +87,7 @@ export function AccountsView({
 
             <section className="space-y-2">
               <div className="flex items-center gap-2">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <h2 className="font-display text-xl font-medium text-foreground">
                   Inactive
                 </h2>
                 <span className="text-xs tabular-nums text-muted-foreground/75">{inactiveAccounts.length}</span>

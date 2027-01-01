@@ -34,7 +34,16 @@ export async function ActionQueueSection({ view }: { view: ViewedPeriod }) {
     if (s.isDeskEmpty) {
       return <WelcomeOnboardingCard />;
     }
-    return <ActionQueueCards view={view} s={s as unknown as DashboardSummary} />;
+    return (
+      <>
+        <div className="space-y-1 border-b border-border pb-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Your ledger</p>
+          <h2 className="font-display text-2xl font-medium tracking-tight text-foreground">Daily briefing</h2>
+          <p className="text-sm text-muted-foreground">Review benefits to order and coupons ready to use.</p>
+        </div>
+        <ActionQueueCards view={view} s={s as unknown as DashboardSummary} />
+      </>
+    );
   } catch (e) {
     console.error('[ActionQueueSection] failed:', e);
     unstable_rethrow(e);
@@ -114,5 +123,21 @@ export async function LifetimeSectionContainer({ today, view }: { today?: string
     unstable_rethrow(e);
     const msg = e instanceof Error ? e.message : String(e);
     return <ErrorPanel message={`Lifetime summary could not be loaded: ${msg}`} />;
+  }
+}
+
+export async function LedgerHeading() {
+  try {
+    if (await getIsDeskEmpty()) return null;
+    return (
+      <div className="space-y-1 border-b border-border pb-3">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Value &amp; activity</p>
+        <h2 className="font-display text-2xl font-medium tracking-tight text-foreground">Ledger overview</h2>
+      </div>
+    );
+  } catch (e) {
+    console.error('[LedgerHeading] failed:', e);
+    unstable_rethrow(e);
+    return <ErrorPanel message="Ledger overview could not be loaded." />;
   }
 }
