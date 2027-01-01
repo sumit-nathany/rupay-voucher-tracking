@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { NavigationProgressProvider } from '@/components/layout/navigation-progress';
 import { AttentionBell } from '@/components/layout/attention-bell';
+import { ThemeSelect } from '@/components/layout/theme-select';
 import type { AttentionBucketCounts } from '@/domain/instance-queries';
 import { BrandMark } from './brand-mark';
 import { NavLinks } from './nav-links';
@@ -108,6 +109,7 @@ export function AppShell({
             </Link>
           )}
 
+          {user && <ThemeSelect />}
           <form action={signOut}>
             <Button
               type="submit"
@@ -204,6 +206,7 @@ export function AppShell({
                       <User className="h-3.5 w-3.5" />
                       <span>Profile & settings</span>
                     </Link>
+                    <ThemeSelect />
                     <form action={signOut}>
                       <button
                         type="submit"
@@ -265,6 +268,7 @@ export function AppShell({
                 </Link>
               )}
 
+              {user && <ThemeSelect />}
               <form action={signOut}>
                 <Button
                   type="submit"
