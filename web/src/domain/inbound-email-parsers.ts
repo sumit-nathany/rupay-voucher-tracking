@@ -316,6 +316,10 @@ function splitBenefitMerchant(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
+  // Reject forwarded email headers (e.g., "To: <user@example.com>") or email addresses.
+  if (/^(?:from|to|cc|bcc|subject|date|reply-to)\s*:/i.test(trimmed) || trimmed.includes('@')) {
+    return undefined;
+  }
   const left = trimmed.split(/\s*[–—]\s*|\s+-\s+/)[0]?.trim();
   return left || undefined;
 }

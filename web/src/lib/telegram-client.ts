@@ -81,6 +81,7 @@ export interface TelegramDigestOptions {
 export interface TelegramVoucherAutoUpdatedOptions {
   chatId: string;
   merchant: string;
+  bookingId?: string | null;
   cardLabel?: string;
   cardLast4?: string;
   cashValue?: number | string | null;
@@ -186,6 +187,10 @@ export function formatVoucherAutoUpdatedMarkdown(options: TelegramVoucherAutoUpd
 
   const lines: string[] = [header, '', `• *Merchant:* ${escapeTelegramMarkdown(options.merchant)}`];
 
+  if (options.bookingId) {
+    lines.push(`• *Order ID:* ${escapeTelegramMarkdown(options.bookingId)}`);
+  }
+
   if (options.cardLabel && options.cardLast4) {
     lines.push(`• *Card:* ${escapeTelegramMarkdown(options.cardLabel)} (•••• ${escapeTelegramMarkdown(options.cardLast4)})`);
   } else if (options.cardLabel) {
@@ -205,11 +210,8 @@ export function formatVoucherAutoUpdatedMarkdown(options: TelegramVoucherAutoUpd
   lines.push(`• *Status:* ${escapeTelegramMarkdown(options.orderStatus)}`);
   lines.push('');
 
-  if (options.appUrl) {
-    lines.push(`👉 View: ${options.appUrl.replace(/\/+$/, '')}${targetPath}`);
-  } else {
-    lines.push(`👉 Open *${targetPath}* to view details.`);
-  }
+  const baseUrl = (options.appUrl || 'https://cardperks.in').replace(/\/+$/, '');
+  lines.push(`👉 View: ${baseUrl}${targetPath}`);
 
   return lines.join('\n');
 }

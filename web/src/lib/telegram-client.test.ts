@@ -263,20 +263,20 @@ describe('telegram client service', () => {
     const msg = formatVoucherAutoUpdatedMarkdown(unsafeInput);
 
     expect(msg).toContain('Swiggy');
+    expect(msg).toContain('• *Order ID:* RUPS-88776655');
     expect(msg).toContain('•••• 9876');
     expect(msg).toContain('Ordered but Coupon not received');
     expect(msg).toContain('https://tracker.example.com/benefits');
     expect(msg).not.toContain('₹');
     expect(msg).not.toContain('SECRET-CODE-9999');
     expect(msg).not.toContain('123456');
-    expect(msg).not.toContain('RUPS-88776655');
 
     const fallbackMsg = formatVoucherAutoUpdatedMarkdown({
       chatId: '987654321',
       merchant: 'Myntra',
       orderStatus: 'Coupon Received',
     });
-    expect(fallbackMsg).toContain('/coupons');
+    expect(fallbackMsg).toContain('https://cardperks.in/coupons');
   });
 
   it('formatInboundReviewMarkdown formats metadata and /inbox link without leaking secrets', () => {

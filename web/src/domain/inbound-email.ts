@@ -1443,6 +1443,7 @@ export async function processInboundEmail(
         const tgRes = await telegram.sendVoucherAutoUpdated({
           chatId,
           merchant: parsed.merchant ?? candidate.merchantLabel ?? 'RuPay Voucher',
+          bookingId: parsed.bookingId ?? null,
           cardLabel: candidate.cardLabel,
           cardLast4: candidate.cardLast4,
           cashValue: parsed.cashValue ?? candidate.cashValue,
