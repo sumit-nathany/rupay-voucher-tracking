@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpDown, ChevronDown, CreditCard, KeyRound, Layers, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, CreditCard, KeyRound, Layers, SlidersHorizontal, Store, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,18 +29,27 @@ export interface QueueCategorySummary {
   cardCount: number;
 }
 
+export interface QueueMerchantSummary {
+  name: string;
+  count: number;
+}
+
 export interface OrderQueueFiltersProps {
   items: QueueItemView[];
   categories: QueueCategorySummary[];
+  merchants: QueueMerchantSummary[];
   cardSummaries: QueueCardSummary[];
   cardsForCategory: QueueCardSummary[];
   activeAccounts: PortalAccountView[];
   selectedCategory: string;
+  selectedMerchant: string;
   selectedCardId: string;
   selectedAccountId: string;
   activeCardSummary: QueueCardSummary | null;
+  sortStrategy: 'nearest_expiring' | 'highest_value';
   isPending: boolean;
   onCategoryChange: (value: string) => void;
+  onMerchantChange: (value: string) => void;
   onCardChange: (value: string) => void;
   onAccountChange: (value: string) => void;
   onClearFilters: () => void;
@@ -50,21 +59,29 @@ export interface OrderQueueFiltersProps {
 export function OrderQueueFilters({
   items,
   categories,
+  merchants,
   cardSummaries,
   cardsForCategory,
   activeAccounts,
   selectedCategory,
+  selectedMerchant,
   selectedCardId,
   selectedAccountId,
   activeCardSummary,
+  sortStrategy,
   isPending,
   onCategoryChange,
+  onMerchantChange,
   onCardChange,
   onAccountChange,
   onClearFilters,
   onAutoSort,
 }: OrderQueueFiltersProps) {
-  const activeFilterCount = Number(selectedCategory !== 'all') + Number(selectedCardId !== 'all') + Number(selectedAccountId !== 'all');
+  const activeFilterCount =
+    Number(selectedCategory !== 'all') +
+    Number(selectedMerchant !== 'all') +
+    Number(selectedCardId !== 'all') +
+    Number(selectedAccountId !== 'all');
   return (
     <>
       {/* 2. Dedicated Filter & Sort Toolbar */}
@@ -104,6 +121,36 @@ export function OrderQueueFilters({
                 <SelectItem key={cat.name} value={cat.name} className="text-xs">
                   {cat.name} ({cat.count} {cat.count === 1 ? 'voucher' : 'vouchers'} · {cat.cardCount}{' '}
                   {cat.cardCount === 1 ? 'card' : 'cards'})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Merchant Filter */}
+          <Select
+            value={selectedMerchant}
+            onValueChange={onMerchantChange}
+            disabled={isPending}
+          >
+            <SelectTrigger
+              aria-label="Filter by merchant"
+              className={cn(
+                'h-8 text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer',
+                selectedMerchant !== 'all'
+                  ? 'border-primary/50 bg-primary/5 text-primary font-semibold'
+                  : 'text-foreground',
+              )}
+            >
+              <Store className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <SelectValue placeholder="All Merchants" />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl">
+              <SelectItem value="all" className="text-xs">
+                All Merchants ({items.length})
+              </SelectItem>
+              {merchants.map((m) => (
+                <SelectItem key={m.name} value={m.name} className="text-xs">
+                  {m.name} ({m.count})
                 </SelectItem>
               ))}
             </SelectContent>
@@ -182,7 +229,7 @@ export function OrderQueueFilters({
           </Select>
 
           {/* Reset Filters (when any filter is active) */}
-          {(selectedCategory !== 'all' || selectedCardId !== 'all' || selectedAccountId !== 'all') && (
+          {(selectedCategory !== 'all' || selectedMerchant !== 'all' || selectedCardId !== 'all' || selectedAccountId !== 'all') && (
             <Button
               variant="ghost"
               size="sm"
@@ -197,16 +244,19 @@ export function OrderQueueFilters({
         </div>
         </details>
 
-        {/* Right: Sort */}
+        {/* Right: Order Priority */}
         <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+          <span className="text-xs font-medium text-muted-foreground hidden sm:inline">
+            Order priority:
+          </span>
           <Select
-            defaultValue="nearest_expiring"
+            value={sortStrategy}
             onValueChange={(v) => onAutoSort(v as 'nearest_expiring' | 'highest_value')}
             disabled={isPending}
           >
-            <SelectTrigger aria-label="Sort queue" className="h-10 min-w-[175px] text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer">
+            <SelectTrigger aria-label="Order priority" className="h-10 min-w-[185px] text-xs font-medium rounded-lg gap-2 border-border/80 bg-card shadow-2xs hover:bg-accent/50 cursor-pointer">
               <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-              <SelectValue placeholder="Sort..." />
+              <SelectValue placeholder="Order priority..." />
             </SelectTrigger>
             <SelectContent className="rounded-xl">
               <SelectItem value="nearest_expiring" className="text-xs">

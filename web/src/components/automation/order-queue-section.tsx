@@ -3,6 +3,7 @@
 import { useState, useTransition, useMemo, useEffect } from 'react';
 import {
   AlertCircle,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   CreditCard,
@@ -26,10 +27,19 @@ import {
   OrderQueueFilters,
   type QueueCardSummary,
   type QueueCategorySummary,
+  type QueueMerchantSummary,
 } from './order-queue-filters';
 import { OrderQueueItemCard } from './order-queue-item-card';
 
 const DEFAULT_PAGE_SIZE = 12;
+
+function getItemMerchant(item: QueueItemView): string {
+  if (item.chosenOptionId) {
+    const opt = item.availableOptions.find((o) => o.id === item.chosenOptionId);
+    if (opt?.provider) return opt.provider;
+  }
+  return item.benefitProvider || 'Other';
+}
 
 export interface OrderQueueSectionProps {
   initialQueue: QueueItemView[];
@@ -44,6 +54,8 @@ export function OrderQueueSection({
 }: OrderQueueSectionProps) {
   const [items, setItems] = useState<QueueItemView[]>(initialQueue);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [orderNotice, setOrderNotice] = useState<string | null>(null);
+  const [sortStrategy, setSortStrategy] = useState<'nearest_expiring' | 'highest_value'>('nearest_expiring');
 
   // Compile unique cards from queue items and available cards
   const cardSummaries = useMemo(() => {
@@ -108,6 +120,25 @@ export function OrderQueueSection({
   }, [items]);
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedMerchant, setSelectedMerchant] = useState<string>('all');
+
+  // Compile unique merchants from queue items
+  const merchants = useMemo(() => {
+    const merchantMap = new Map<string, { name: string; count: number }>();
+    for (const item of items) {
+      const m = getItemMerchant(item);
+      const key = m.toLowerCase();
+      const existing = merchantMap.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        merchantMap.set(key, { name: m, count: 1 });
+      }
+    }
+    return Array.from(merchantMap.values())
+      .map(({ name, count }): QueueMerchantSummary => ({ name, count }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [items]);
 
   // Cards that have pending benefits in the selected category
   const cardsForCategory = useMemo(() => {
@@ -159,7 +190,7 @@ export function OrderQueueSection({
 
   useEffect(() => {
     setVisibleCount(DEFAULT_PAGE_SIZE);
-  }, [selectedCategory, selectedCardId, selectedAccountId]);
+  }, [selectedCategory, selectedMerchant, selectedCardId, selectedAccountId]);
 
   // If selected card is no longer valid, fallback
   useEffect(() => {
@@ -176,12 +207,17 @@ export function OrderQueueSection({
     }
   }, [activeAccounts, selectedAccountId]);
 
-  // Filter items based on selected Category, Card (primary), and RuPay account (secondary)
+  // Filter items based on selected Category, Merchant, Card (primary), and RuPay account (secondary)
   const displayedItems = useMemo(() => {
     let result = items;
     if (selectedCategory !== 'all') {
       result = result.filter(
         (i) => (i.benefitType || 'Other').toLowerCase() === selectedCategory.toLowerCase(),
+      );
+    }
+    if (selectedMerchant !== 'all') {
+      result = result.filter(
+        (i) => getItemMerchant(i).toLowerCase() === selectedMerchant.toLowerCase(),
       );
     }
     if (selectedCardId !== 'all') {
@@ -195,7 +231,7 @@ export function OrderQueueSection({
       );
     }
     return result;
-  }, [items, selectedCategory, selectedCardId, selectedAccountId]);
+  }, [items, selectedCategory, selectedMerchant, selectedCardId, selectedAccountId]);
 
   const activeCardSummary = useMemo(() => {
     if (selectedCardId === 'all') return null;
@@ -209,14 +245,21 @@ export function OrderQueueSection({
 
   const handleAutoSort = (strategy: 'nearest_expiring' | 'highest_value') => {
     setActionError(null);
+    setOrderNotice(null);
+    setSortStrategy(strategy);
+    const label =
+      strategy === 'nearest_expiring' ? 'Nearest Expiry First' : 'Highest Value First';
     startTransition(async () => {
       try {
         // Auto-sort operates on the global queue and returns the sorted list directly
         const fresh = await populateAndSortQueueAction({ strategy });
         setItems(fresh);
+        setOrderNotice(
+          `Order priority updated: all ${fresh.length} queued benefits are now saved and will be ordered by ${label}.`,
+        );
       } catch (err) {
         console.error('Failed to sort queue:', err);
-        setActionError(messageFor(err, 'Failed to sort the ordering queue. Please try again.'));
+        setActionError(messageFor(err, 'Failed to reorder the ordering queue. Please try again.'));
       }
     });
   };
@@ -407,22 +450,47 @@ export function OrderQueueSection({
         </div>
       )}
 
+      {orderNotice && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-3.5 py-2.5 text-xs text-foreground"
+        >
+          <span className="flex items-center gap-2 font-medium">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+            {orderNotice}
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss confirmation"
+            onClick={() => setOrderNotice(null)}
+            className="rounded p-0.5 text-muted-foreground hover:bg-primary/10 hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        </div>
+      )}
+
       <OrderQueueFilters
         items={items}
         categories={categories}
+        merchants={merchants}
         cardSummaries={cardSummaries}
         cardsForCategory={cardsForCategory}
         activeAccounts={activeAccounts}
         selectedCategory={selectedCategory}
+        selectedMerchant={selectedMerchant}
         selectedCardId={selectedCardId}
         selectedAccountId={selectedAccountId}
         activeCardSummary={activeCardSummary}
+        sortStrategy={sortStrategy}
         isPending={isPending}
         onCategoryChange={handleCategoryChange}
+        onMerchantChange={setSelectedMerchant}
         onCardChange={setSelectedCardId}
         onAccountChange={setSelectedAccountId}
         onClearFilters={() => {
           setSelectedCategory('all');
+          setSelectedMerchant('all');
           setSelectedCardId('all');
           setSelectedAccountId('all');
         }}
