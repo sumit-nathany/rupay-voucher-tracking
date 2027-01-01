@@ -39,7 +39,7 @@ export function PortalAccountsSection({
   ).length;
 
   return (
-    <div className="rounded-2xl border border-border/70 bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between h-full space-y-4">
+    <div className="space-y-4 rounded-2xl border border-border/70 bg-card p-5 shadow-xs sm:p-6">
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -85,7 +85,7 @@ export function PortalAccountsSection({
 
         {/* Accounts List with Quick Pause/Resume Toggle */}
         {activeEcosystemAccounts.length > 0 && (
-          <div className="space-y-2 pt-1 max-h-60 overflow-y-auto pr-1">
+          <div className="max-h-96 space-y-2 overflow-y-auto pt-1 pr-1">
             {activeEcosystemAccounts.map((acc) => {
               const isPaused = !acc.automationEnabled;
               const isNeedsAttention = acc.status === 'needs_attention';

@@ -118,17 +118,12 @@ export function AutomationDashboard({
         </TabsContent>
 
         <TabsContent value="setup" className="focus-visible:outline-none">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch max-w-5xl">
-            <div className="md:col-span-5 lg:col-span-4 flex flex-col">
-              <PortalAccountsSection accounts={accounts} />
-            </div>
-
-            <div className="md:col-span-7 lg:col-span-8 flex flex-col">
-              <OtpChannelsSection
-                whatsappPhoneNumber={whatsappPhoneNumber}
-                telegramChatId={telegramChatId}
-              />
-            </div>
+          <div className="grid max-w-5xl grid-cols-1 items-start gap-5 md:grid-cols-2">
+            <PortalAccountsSection accounts={accounts} />
+            <OtpChannelsSection
+              whatsappPhoneNumber={whatsappPhoneNumber}
+              telegramChatId={telegramChatId}
+            />
           </div>
         </TabsContent>
       </Tabs>

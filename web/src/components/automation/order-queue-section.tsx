@@ -146,11 +146,7 @@ export function OrderQueueSection({
     setSelectedCardId('all');
   };
 
-  // Default view is on a card basis: select the first card with benefits, or 'all'
-  const [selectedCardId, setSelectedCardId] = useState<string>(() => {
-    const firstWithBenefits = cardSummaries.find((c) => c.count > 0);
-    return firstWithBenefits?.id ?? cardSummaries[0]?.id ?? 'all';
-  });
+  const [selectedCardId, setSelectedCardId] = useState<string>('all');
 
   const activeAccounts = useMemo(() => accounts.filter((a) => a.active), [accounts]);
   const [selectedAccountId, setSelectedAccountId] = useState<string>('all');

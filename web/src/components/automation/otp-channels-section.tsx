@@ -111,11 +111,11 @@ export function OtpChannelsSection({
   }
 
   return (
-    <div className="flex flex-col h-full space-y-4">
-      <div className="rounded-2xl border border-border/70 bg-card p-5 sm:p-6 shadow-xs flex flex-col justify-between h-full space-y-4">
+    <div className="min-w-0 space-y-4">
+      <div className="space-y-5 rounded-2xl border border-border/70 bg-card p-5 shadow-xs sm:p-6">
       {/* Header row */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-500/10 text-sky-500">
             <Send className="h-4 w-4" />
           </div>
@@ -140,7 +140,7 @@ export function OtpChannelsSection({
       </div>
 
         {/* Quick setup hint */}
-        <div className="rounded-xl border border-border/60 bg-muted/40 px-3.5 py-2 text-xs text-muted-foreground flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3">
+        <div className="flex flex-col gap-2 rounded-xl border border-border/60 bg-muted/40 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
           <span className="flex items-center gap-1.5 flex-wrap">
             <span>1. Message</span>
             <a
@@ -159,8 +159,9 @@ export function OtpChannelsSection({
 
         {/* Form: Unified input + actions in one clean row */}
         <form onSubmit={handleSaveTelegram} className="space-y-2.5">
-          <div className="flex flex-col sm:flex-row gap-2">
-            <div className="relative flex-1">
+          <Label htmlFor="telegram-chat-id" className="text-xs font-medium">Telegram Chat ID</Label>
+          <div className="flex flex-col gap-2 lg:flex-row">
+            <div className="relative min-w-0 flex-1">
               <Input
                 id="telegram-chat-id"
                 type="text"

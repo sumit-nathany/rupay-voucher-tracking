@@ -147,7 +147,8 @@ export function OrderQueueItemCard({
   const isUrgent = item.daysRemaining <= 7;
   const hasOptions = item.availableOptions.length > 0;
   const optionNeeded = hasOptions && !item.chosenOptionId;
-  const [expanded, setExpanded] = useState(optionNeeded && item.enabled);
+  const needsCategory = /^any one of\b/i.test(item.exactBenefit.trim()) && Boolean(item.benefitType?.trim());
+  const [expanded, setExpanded] = useState(false);
 
   // Mapped accounts for this card
   const mappedAccounts = (item.suggestedAccounts || []).filter((a) => a.isMapped);
@@ -162,7 +163,9 @@ export function OrderQueueItemCard({
       mappedAccounts.find((a) => a.isEligible) ||
       null;
 
-  const activeStatusBadge = renderActiveStatusBadge(item, activeAccount);
+  // If no account is eligible, show the mapped account's reason rather than
+  // suggesting that no mapping exists.
+  const activeStatusBadge = renderActiveStatusBadge(item, activeAccount ?? mappedAccounts[0] ?? null);
 
   return (
     <div
@@ -232,6 +235,7 @@ export function OrderQueueItemCard({
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-display text-lg text-foreground break-words">
+                {needsCategory && <>{item.benefitType} · </>}
                 {item.benefitProvider
                   ? `${item.benefitProvider} - ${item.exactBenefit}`
                   : item.exactBenefit}
@@ -260,6 +264,9 @@ export function OrderQueueItemCard({
                 <Calendar className="h-3 w-3" />
                 <span>{item.orderDeadline} ({item.daysRemaining}d)</span>
               </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span>Account:</span> {activeStatusBadge}
+              </span>
             </div>
           </div>
         </div>
@@ -274,7 +281,7 @@ export function OrderQueueItemCard({
             aria-expanded={expanded}
             className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
           >
-            <span className="hidden sm:inline">{expanded ? 'Hide' : 'Options'}</span>
+            <span>{expanded ? 'Hide' : optionNeeded ? 'Choose offer' : 'Options'}</span>
             <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-180')} />
           </Button>
           <button
@@ -364,7 +371,6 @@ export function OrderQueueItemCard({
                 );
               })}
             </select>
-            {activeStatusBadge}
             {mappedAccounts.length > 1 && (
               <span className="text-[11px] text-muted-foreground/75">
                 {mappedAccounts.length} mapped
