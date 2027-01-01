@@ -170,6 +170,7 @@ const worker = {
     const maxBytes = parseMaxEmailBytes(env.MAX_EMAIL_BYTES);
 
     if (message.rawSize > maxBytes) {
+      console.warn(`Inbound email rejected: message too large (bytes=${message.rawSize}, max=${maxBytes})`);
       message.setReject('Message too large');
       return;
     }
@@ -179,6 +180,7 @@ const worker = {
       rawBytes = await readStreamWithLimit(message.raw, maxBytes);
     } catch (error) {
       if (error instanceof EmailTooLargeError) {
+        console.warn(`Inbound email rejected: stream exceeded max (max=${maxBytes})`);
         message.setReject('Message too large');
         return;
       }
@@ -211,11 +213,29 @@ const worker = {
     });
 
     if (response.ok) {
+      let summary = '';
+      try {
+        const body = (await response.json()) as {
+          status?: string;
+          reviewReason?: string;
+          parseSource?: string;
+        };
+        const parts: string[] = [];
+        if (body.status) parts.push(`status=${body.status}`);
+        if (body.parseSource) parts.push(`parseSource=${body.parseSource}`);
+        if (body.reviewReason) parts.push(`reviewReason=${body.reviewReason}`);
+        if (parts.length > 0) summary = ` ${parts.join(' ')}`;
+      } catch {
+        // Response body may be empty or non-JSON; status code is sufficient.
+      }
+      console.log(`Inbound email webhook ok (${response.status}, bytes=${rawBytes.byteLength})${summary}`);
       return;
     }
 
     if (response.status >= 400 && response.status < 500) {
-      console.error(`Inbound email webhook rejected with status ${response.status}`);
+      console.error(
+        `Inbound email webhook rejected with status ${response.status} (bytes=${rawBytes.byteLength})`,
+      );
       if (response.status === 400) {
         message.setReject('Malformed email payload');
       } else if (response.status === 413) {

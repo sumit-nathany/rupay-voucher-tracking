@@ -2,6 +2,9 @@ name = "rupay-inbound-email-worker"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
 
+[observability]
+enabled = true
+
 [vars]
 WEBHOOK_URL = "https://cardperks.in/api/webhooks/email-inbound"
 MAX_EMAIL_BYTES = "2097152"
