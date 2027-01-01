@@ -451,7 +451,7 @@ export function Filters({
     (draft.groupMode !== groupDefault ? 1 : 0);
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5 rounded-xl border border-border bg-card p-3 shadow-xs sm:p-4">
       {loadError && !warningDismissed && (
         <div
           role="status"

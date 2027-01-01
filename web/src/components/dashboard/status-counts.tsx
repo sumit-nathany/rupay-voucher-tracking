@@ -17,7 +17,7 @@ export function StatusCounts({ view, s }: { view: ViewedPeriod; s: DashboardSumm
   return (
     <section className="panel h-full">
       <div className="panel-header">
-        <h2 className="text-sm font-semibold tracking-tight text-foreground">Status mix</h2>
+        <h2 className="font-display text-xl font-medium tracking-tight text-foreground">Status mix</h2>
         <p className="text-xs text-muted-foreground">{total} instances in this view</p>
       </div>
       <div className="panel-body space-y-4">

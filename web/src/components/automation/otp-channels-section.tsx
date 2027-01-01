@@ -120,7 +120,7 @@ export function OtpChannelsSection({
             <Send className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="font-semibold text-base text-foreground leading-tight">
+            <h3 className="font-display text-xl text-foreground leading-tight">
               Telegram OTP Delivery
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -225,7 +225,7 @@ export function OtpChannelsSection({
               <Phone className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="font-semibold text-base text-foreground">WhatsApp Delivery</h3>
+              <h3 className="font-display text-xl text-foreground">WhatsApp Delivery</h3>
               <p className="text-xs text-muted-foreground">Direct WhatsApp notification to phone</p>
             </div>
           </div>

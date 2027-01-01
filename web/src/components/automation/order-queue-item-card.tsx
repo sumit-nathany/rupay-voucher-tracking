@@ -167,7 +167,7 @@ export function OrderQueueItemCard({
   return (
     <div
       className={cn(
-        'relative flex flex-col gap-2.5 p-3.5 rounded-xl border transition-all',
+        'relative flex flex-col gap-3 p-4 rounded-2xl border transition-all',
         item.enabled
           ? isGlobalFirst
             ? 'bg-primary/[0.025] border-primary/35'
@@ -231,7 +231,7 @@ export function OrderQueueItemCard({
           {/* Benefit Details & Title */}
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-semibold text-sm text-foreground truncate">
+              <span className="font-display text-lg text-foreground break-words">
                 {item.benefitProvider
                   ? `${item.benefitProvider} - ${item.exactBenefit}`
                   : item.exactBenefit}

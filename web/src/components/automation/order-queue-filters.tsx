@@ -67,7 +67,7 @@ export function OrderQueueFilters({
   return (
     <>
       {/* 2. Dedicated Filter & Sort Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 sm:p-2.5 rounded-xl border border-border/70 bg-muted/30">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border border-border bg-card p-3">
         {/* Left: Filters */}
         <div className="flex items-center gap-2 flex-wrap min-w-0">
           {/* Category Filter */}

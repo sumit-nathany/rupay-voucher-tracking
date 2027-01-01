@@ -50,7 +50,9 @@ export default async function InboxPage() {
   return (
     <ContentStage className="space-y-4">
       <PageHeader
+        eyebrow="Personal ledger"
         title="Email Inbox"
+        description="Review forwarded order confirmations and voucher emails before applying them to benefits."
         actions={<ForwardingSettingsSheet initialMailbox={workspaceMailbox} />}
       />
 

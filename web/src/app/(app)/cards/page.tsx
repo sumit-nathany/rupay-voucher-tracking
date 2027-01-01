@@ -126,6 +126,8 @@ export default async function CardsPage({
     <ContentStage>
       <PageHeader
         title="Cards"
+        eyebrow="Card register"
+        description="Manage the cards you track and the holders they belong to."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <CatalogRequestSheet />

@@ -41,7 +41,11 @@ export default async function AdminWorkerPage() {
 
   return (
     <ContentStage className="space-y-4">
-      <PageHeader title="Cloud Worker" />
+      <PageHeader
+        eyebrow="System admin"
+        title="Cloud Worker"
+        description="Manage workspace automation, the cloud scheduler, and recent executions."
+      />
 
       <Suspense fallback={<CloudWorkerSkeleton />}>
         <CloudWorkerSection workspaceId={ctx.workspaceId} />

@@ -83,7 +83,7 @@ export function AppShell({
 
         <div className="my-3.5 h-px bg-sidebar-border" />
 
-        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto" aria-label="Main navigation">
+        <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto" aria-label="Main navigation">
           <NavLinks variant="sidebar" showAdmin={showAdmin} />
         </nav>
 
@@ -239,8 +239,7 @@ export function AppShell({
           <div className="flex h-full flex-col px-4 py-6">
             <BrandMark />
             <div className="my-5 h-px bg-border" />
-            <nav className="flex flex-1 flex-col gap-0.5" aria-label="Main">
-              <p className="eyebrow mb-2 px-3 text-muted-foreground/70">Navigate</p>
+            <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto" aria-label="Main">
               <NavLinks variant="sidebar" showAdmin={showAdmin} onNavigate={closeMobile} />
             </nav>
 

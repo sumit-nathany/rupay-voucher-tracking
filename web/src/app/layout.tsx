@@ -13,8 +13,8 @@ const newsreader = Newsreader({
 });
 
 export const metadata: Metadata = {
-  title: 'RuPay Voucher Tracker',
-  description: 'Track RuPay card voucher benefits, holders and usage.',
+  title: 'CardPerks',
+  description: 'Your desk for RuPay card benefits and coupons.',
 };
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1 };

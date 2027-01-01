@@ -86,7 +86,7 @@ export function HolderDetailSheet({
       <SheetTrigger asChild>
         <button
           type="button"
-          className="group flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="group flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-accent/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           aria-label={`View details for ${holder.name}`}
         >
           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -97,7 +97,7 @@ export function HolderDetailSheet({
               {initial}
             </div>
             <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
-              <span className="truncate text-sm font-medium text-foreground group-hover:text-primary transition-colors">
+              <span className="truncate font-display text-lg font-medium text-foreground group-hover:text-primary transition-colors">
                 {holder.name}
               </span>
               {holder.email ? (
@@ -133,7 +133,7 @@ export function HolderDetailSheet({
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <SheetTitle className="text-xl font-bold leading-tight">{holder.name}</SheetTitle>
+                      <SheetTitle className="font-display text-2xl font-medium leading-tight">{holder.name}</SheetTitle>
                       {holder.active === false && (
                         <Badge variant="secondary">
                           Inactive

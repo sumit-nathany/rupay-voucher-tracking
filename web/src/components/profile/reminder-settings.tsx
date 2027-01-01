@@ -100,12 +100,12 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
   }
 
   return (
-    <Card className="border-border/70">
+    <Card className="border-border bg-card shadow-xs">
       <CardHeader className="pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Bell className="h-4 w-4 text-primary" aria-hidden />
-            <CardTitle className="text-base">Benefit &amp; Coupon Reminders</CardTitle>
+            <CardTitle className="text-lg font-semibold tracking-tight">Benefit &amp; Coupon Reminders</CardTitle>
           </div>
           <Badge variant={muted ? 'secondary' : initial.duePreviewCount > 0 ? 'warning' : 'success'}>
             {muted ? 'Muted' : `${initial.duePreviewCount} due item${initial.duePreviewCount === 1 ? '' : 's'}`}
@@ -222,7 +222,7 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
 
         {initial.recentLogs.length > 0 && (
           <div className="space-y-2 border-t border-border/60 pt-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <h3 className="text-sm font-semibold text-foreground">
               Recent Dispatches
             </h3>
             <ul className="space-y-1 text-xs text-muted-foreground">

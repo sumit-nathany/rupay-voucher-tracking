@@ -30,17 +30,17 @@ export function BrandMark({ compact }: { compact?: boolean }) {
         {isNavigatingDashboard ? (
           <Loader2 className="h-4 w-4 animate-spin text-primary-foreground" />
         ) : (
-          'RV'
+          'C'
         )}
       </span>
       {!compact && (
         <span className="leading-tight">
-          <span className="block text-sm font-semibold tracking-tight text-foreground">RuPay Vault</span>
+          <span className="block text-sm font-semibold tracking-tight text-foreground">CardPerks</span>
           <span className="block text-[10px] font-medium text-muted-foreground">
             {isNavigatingDashboard ? (
               <span className="text-primary font-semibold animate-pulse">Loading...</span>
             ) : (
-              'Voucher desk'
+              'Your benefits desk'
             )}
           </span>
         </span>

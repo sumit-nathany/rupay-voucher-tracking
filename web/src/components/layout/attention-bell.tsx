@@ -28,7 +28,7 @@ export function AttentionBell({
     total > 0
       ? safeInboundReviews > 0 && benefitTotal === 0
         ? `${safeInboundReviews} inbound emails need review`
-        : `${total} items need attention`
+        : `${urgentCount} urgent, ${total} total items in the attention centre`
       : 'Attention notifications';
 
   return (
@@ -51,7 +51,7 @@ export function AttentionBell({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-3 space-y-2.5">
         <div className="flex items-center justify-between border-b border-border/60 pb-2">
-          <p className="text-xs font-semibold text-foreground">Attention Center</p>
+          <div><p className="text-xs font-semibold text-foreground">Attention centre</p><p className="mt-1 text-[11px] text-muted-foreground">{urgentCount} urgent · {total} total across periods</p></div>
           <Link
             href="/profile#reminders"
             onClick={() => setOpen(false)}

@@ -233,6 +233,12 @@ export function ReviewQueue({ items: initialItems }: ReviewQueueProps) {
 
   return (
     <div className="space-y-4">
+      {items.length > 0 && (
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className="font-display text-xl text-foreground">Review queue</h2>
+          <span className="text-xs text-muted-foreground tabular-nums">{items.length} awaiting review</span>
+        </div>
+      )}
       {feedback && (
         <div
           role="status"
@@ -266,7 +272,7 @@ export function ReviewQueue({ items: initialItems }: ReviewQueueProps) {
 
             return (
               <li key={item.id}>
-                <Card className="border-border/80">
+                <Card className="rounded-2xl border-border bg-card shadow-2xs">
                   <CardHeader className="pb-3">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 space-y-1">
@@ -282,7 +288,7 @@ export function ReviewQueue({ items: initialItems }: ReviewQueueProps) {
                             {formatReviewReason(item.reviewReason)}
                           </Badge>
                         </div>
-                        <CardTitle className="text-base break-words pt-1">
+                        <CardTitle className="font-display text-xl font-normal leading-tight break-words pt-1">
                           {item.subjectRedacted || 'Forwarded voucher email'}
                         </CardTitle>
                         <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -305,8 +311,8 @@ export function ReviewQueue({ items: initialItems }: ReviewQueueProps) {
                   <CardContent className="space-y-4">
                     {/* Safe extracted metadata summary — never voucher codes, PINs, or booking IDs */}
                     {item.extractedSummary && (
-                      <div className="rounded-lg border border-border/60 bg-muted/25 p-3">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                      <div className="rounded-xl border border-border/70 bg-muted/25 p-4">
+                        <p className="eyebrow mb-3">
                           Extracted Summary
                         </p>
                         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-5">
@@ -370,7 +376,7 @@ export function ReviewQueue({ items: initialItems }: ReviewQueueProps) {
                                 [item.id]: value,
                               }));
                             }}
-                            className="h-9 w-full rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
+                            className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
                           >
                             {item.candidates.map((c) => (
                               <option key={c.instanceId} value={c.instanceId}>

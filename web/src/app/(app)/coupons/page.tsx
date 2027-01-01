@@ -3,7 +3,7 @@ import { ErrorPanel } from '@/components/dashboard/error-panel';
 import { ContentStage } from '@/components/layout/content-stage';
 import { PageHeader } from '@/components/layout/page-header';
 import { WalletClient } from '@/components/wallet/wallet-client';
-import { listCouponItems, type CouponListItem } from '@/domain/wallet';
+import { listUnusedCoupons, type UnusedCouponItem } from '@/domain/wallet';
 import { getCtx } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
@@ -17,11 +17,11 @@ export default async function CouponsPage({
   const rawTab = Array.isArray(resolvedParams.tab) ? resolvedParams.tab[0] : resolvedParams.tab;
   const initialTab: 'active' | 'expired' = rawTab === 'expired' ? 'expired' : 'active';
 
-  let items: CouponListItem[] | undefined;
+  let items: UnusedCouponItem[] | undefined;
   let errorMessage: string | null = null;
 
   try {
-    items = await listCouponItems(await getCtx());
+    items = await listUnusedCoupons(await getCtx());
   } catch (e) {
     unstable_rethrow(e);
     console.error('[coupons] failed to load unused coupons:', e);
@@ -30,7 +30,12 @@ export default async function CouponsPage({
 
   return (
     <ContentStage>
-      <PageHeader title="Coupons" className="mb-3" />
+      <PageHeader
+        eyebrow="Personal ledger"
+        title="Coupons"
+        description="Your received vouchers, organized by expiry and ready to use."
+        className="mb-5"
+      />
       {errorMessage ? (
         <ErrorPanel message={errorMessage} />
       ) : (

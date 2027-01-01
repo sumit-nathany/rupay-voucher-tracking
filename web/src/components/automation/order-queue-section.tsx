@@ -383,7 +383,8 @@ export function OrderQueueSection({
   return (
     <div className="space-y-3">
       {/* Compact queue summary */}
-      <div className="flex items-center justify-end gap-2 flex-wrap">
+      <div className="flex items-baseline justify-between gap-2 flex-wrap">
+        <h2 className="font-display text-xl text-foreground">Order queue</h2>
         <span className="text-xs tabular-nums text-muted-foreground">
           {displayedItems.length} {displayedItems.length === 1 ? 'voucher' : 'vouchers'}
           {totalValue > 0 ? ` · ₹${Math.round(totalValue)} queued` : ''}

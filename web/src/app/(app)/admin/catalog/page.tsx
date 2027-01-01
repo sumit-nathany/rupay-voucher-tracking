@@ -17,7 +17,9 @@ export default async function CatalogAdminPage() {
   return (
     <ContentStage className="space-y-4">
       <PageHeader
+        eyebrow="System admin"
         title="Card catalog"
+        description="Browse shared card types, benefits, and curation requests."
         actions={
           data ? (
             <Button asChild size="sm">

@@ -5,6 +5,7 @@ import { Clock, Sparkles } from 'lucide-react';
 import { setStatusAction, unskipInstanceAction } from '@/actions/instances';
 import type { InstanceView, OrderStatus } from '@/domain/instances';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { CustomValuationDialog } from './custom-valuation-dialog';
 import { WORKFLOW_STATUSES, errorMessage, formatDate, formatMoney, statusKind } from './helpers';
 
@@ -52,13 +53,14 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
       ? (['Skipped', 'Not Ordered'] as const)
       : WORKFLOW_STATUSES;
   const benefitDisplayName = inst.benefitName || title || 'Benefit';
+  const workflowIndex = WORKFLOW_STATUSES.findIndex((status) => status === inst.orderStatus);
 
   return (
-    <div className="rounded-xl border border-border bg-secondary/45 p-4 space-y-3.5">
+    <div className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs">
       {/* Top Metrics Row */}
       <div className="flex items-start justify-between gap-3">
         <div>
-          <span className="text-xs font-medium text-muted-foreground">Value</span>
+          <span className="text-xs font-medium text-muted-foreground">Benefit value</span>
           <div className="flex items-baseline gap-2 mt-0.5">
             <p className="font-sans text-2xl font-semibold tracking-tight tabular-nums text-foreground">
               {formatMoney(inst.value ?? inst.cashValue)}
@@ -139,10 +141,34 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
 
       <div className="h-px bg-border/60" />
 
-      {/* Status Row */}
+      {workflowIndex >= 0 && (
+        <ol aria-label="Benefit lifecycle" className="grid grid-cols-4 gap-1.5">
+          {['Not ordered', 'Ordered', 'Received', 'Redeemed'].map((label, index) => (
+            <li
+              key={label}
+              aria-current={index === workflowIndex ? 'step' : undefined}
+              className={cn(
+                'min-w-0 space-y-1.5 text-[11px] leading-tight text-muted-foreground',
+                index === workflowIndex && 'font-semibold text-primary',
+              )}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  'block h-1 rounded-full bg-muted',
+                  index < workflowIndex && 'bg-primary/45',
+                  index === workflowIndex && 'bg-primary',
+                )}
+              />
+              {label}
+            </li>
+          ))}
+        </ol>
+      )}
+
       <div className="space-y-1.5">
-        <Label htmlFor={selectId} className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Status
+        <Label htmlFor={selectId} className="text-xs font-semibold text-foreground">
+          Update status
         </Label>
 
         <select

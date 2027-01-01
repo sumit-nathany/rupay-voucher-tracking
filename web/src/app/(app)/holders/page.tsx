@@ -84,6 +84,8 @@ export default async function HoldersPage({
     <ContentStage>
       <PageHeader
         title="Holders"
+        eyebrow="People"
+        description="Organize cards by the people who hold them."
         actions={<HolderFormSheet />}
       />
 

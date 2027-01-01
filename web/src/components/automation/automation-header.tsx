@@ -80,7 +80,7 @@ export function AutomationHeader({
     setTriggerFeedback(null);
     try {
       await triggerManualOrderAction();
-      setTriggerFeedback('⚡ Order run requested! The worker daemon will execute immediately. Watch your Telegram for any 3DS bank OTP prompt.');
+      setTriggerFeedback('Order run requested! The worker daemon will execute immediately. Watch your Telegram for any 3DS bank OTP prompt.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to trigger automated order');
     } finally {
@@ -116,9 +116,11 @@ export function AutomationHeader({
   const eligibleCount = eligibleAccounts.length;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <PageHeader
+        eyebrow="Personal ledger"
         title="Automation"
+        description="Manage your ordering queue, account readiness and recent activity."
         className="mb-1"
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -206,7 +208,7 @@ export function AutomationHeader({
           </Button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/25 px-3.5 py-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground">
           <div className="flex flex-wrap items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
             <span className="font-medium text-foreground">Active</span>

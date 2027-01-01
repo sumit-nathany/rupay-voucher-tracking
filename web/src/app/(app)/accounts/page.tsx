@@ -105,6 +105,8 @@ export default async function AccountsPage({
     <ContentStage className="space-y-4">
       <PageHeader
         title="Accounts"
+        eyebrow="Portal access"
+        description="Manage RuPay portal connections and the cards linked for ordering."
         actions={<AccountFormSheet />}
       />
 

@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -251,9 +252,11 @@ export function NavLinks({
       {sidebarItems.map(({ href, label, icon: Icon }) => {
         const active = isActive(href);
         const isNavigating = navigatingHref === href;
+        const section = href === '/' ? 'Your benefits' : href === '/holders' ? 'Manage' : href === '/admin/catalog' ? 'Administration' : null;
         return (
+          <Fragment key={href}>
+          {section && <p className="eyebrow mb-1 mt-4 px-2.5 first:mt-1">{section}</p>}
           <Link
-            key={href}
             href={href}
             aria-current={active ? 'page' : undefined}
             onClick={(e) => {
@@ -288,6 +291,7 @@ export function NavLinks({
             )}
             <span className="truncate">{label}</span>
           </Link>
+          </Fragment>
         );
       })}
     </>

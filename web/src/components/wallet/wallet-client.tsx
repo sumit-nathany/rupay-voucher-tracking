@@ -26,7 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { RevealedCode } from '@/domain/instances';
 import type { UpdatedExpiryEntry } from '@/domain/voucher-expiry-sync';
-import type { CouponListItem } from '@/domain/wallet';
+import type { UnusedCouponItem as CouponListItem } from '@/domain/wallet';
 import { cn } from '@/lib/utils';
 
 const WoohooSyncDialog = dynamic(
@@ -217,7 +217,7 @@ export function WalletClient({
   const haystackById = React.useMemo(() => {
     const map = new Map<string, string>();
     for (const item of items) {
-      map.set(item.id, `${item.merchant} ${item.benefitName} ${item.benefitType}`.toLowerCase());
+      map.set(item.id, `${item.merchant} ${item.benefitName} ${item.benefitType} ${item.holderName} ${item.cardName}`.toLowerCase());
     }
     return map;
   }, [items]);
@@ -407,8 +407,27 @@ export function WalletClient({
   }, []);
 
   return (
-    <div className="space-y-4 pb-24">
-      {/* Compact single-row sticky toolbar */}
+    <div className="space-y-5 pb-24">
+      <section aria-label="Coupon ledger summary" className="grid grid-cols-3 divide-x divide-border/70 rounded-2xl border border-border bg-card px-2 py-4 sm:px-4">
+        <div className="min-w-0 px-2 sm:px-4">
+          <p className="eyebrow">Active</p>
+          <p className="mt-1 font-display text-2xl tabular-nums text-primary sm:text-3xl">{activeItems.length}</p>
+          <p className="text-xs text-muted-foreground">Ready to use</p>
+        </div>
+        <div className="min-w-0 px-2 sm:px-4">
+          <p className="eyebrow">Value</p>
+          <p className="mt-1 break-words font-display text-2xl tabular-nums text-foreground sm:text-3xl">
+            {formatINR(activeItems.reduce((sum, item) => sum + item.value, 0))}
+          </p>
+          <p className="text-xs text-muted-foreground">Active coupons</p>
+        </div>
+        <div className="min-w-0 px-2 sm:px-4">
+          <p className="eyebrow">Expired</p>
+          <p className="mt-1 font-display text-2xl tabular-nums text-foreground sm:text-3xl">{expiredItems.length}</p>
+          <p className="text-xs text-muted-foreground">For review</p>
+        </div>
+      </section>
+      {/* Coupon filters */}
       <div className="sticky top-[57px] z-20 -mx-4 border-b border-border/70 bg-background/95 px-4 py-2.5 backdrop-blur-md sm:mx-0 sm:rounded-xl sm:border sm:px-3">
         <div className="flex flex-wrap items-center gap-2">
           {/* Active vs Expired segmented toggle */}
@@ -474,7 +493,7 @@ export function WalletClient({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search merchant or category..."
+              placeholder="Search coupons, cards or holders..."
               aria-label={tab === 'expired' ? 'Search expired coupons' : 'Search active coupons'}
               autoComplete="off"
               autoCorrect="off"
@@ -683,7 +702,7 @@ export function WalletClient({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {visibleItems.map((item) => (
                 <CouponCard
                   key={item.id}
@@ -879,22 +898,30 @@ const CouponCard = React.memo(function CouponCard({
   }
 
   return (
-    <article className="flex flex-col gap-2.5 rounded-xl border border-border/80 bg-card p-3.5 transition-shadow hover:shadow-xs">
-      {/* Header: Merchant + Value + Expiry */}
-      <div className="space-y-0.5">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="min-w-0 truncate text-[15px] font-semibold leading-snug text-foreground">
-            {item.merchant}
-          </h2>
+    <article className="flex flex-col gap-3 overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-2xs">
+      <div className="space-y-2">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="eyebrow truncate">{item.benefitType || 'Voucher'}</p>
+            <h2 className="mt-1 break-words font-display text-xl leading-tight text-foreground">
+              {item.merchant}
+            </h2>
+          </div>
           {item.value > 0 && (
-            <span className="shrink-0 text-[15px] font-semibold tabular-nums leading-none text-foreground">
+            <span className="shrink-0 font-display text-xl tabular-nums leading-tight text-primary">
               {formatINR(item.value)}
             </span>
           )}
         </div>
+        {item.benefitName && item.benefitName !== item.merchant && (
+          <p className="text-sm leading-snug text-foreground">{item.benefitName}</p>
+        )}
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {item.holderName} · {item.cardName}{item.cardLastDigits ? ` · •••• ${item.cardLastDigits}` : ''} · {item.periodLabel}
+        </p>
 
         <form onSubmit={handleExpiryFormSubmit} className="space-y-1">
-          <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2">
+          <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 border-t border-dashed border-border/80 pt-2">
             {editingExpiry ? (
               <Input
                 ref={dateInputRef}
@@ -1006,10 +1033,11 @@ const CouponCard = React.memo(function CouponCard({
             />
           )
         ) : (
-          <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/45 px-3 py-1.5">
-            <span className="font-mono text-sm tracking-widest text-muted-foreground">
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/35 px-3 py-1.5">
+            <span className="font-mono text-sm tracking-widest text-muted-foreground" aria-hidden>
               {CODE_MASK}
             </span>
+            <span className="mr-auto text-[11px] text-muted-foreground">Code hidden</span>
             <Button
               type="button"
               variant="ghost"
@@ -1064,7 +1092,7 @@ function CodeBox({
   onCopy: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-lg bg-muted/45 px-3 py-1.5">
+    <div className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-muted/35 px-3 py-1.5">
       <div className="min-w-0 flex-1">
         <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
           {label}

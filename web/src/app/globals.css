@@ -6,9 +6,9 @@
 
 :root {
   /* Warm Editorial palette (Mercury light / Monarch / Fold) */
-  --background: #F5F3EE;
-  --foreground: #1C1917;
-  --card: #FFFFFF;
+  --background: #F5F2EA;
+  --foreground: #252821;
+  --card: #FFFEFA;
   --card-foreground: #1C1917;
   --popover: #FFFFFF;
   --popover-foreground: #1C1917;
@@ -19,7 +19,7 @@
   --border: rgba(28, 25, 23, 0.10);
   --input: rgba(28, 25, 23, 0.15);
   /* Calm forest green primary */
-  --primary: #1F5C44;
+  --primary: #285A43;
   --primary-foreground: #FFFFFF;
   --accent: #EFECE5;
   --accent-foreground: #1C1917;
@@ -38,7 +38,7 @@
   --chart-3: #A8551E;
   --chart-4: #4A443D;
   --chart-5: #1C1917;
-  --sidebar: #EFECE5;
+  --sidebar: #EDECE2;
   --sidebar-foreground: #1C1917;
   --sidebar-primary: #1F5C44;
   --sidebar-primary-foreground: #FFFFFF;
@@ -161,6 +161,17 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     @apply bg-background text-foreground;
+  }
+
+  main h1 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: -0.025em;
+  }
+
+  ::selection {
+    background: #cbdccf;
+    color: #183a2a;
   }
 
   h1,

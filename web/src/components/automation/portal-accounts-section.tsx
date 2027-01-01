@@ -47,7 +47,7 @@ export function PortalAccountsSection({
               <KeyRound className="h-4 w-4" />
             </div>
             <div>
-              <h3 className="font-semibold text-base text-foreground leading-tight">
+              <h3 className="font-display text-xl text-foreground leading-tight">
                 RuPay Accounts
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">

@@ -130,13 +130,13 @@ function VariantPanel({
   const { run, pending, error } = useRunAction();
 
   return (
-    <Card>
-      <CardHeader className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+    <Card className="overflow-hidden border-border bg-card shadow-xs">
+      <CardHeader className="flex flex-col gap-2 border-b border-border/70 bg-muted/30 py-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           {editing ? (
             <InlineName value={variant.name} onSave={(name) => run(() => updateVariantAction({ id: variant.id, name }), 'Could not rename the variant.')} as="h2" />
           ) : (
-            <CardTitle className="text-lg">{variant.name}</CardTitle>
+            <CardTitle className="text-lg font-semibold tracking-tight">{variant.name}</CardTitle>
           )}
           {variant.active === false && <Badge variant="secondary">Hidden</Badge>}
         </div>
@@ -152,7 +152,7 @@ function VariantPanel({
           </Button>
         )}
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+      <CardContent className="flex flex-col gap-3 pt-4">
         <ErrorText>{error}</ErrorText>
         {types.length === 0 ? (
           <div
@@ -247,7 +247,7 @@ function TypeItem({
                 onSave={(displayName) => run(() => updateCardTypeAction({ id: type.id, displayName }), 'Could not rename. This variant may already have a card with that name.')}
               />
             ) : (
-              <p className={cn('text-sm font-medium', hidden && 'text-muted-foreground')}>{type.displayName}</p>
+              <p className={cn('text-sm font-semibold text-foreground', hidden && 'text-muted-foreground')}>{type.displayName}</p>
             )}
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
               {type.curationStatus !== 'curated' && <CurationBadge status={type.curationStatus} />}
