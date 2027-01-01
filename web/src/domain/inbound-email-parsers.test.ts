@@ -658,4 +658,42 @@ describe('RuPay Select deterministic parsers', () => {
       expiryDate: '2027-06-30',
     });
   });
+
+  it('decodes quoted-printable soft line breaks and &ndash; in HTML emails', () => {
+    const html = [
+      '<html><body>',
+      '<p>Dear Member,</p>',
+      '<p>Benefit</p>',
+      '<p>Hotstar &ndash; 1 Year Super Sub=',
+      'scription</p>',
+      '<p>Reference ID</p>',
+      '<p>RUPS-QP00001</p>',
+      '<p>C=',
+      'oupon Code</p>',
+      '<p>=20=20QPCODE12345=20</p>',
+      '<p>Valid till 31 Jan 2027 (30 days from date of issue)</p>',
+      '</body></html>',
+    ].join('\n');
+
+    const text = normalizeEmailText({
+      html,
+      subject: 'Booking ID: RUPS-QP00001 - RuPay Select Confirmation for Hotstar Benefit',
+    });
+
+    const parsed = runDeterministicParsers({
+      senderDomain: 'truztee.com',
+      subject: 'Booking ID: RUPS-QP00001 - RuPay Select Confirmation for Hotstar Benefit',
+      text,
+    });
+
+    expect(parsed).toEqual({
+      parserId: 'rupay-select-v2',
+      parserVersion: '1',
+      kind: 'voucher_delivery',
+      bookingId: 'RUPS-QP00001',
+      merchant: 'Hotstar',
+      voucherCode: 'QPCODE12345',
+      expiryDate: '2027-01-31',
+    });
+  });
 });

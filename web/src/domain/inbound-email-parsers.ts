@@ -42,11 +42,25 @@ const DEFAULT_MAX_TEXT_LENGTH = 12000;
 function decodeCommonHtmlEntities(input: string): string {
   return input
     .replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&ndash;|&#8211;/gi, '–')
+    .replace(/&mdash;|&#8212;/gi, '—')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&amp;/gi, '&');
+}
+
+function decodeQuotedPrintableIfNeeded(input: string): string {
+  // Only decode when quoted-printable soft line breaks or `=3D` (encoded `=`) are present,
+  // avoiding accidental modification of ordinary URLs or voucher codes.
+  if (!/=\r?\n/.test(input) && !/=3D/i.test(input)) {
+    return input;
+  }
+  const unfolded = input.replace(/=\r?\n/g, '');
+  return unfolded.replace(/=([0-9A-Fa-f]{2})/g, (_, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
 }
 
 function htmlToPlainText(html: string): string {
@@ -83,9 +97,9 @@ export function normalizeEmailText(input: NormalizeEmailTextInput): string {
 
   let raw = '';
   if (typeof input.text === 'string' && input.text.trim().length > 0) {
-    raw = input.text;
+    raw = decodeQuotedPrintableIfNeeded(input.text);
   } else if (typeof input.html === 'string' && input.html.trim().length > 0) {
-    raw = htmlToPlainText(input.html);
+    raw = htmlToPlainText(decodeQuotedPrintableIfNeeded(input.html));
   }
 
   let normalized = collapseWhitespace(raw);
