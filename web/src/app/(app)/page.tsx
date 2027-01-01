@@ -35,7 +35,7 @@ export default async function DashboardPage({
   const viewKey = JSON.stringify(view);
 
   return (
-    <ContentStage>
+    <ContentStage className="max-w-4xl">
       <PageHeader
         title={viewLabel(view)}
         actions={<PeriodSelector view={view} today={today} />}
