@@ -70,8 +70,21 @@ async function getIdentityToken(): Promise<string | null> {
   }
 }
 
+function isRetryableSolverError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    msg.includes('timeout') ||
+    msg.includes('timed out') ||
+    msg.includes('etimedout') ||
+    msg.includes('returned 502') ||
+    msg.includes('returned 503') ||
+    msg.includes('returned 504')
+  );
+}
+
 /**
- * Ask the service to solve the reCAPTCHA on a page.
+ * Ask the service to solve the reCAPTCHA on a page, retrying once on transient
+ * timeout / 5xx responses from the external solver service.
  *
  * @param pageUrl The page carrying the challenge.
  * @param loginButton Text of a button to click first, e.g. "Login".
@@ -85,30 +98,49 @@ export async function solveViaService(
     throw new Error('CAPTCHA_SERVICE_URL is not set');
   }
 
-  const headers: Record<string, string> = { 'content-type': 'application/json' };
-  if (CAPTCHA_SERVICE_KEY) headers['x-solver-key'] = CAPTCHA_SERVICE_KEY;
+  const maxAttempts = 2;
+  let lastError: unknown;
 
-  // On Cloud Run the service is private, so it wants an identity token.
-  const identity = await getIdentityToken();
-  if (identity) headers.authorization = `Bearer ${identity}`;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (CAPTCHA_SERVICE_KEY) headers['x-solver-key'] = CAPTCHA_SERVICE_KEY;
 
-   const res = await fetch(`${CAPTCHA_SERVICE_URL.replace(/\/+$/, '')}/v1/solve`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ pageUrl, loginButton, siteKey }),
-    signal: AbortSignal.timeout(SOLVE_TIMEOUT_MS),
-  });
+      // On Cloud Run the service is private, so it wants an identity token.
+      const identity = await getIdentityToken();
+      if (identity) headers.authorization = `Bearer ${identity}`;
 
-  const text = await res.text();
-  if (!res.ok) {
-    throw new Error(`solver service returned ${res.status}: ${text.slice(0, 300)}`);
+      const res = await fetch(`${CAPTCHA_SERVICE_URL.replace(/\/+$/, '')}/v1/solve`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ pageUrl, loginButton, siteKey }),
+        signal: AbortSignal.timeout(SOLVE_TIMEOUT_MS),
+      });
+
+      const text = await res.text();
+      if (!res.ok) {
+        throw new Error(`solver service returned ${res.status}: ${text.slice(0, 300)}`);
+      }
+
+      const body = JSON.parse(text) as SolverServiceResult;
+      if (!body.solved || !body.token) {
+        throw new Error(`solver service did not solve the challenge: ${body.detail || 'unknown reason'}`);
+      }
+      return body;
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxAttempts && isRetryableSolverError(err)) {
+        console.warn(
+          `[captcha-service] transient error on attempt ${attempt}/${maxAttempts} (${err instanceof Error ? err.message : String(err)}); retrying in 2s...`,
+        );
+        await new Promise((r) => setTimeout(r, 2000));
+        continue;
+      }
+      throw err;
+    }
   }
 
-  const body = JSON.parse(text) as SolverServiceResult;
-  if (!body.solved || !body.token) {
-    throw new Error(`solver service did not solve the challenge: ${body.detail || 'unknown reason'}`);
-  }
-  return body;
+  throw lastError;
 }
 
 /** Is the service configured and reachable? */

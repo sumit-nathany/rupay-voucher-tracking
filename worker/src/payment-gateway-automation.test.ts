@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Page } from 'playwright';
-import { ensureCardTabSelected } from './payment-gateway-automation';
+import { ensureCardTabSelected, isGatewayFailurePage } from './payment-gateway-automation';
 
 describe('card tab selection', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -18,5 +18,26 @@ describe('card tab selection', () => {
 
     expect(childFrame.evaluate).toHaveBeenCalledOnce();
     expect(locator).not.toHaveBeenCalled();
+  });
+});
+
+describe('isGatewayFailurePage', () => {
+  it('detects Juspay AUTHORIZATION_FAILED redirect URLs', () => {
+    expect(
+      isGatewayFailurePage(
+        '',
+        'https://apirupayselect.truztee.com/api/Payment/JuspayResponse?status=AUTHORIZATION_FAILED&status_id=27&order_id=TEST123',
+      ),
+    ).toBe(true);
+  });
+
+  it('detects generic status=failed and authentication_failed URLs', () => {
+    expect(isGatewayFailurePage('', 'https://example.com/cb?status=failed')).toBe(true);
+    expect(isGatewayFailurePage('', 'https://example.com/cb?error=AUTHENTICATION_FAILED')).toBe(true);
+  });
+
+  it('does not flag a normal payment or success page', () => {
+    expect(isGatewayFailurePage('Enter OTP', 'https://secure-acs.wibmo.com/creq')).toBe(false);
+    expect(isGatewayFailurePage('Order Confirmed', 'https://rupayselect.truztee.com/#/Success/RUPS-123')).toBe(false);
   });
 });

@@ -543,7 +543,13 @@ export function isGatewayFailurePage(allPageTexts: string, currentUrl: string): 
   return (
     GATEWAY_FAILURE_PHRASES.some((phrase) => textLower.includes(phrase)) ||
     urlLower.includes('failure') ||
-    urlLower.includes('cancel')
+    urlLower.includes('cancel') ||
+    urlLower.includes('authorization_failed') ||
+    urlLower.includes('authentication_failed') ||
+    urlLower.includes('status=failed') ||
+    urlLower.includes('status=failure') ||
+    urlLower.includes('status=declined') ||
+    urlLower.includes('status=cancelled')
   );
 }
 
@@ -912,21 +918,25 @@ export async function promptForOtpAndSubmit(
         }
       }
 
-      // Always dispatch Enter key on the OTP input and trigger form submit
-      try {
-        await otpInput.locator.press('Enter').catch(() => {});
-        await otpInput.locator.evaluate((input: HTMLInputElement) => {
-          if (input.form) {
-            if (typeof input.form.requestSubmit === 'function') {
-              input.form.requestSubmit();
-            } else {
-              input.form.submit();
+      // Only dispatch Enter / form submit if we couldn't click a visible submit button.
+      // Calling press('Enter') after click() can hang waiting for a detached ACS input
+      // or double-submit the OTP and trigger bank AUTHORIZATION_FAILED.
+      if (!clicked) {
+        try {
+          await otpInput.locator.press('Enter', { timeout: 2000 }).catch(() => {});
+          await otpInput.locator.evaluate((input: HTMLInputElement) => {
+            if (input.form) {
+              if (typeof input.form.requestSubmit === 'function') {
+                input.form.requestSubmit();
+              } else {
+                input.form.submit();
+              }
             }
-          }
-        }).catch(() => {});
-        console.log('[gateway] Dispatched Enter key & form.requestSubmit() on OTP input.');
-      } catch (e: any) {
-        console.warn('[gateway] Pressing Enter / form submit failed:', e?.message || e);
+          }).catch(() => {});
+          console.log('[gateway] Dispatched Enter key & form.requestSubmit() on OTP input.');
+        } catch (e: any) {
+          console.warn('[gateway] Pressing Enter / form submit failed:', e?.message || e);
+        }
       }
 
       return clicked || true;

@@ -1663,7 +1663,17 @@ async function addCardToPortalAccount(
             provider: targetProvider,
             accountLabel: account.label,
           });
-          if (modalCheck.classification === 'BLOCKED_ERROR') {
+          const explanationLower = (modalCheck.explanation || '').toLowerCase();
+          const flaggedMismatch =
+            explanationLower.includes('instead of') ||
+            explanationLower.includes('wrong offer') ||
+            explanationLower.includes('wrong merchant') ||
+            explanationLower.includes('wrong provider') ||
+            explanationLower.includes('does not match') ||
+            explanationLower.includes('different offer') ||
+            explanationLower.includes('different provider') ||
+            explanationLower.includes('different merchant');
+          if (modalCheck.classification === 'BLOCKED_ERROR' || flaggedMismatch) {
             throw new Error(`[step 7] Safety Guard: Modal verification failed: ${modalCheck.explanation}`);
           }
         }
@@ -2321,10 +2331,23 @@ async function addCardToPortalAccount(
       reason: isDefinitiveFailure ? 'payment_failed' : 'timeout_unconfirmed',
     };
   } else {
-    console.log(`\n⚠️ OTP was not completed or timed out.`);
+    const finalUrl = pageToInspect && !pageToInspect.isClosed() ? pageToInspect.url() : page.url();
+    const finalText = pageToInspect && !pageToInspect.isClosed()
+      ? await pageToInspect.evaluate(() => document.body?.innerText || '').catch(() => '')
+      : '';
+    const isDeclinedFailure = isGatewayFailurePage(finalText, finalUrl);
+    const failureCode = isDeclinedFailure ? 'payment_failed' : 'otp_timeout';
+    const failureTitle = isDeclinedFailure
+      ? 'Payment declined by bank/gateway'
+      : 'OTP not completed or timed out';
+    const failureDetail = isDeclinedFailure
+      ? `Gateway returned a failure status after OTP submission (URL: ${finalUrl.split('?')[0]})`
+      : transitionResult.reason || 'No OTP screen was reached or the OTP entry timed out.';
+
+    console.log(`\n⚠️ ${failureTitle}.`);
     await db
       .update(schema.portalOrderAttempts)
-      .set({ state: 'failed_pre_submit', failureCode: 'otp_timeout', finishedAt: new Date() })
+      .set({ state: 'failed_pre_submit', failureCode, finishedAt: new Date() })
       .where(eq(schema.portalOrderAttempts.id, attempt.id));
     attemptFinalized = true;
 
@@ -2344,19 +2367,19 @@ async function addCardToPortalAccount(
       .catch(() => {});
 
     await notifyTelegramFailure(
-      'OTP not completed or timed out',
-      transitionResult.reason || 'No OTP screen was reached or the OTP entry timed out.',
+      failureTitle,
+      failureDetail,
       pageToInspect && !pageToInspect.isClosed() ? pageToInspect : page,
     );
-  }
 
-  console.log('Done.');
-  return {
-    attempted: true,
-    accountLabel: account.label,
-    instanceId: candidate.instanceId,
-    reason: 'otp_timeout',
-  };
+    console.log('Done.');
+    return {
+      attempted: true,
+      accountLabel: account.label,
+      instanceId: candidate.instanceId,
+      reason: failureCode,
+    };
+  }
   } finally {
     if (attempt && !attemptFinalized) {
       if (submissionStarted) {

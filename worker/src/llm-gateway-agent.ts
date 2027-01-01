@@ -244,14 +244,35 @@ export async function scanCandidates(
       const candidates = await target.evaluate(`
         (function(type) {
           function isVisible(el) {
+            if (!el || typeof el.getBoundingClientRect !== 'function') return false;
             var style = window.getComputedStyle(el);
-            return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+            if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+            var rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+          }
+
+          function collectAll(root, selector) {
+            var out = [];
+            try {
+              var found = root.querySelectorAll(selector);
+              for (var i = 0; i < found.length; i++) out.push(found[i]);
+            } catch (e) {}
+            try {
+              var all = root.querySelectorAll('*');
+              for (var j = 0; j < all.length; j++) {
+                if (all[j].shadowRoot) {
+                  var nested = collectAll(all[j].shadowRoot, selector);
+                  for (var k = 0; k < nested.length; k++) out.push(nested[k]);
+                }
+              }
+            } catch (e) {}
+            return out;
           }
 
           var results = [];
 
           if (type === 'cvv') {
-            var inputs = Array.from(document.querySelectorAll('input'));
+            var inputs = collectAll(document, 'input');
             for (var i = 0; i < inputs.length; i++) {
               var el = inputs[i];
               if (!isVisible(el)) continue;
@@ -259,13 +280,17 @@ export async function scanCandidates(
               var name = el.getAttribute('name') || '';
               var id = el.getAttribute('id') || '';
               var placeholder = el.getAttribute('placeholder') || '';
+              var ariaLabel = el.getAttribute('aria-label') || '';
+              var autocomplete = el.getAttribute('autocomplete') || '';
               var maxLen = el.getAttribute('maxlength') || '';
-              var labelText = el.closest('label') ? (el.closest('label').textContent || '') : '';
+              var labelText = el.closest && el.closest('label') ? (el.closest('label').textContent || '') : '';
 
               var isCvvCandidate =
                 /cvv|cvc|security|code|verification/i.test(name) ||
                 /cvv|cvc|security|code/i.test(id) ||
-                /cvv|cvc/i.test(placeholder) ||
+                /cvv|cvc|security/i.test(placeholder) ||
+                /cvv|cvc|security/i.test(ariaLabel) ||
+                /cc-csc/i.test(autocomplete) ||
                 /cvv|cvc/i.test(labelText) ||
                 (maxLen === '3' || maxLen === '4') ||
                 (inputType === 'password' && (maxLen === '3' || maxLen === '4' || placeholder.length <= 4));
@@ -283,13 +308,13 @@ export async function scanCandidates(
                   id: id,
                   name: name,
                   placeholder: placeholder,
-                  text: labelText.trim(),
+                  text: (labelText || ariaLabel).trim(),
                   selector: sel,
                 });
               }
             }
           } else if (type === 'pay_button') {
-            var clickables = Array.from(document.querySelectorAll('button, [role="button"], input[type="submit"], a.btn'));
+            var clickables = collectAll(document, 'button, [role="button"], input[type="submit"], a.btn');
             for (var j = 0; j < clickables.length; j++) {
               var el = clickables[j];
               if (!isVisible(el)) continue;
@@ -376,11 +401,27 @@ export async function scanCandidates(
               }
             }
           } else if (type === 'advance_payment') {
-            var clickables = Array.from(
-              document.querySelectorAll(
-                'button, [role="button"], input[type="submit"], input[type="button"], a, [data-dismiss], [aria-label*="close" i], [aria-label*="dismiss" i], .close, .btn-close, [onclick], [tabindex="0"], [data-testid*="offer" i], [class*="offer" i], [class*="card" i]'
-              )
+            var clickables = collectAll(
+              document,
+              'button, [role="button"], input[type="submit"], input[type="button"], a, [data-dismiss], [aria-label*="close" i], [aria-label*="dismiss" i], .close, .btn-close, [onclick], [tabindex="0"], [data-testid*="offer" i], [class*="offer" i], [class*="card" i]'
             );
+            var seen = new Set(clickables);
+            // Also include cursor:pointer elements (common in Juspay / React-Native-Web where clickable cards are plain divs/spans)
+            var allEls = collectAll(document, 'div, span, li, p, section, article, label');
+            for (var p = 0; p < allEls.length && clickables.length < 250; p++) {
+              var cand = allEls[p];
+              if (seen.has(cand) || !isVisible(cand)) continue;
+              var cs = window.getComputedStyle(cand);
+              if (cs.cursor !== 'pointer') continue;
+              var r = cand.getBoundingClientRect();
+              if (r.width > 900 && r.height > 400) continue; // skip full-page wrappers
+              var txt = (cand.textContent || '').trim().replace(/\\s+/g, ' ');
+              var aria = cand.getAttribute('aria-label') || cand.getAttribute('title') || '';
+              if (!txt && !aria) continue;
+              if (txt.length > 140) continue;
+              clickables.push(cand);
+              seen.add(cand);
+            }
             for (var idx = 0; idx < clickables.length; idx++) {
               var el = clickables[idx];
               if (!isVisible(el)) continue;
@@ -425,6 +466,18 @@ export async function scanCandidates(
   }
 
   console.log(`[llm-agent] Scanned ${allCandidates.length} candidate elements across ${frames.length} frames.`);
+  if (allCandidates.length === 0) {
+    const frameSummary = frames.map((f, i) => {
+      const u = 'url' in f ? f.url() : page.url();
+      try {
+        const parsed = new URL(u);
+        return `#${i}:${parsed.host}${parsed.pathname.slice(0, 40)}`;
+      } catch {
+        return `#${i}:${String(u).slice(0, 40)}`;
+      }
+    });
+    console.log(`[llm-agent] Zero candidates frame summary: ${frameSummary.join(', ')}`);
+  }
   return allCandidates;
 }
 
@@ -955,7 +1008,7 @@ ${JSON.stringify(simplifiedCandidates)}
 
 Look at the screenshot and page text carefully. The automation is currently uncertain or stuck. Determine:
 1. "classification":
-   - "BLOCKED_ERROR": The page shows an error, eligibility rejection, redemption limit, or card exhaustion (e.g. "Maximum uses exhausted on this card number", "Card not eligible", "Declined", "Offer not available", "Transaction Failed").
+   - "BLOCKED_ERROR": The page shows an error, eligibility rejection, redemption limit, or card exhaustion (e.g. "Maximum uses exhausted on this card number", "Card not eligible", "Declined", "Offer not available", "Transaction Failed"), OR the confirmation modal shows a DIFFERENT merchant/provider/offer than the Target Offer/Provider listed above.
    - "COOLDOWN_LIMIT": A rate limit or transaction cooldown is active (e.g. "wait 20 minutes before initiating another one").
    - "ACTION_NEEDED": The page has an actionable button/modal/field to click or fill to move forward (e.g. "Continue to Payment", "Redeem", "Proceed", "Opt out", "I Agree").
    - "BANK_OTP_SCREEN": Genuine 3D-Secure bank OTP entry screen.
