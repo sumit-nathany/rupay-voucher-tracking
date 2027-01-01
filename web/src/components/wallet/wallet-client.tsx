@@ -26,7 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { RevealedCode } from '@/domain/instances';
 import type { UpdatedExpiryEntry } from '@/domain/voucher-expiry-sync';
-import type { UnusedCouponItem as CouponListItem } from '@/domain/wallet';
+import type { CouponListItem } from '@/domain/wallet';
 import { cn } from '@/lib/utils';
 
 const WoohooSyncDialog = dynamic(
@@ -217,7 +217,7 @@ export function WalletClient({
   const haystackById = React.useMemo(() => {
     const map = new Map<string, string>();
     for (const item of items) {
-      map.set(item.id, `${item.merchant} ${item.benefitName} ${item.benefitType} ${item.holderName} ${item.cardName}`.toLowerCase());
+      map.set(item.id, `${item.merchant} ${item.benefitName} ${item.benefitType}`.toLowerCase());
     }
     return map;
   }, [items]);
@@ -493,7 +493,7 @@ export function WalletClient({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search coupons, cards or holders..."
+              placeholder="Search merchant or category..."
               aria-label={tab === 'expired' ? 'Search expired coupons' : 'Search active coupons'}
               autoComplete="off"
               autoCorrect="off"
@@ -902,8 +902,7 @@ const CouponCard = React.memo(function CouponCard({
       <div className="space-y-2">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="eyebrow truncate">{item.benefitType || 'Voucher'}</p>
-            <h2 className="mt-1 break-words font-display text-xl leading-tight text-foreground">
+            <h2 className="break-words font-display text-xl leading-tight text-foreground">
               {item.merchant}
             </h2>
           </div>
@@ -913,13 +912,6 @@ const CouponCard = React.memo(function CouponCard({
             </span>
           )}
         </div>
-        {item.benefitName && item.benefitName !== item.merchant && (
-          <p className="text-sm leading-snug text-foreground">{item.benefitName}</p>
-        )}
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          {item.holderName} · {item.cardName}{item.cardLastDigits ? ` · •••• ${item.cardLastDigits}` : ''} · {item.periodLabel}
-        </p>
-
         <form onSubmit={handleExpiryFormSubmit} className="space-y-1">
           <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 border-t border-dashed border-border/80 pt-2">
             {editingExpiry ? (
@@ -1061,21 +1053,22 @@ const CouponCard = React.memo(function CouponCard({
         </div>
       )}
 
-      {/* Calm one-tap action */}
-      <Button
-        type="button"
-        variant="outline"
-        disabled={busy || savingExpiry}
-        onClick={() => void onMarkUsed(item.id)}
-        className="mt-auto h-9 w-full gap-1.5 rounded-lg border-border/90 text-xs font-medium text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground active:scale-[0.99]"
-      >
-        {busy ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <CheckCircle2 className="h-3.5 w-3.5" />
-        )}
-        Mark as used
-      </Button>
+      {revealed && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy || savingExpiry}
+          onClick={() => void onMarkUsed(item.id)}
+          className="mt-auto h-9 w-full gap-1.5 rounded-lg border-border/90 text-xs font-medium text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground active:scale-[0.99]"
+        >
+          {busy ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <CheckCircle2 className="h-3.5 w-3.5" />
+          )}
+          Mark as used
+        </Button>
+      )}
     </article>
   );
 });

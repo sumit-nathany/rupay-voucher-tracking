@@ -15,7 +15,7 @@ export default async function CatalogAdminPage() {
   if (denied) notFound();
 
   return (
-    <ContentStage className="space-y-4">
+    <ContentStage className="max-w-4xl space-y-4">
       <PageHeader
         eyebrow="System admin"
         title="Card catalog"
