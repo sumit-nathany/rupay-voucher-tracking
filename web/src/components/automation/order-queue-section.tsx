@@ -12,6 +12,14 @@ import {
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { EmptyState } from '@/components/layout/empty-state';
 import { messageFor } from '@/components/holders/form-kit';
 import type { QueueItemView } from '@/domain/ordering-queue';
@@ -56,6 +64,7 @@ export function OrderQueueSection({
   const [actionError, setActionError] = useState<string | null>(null);
   const [orderNotice, setOrderNotice] = useState<string | null>(null);
   const [sortStrategy, setSortStrategy] = useState<'nearest_expiring' | 'highest_value'>('nearest_expiring');
+  const [pendingSortStrategy, setPendingSortStrategy] = useState<'nearest_expiring' | 'highest_value' | null>(null);
 
   // Compile unique cards from queue items and available cards
   const cardSummaries = useMemo(() => {
@@ -243,7 +252,14 @@ export function OrderQueueSection({
     return displayedItems.slice(0, visibleCount);
   }, [displayedItems, visibleCount]);
 
-  const handleAutoSort = (strategy: 'nearest_expiring' | 'highest_value') => {
+  const handleRequestAutoSort = (strategy: 'nearest_expiring' | 'highest_value') => {
+    setPendingSortStrategy(strategy);
+  };
+
+  const handleConfirmAutoSort = () => {
+    if (!pendingSortStrategy) return;
+    const strategy = pendingSortStrategy;
+    setPendingSortStrategy(null);
     setActionError(null);
     setOrderNotice(null);
     setSortStrategy(strategy);
@@ -494,8 +510,50 @@ export function OrderQueueSection({
           setSelectedCardId('all');
           setSelectedAccountId('all');
         }}
-        onAutoSort={handleAutoSort}
+        onAutoSort={handleRequestAutoSort}
       />
+
+      <Dialog
+        open={pendingSortStrategy !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingSortStrategy(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Change order priority?</DialogTitle>
+            <DialogDescription>
+              This will permanently reorder all{' '}
+              <span className="font-medium text-foreground">{items.length}</span> queued{' '}
+              {items.length === 1 ? 'benefit' : 'benefits'} to{' '}
+              <span className="font-medium text-foreground">
+                {pendingSortStrategy === 'highest_value'
+                  ? 'Highest Value First'
+                  : 'Nearest Expiry First'}
+              </span>
+              . Automated runs will follow this new order, replacing any manual positions you
+              have set.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPendingSortStrategy(null)}
+              disabled={isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleConfirmAutoSort}
+              disabled={isPending}
+            >
+              Confirm &amp; reorder
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Queue Items List */}
       {displayedItems.length === 0 ? (
@@ -540,7 +598,7 @@ export function OrderQueueSection({
                 </Button>
               )}
               <Button
-                onClick={() => handleAutoSort('nearest_expiring')}
+                onClick={() => handleRequestAutoSort('nearest_expiring')}
                 disabled={isPending}
                 className="gap-2 text-xs sm:text-sm font-medium rounded-xl cursor-pointer"
               >
