@@ -182,8 +182,8 @@ export function formatVoucherAutoUpdatedMarkdown(options: TelegramVoucherAutoUpd
   const isOrderConfirmation = options.orderStatus === 'Ordered but Coupon not received';
   const targetPath = isOrderConfirmation ? '/benefits' : '/coupons';
   const header = isOrderConfirmation
-    ? '📦 *RuPay Order Auto-Updated*'
-    : '🎟 *RuPay Voucher Auto-Updated*';
+    ? '📦 *Order Confirmed*'
+    : '🎟 *Voucher Received*';
 
   const lines: string[] = [header, '', `• *Merchant:* ${escapeTelegramMarkdown(options.merchant)}`];
 
