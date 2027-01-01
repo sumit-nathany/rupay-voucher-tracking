@@ -22,8 +22,8 @@ export default async function ProfilePage() {
       <ContentStage className="max-w-4xl">
         <PageHeader
           eyebrow="Account & Access"
-          title="User Profile"
-          description="View your profile details, workspace access, and update your password."
+          title="Profile & settings"
+          description="Manage your account and reminders in one place."
         />
         <ErrorPanel message={result.error ?? 'Could not load your profile details.'} />
       </ContentStage>
@@ -31,11 +31,11 @@ export default async function ProfilePage() {
   }
 
   return (
-    <ContentStage className="max-w-5xl space-y-6 sm:space-y-8 lg:p-8">
+    <ContentStage className="max-w-4xl space-y-6 sm:space-y-8 lg:p-8">
       <PageHeader
         eyebrow="Account & Access"
-        title="User Profile"
-        description="View your profile details, workspace access, and update your password."
+        title="Profile & settings"
+        description="Manage your account and reminders in one place."
       />
       <ProfileView initialData={result.data} />
       {reminderOverview && (

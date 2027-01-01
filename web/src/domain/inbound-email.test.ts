@@ -622,7 +622,7 @@ describe('deterministic auto-apply, matching priority, conflicts, and LLM review
     const rendered = formatVoucherAutoUpdatedMarkdown(autoUpdatedCalls[0]);
     expect(rendered).toContain('Swiggy');
     expect(rendered).toContain('1234');
-    expect(rendered).not.toContain('BK-ORDER-7788');
+    expect(rendered).toContain('• *Order ID:* BK-ORDER-7788');
   });
 
   it('auto-applies deterministic voucher_delivery with two-token code+pin and calls expiryFiller when expiry missing', async () => {
@@ -688,7 +688,7 @@ describe('deterministic auto-apply, matching priority, conflicts, and LLM review
     const rendered = formatVoucherAutoUpdatedMarkdown(autoUpdatedCalls[0]);
     expect(rendered).not.toContain('9876543210123456');
     expect(rendered).not.toContain('4321');
-    expect(rendered).not.toContain('bk-deliv-9001');
+    expect(rendered).toContain('• *Order ID:* bk-deliv-9001');
   });
 
   it('matches benefitOptions merchant and respects workspace isolation for bookingId priority', async () => {

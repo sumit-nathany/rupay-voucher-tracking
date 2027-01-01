@@ -105,13 +105,13 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Bell className="h-4 w-4 text-primary" aria-hidden />
-            <CardTitle className="text-lg font-semibold tracking-tight">Benefit &amp; Coupon Reminders</CardTitle>
+            <CardTitle className="text-xl font-semibold tracking-tight">Reminders</CardTitle>
           </div>
           <Badge variant={muted ? 'secondary' : initial.duePreviewCount > 0 ? 'warning' : 'success'}>
             {muted ? 'Muted' : `${initial.duePreviewCount} due item${initial.duePreviewCount === 1 ? '' : 's'}`}
           </Badge>
         </div>
-        <CardDescription className="text-xs">
+        <CardDescription className="text-sm leading-relaxed">
           Automatic reminders go out <strong>30, 15, 7, 3, and 1 day</strong> before expiry (daily around 9:00 AM IST), and after 7 days for ordered benefits still waiting on a coupon.
         </CardDescription>
       </CardHeader>
@@ -133,14 +133,14 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
 
         <form onSubmit={handleSaveSettings} className="space-y-5">
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="flex items-start gap-2.5 rounded-lg border border-border/70 p-3 cursor-pointer">
+            <label className="flex items-start gap-2.5 rounded-xl border border-border/70 bg-background/40 p-4 cursor-pointer transition-colors hover:border-primary/40">
               <input
                 type="checkbox"
                 checked={muted}
                 onChange={(e) => setMuted(e.target.checked)}
                 className="mt-0.5 h-4 w-4"
               />
-              <span className="space-y-0.5 text-xs">
+              <span className="min-w-0 space-y-1 text-sm">
                 <span className="block font-semibold text-foreground">Mute all reminders</span>
                 <span className="block text-muted-foreground">
                   Pauses automated email, Telegram, and WhatsApp alerts while keeping the in-app bell active.
@@ -148,15 +148,15 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
               </span>
             </label>
 
-            <label className="flex items-start gap-2.5 rounded-lg border border-border/70 p-3 cursor-pointer">
+            <label className="flex items-start gap-2.5 rounded-xl border border-border/70 bg-background/40 p-4 cursor-pointer transition-colors hover:border-primary/40">
               <input
                 type="checkbox"
                 checked={emailEnabled}
                 onChange={(e) => setEmailEnabled(e.target.checked)}
                 className="mt-0.5 h-4 w-4"
               />
-              <span className="space-y-0.5 text-xs">
-                <span className="flex items-center gap-1.5 font-semibold text-foreground">
+              <span className="min-w-0 space-y-1 text-sm">
+                <span className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
                   <Mail className="h-3.5 w-3.5" aria-hidden /> Email Digest
                   <Badge variant={initial.channels.emailStatus.configured ? 'success' : 'secondary'} className="text-[10px]">
                     {initial.channels.emailStatus.configured ? initial.channels.emailStatus.provider : 'Not connected'}
@@ -168,15 +168,15 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
               </span>
             </label>
 
-            <label className="flex items-start gap-2.5 rounded-lg border border-border/70 p-3 cursor-pointer">
+            <label className="flex items-start gap-2.5 rounded-xl border border-border/70 bg-background/40 p-4 cursor-pointer transition-colors hover:border-primary/40">
               <input
                 type="checkbox"
                 checked={telegramEnabled}
                 onChange={(e) => setTelegramEnabled(e.target.checked)}
                 className="mt-0.5 h-4 w-4"
               />
-              <span className="space-y-0.5 text-xs">
-                <span className="flex items-center gap-1.5 font-semibold text-foreground">
+              <span className="min-w-0 space-y-1 text-sm">
+                <span className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
                   <MessageSquare className="h-3.5 w-3.5" aria-hidden /> Telegram Digest
                   <Badge variant={initial.channels.telegramConnected ? 'success' : 'secondary'} className="text-[10px]">
                     {initial.channels.telegramConnected ? 'Linked' : 'Not linked'}
@@ -188,15 +188,15 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
               </span>
             </label>
 
-            <label className="flex items-start gap-2.5 rounded-lg border border-border/70 p-3 cursor-pointer">
+            <label className="flex items-start gap-2.5 rounded-xl border border-border/70 bg-background/40 p-4 cursor-pointer transition-colors hover:border-primary/40">
               <input
                 type="checkbox"
                 checked={whatsappEnabled}
                 onChange={(e) => setWhatsappEnabled(e.target.checked)}
                 className="mt-0.5 h-4 w-4"
               />
-              <span className="space-y-0.5 text-xs">
-                <span className="flex items-center gap-1.5 font-semibold text-foreground">
+              <span className="min-w-0 space-y-1 text-sm">
+                <span className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
                   WhatsApp Template Digest
                   <Badge variant={initial.channels.whatsappTemplateConfigured ? 'success' : 'secondary'} className="text-[10px]">
                     {initial.channels.whatsappTemplateConfigured ? 'Ready' : 'Coming next'}
@@ -209,7 +209,7 @@ export function ReminderSettingsSection({ initial }: { initial: ReminderOverview
             </label>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
             <Button type="submit" size="sm" disabled={saving || testing}>
               {saving ? 'Saving…' : 'Save reminder settings'}
             </Button>

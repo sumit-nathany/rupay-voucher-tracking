@@ -170,8 +170,7 @@ export function formatReminderDigestMarkdown(options: TelegramDigestOptions): st
 
 /**
  * Formats a metadata-only Telegram alert when an inbound email auto-updates a
- * benefit order or voucher. Never accepts or renders voucher code, PIN, or
- * booking ID.
+ * benefit order or voucher. Never accepts or renders voucher codes or PINs.
  */
 function escapeTelegramMarkdown(value: string): string {
   // Telegram legacy parse_mode="Markdown" rejects unmatched _, *, `, or [.

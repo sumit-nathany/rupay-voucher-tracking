@@ -1405,7 +1405,7 @@ describe('automation domain', () => {
 
     const [variant] = await db.insert(cardVariants).values({ name: 'Select' }).returning();
     const [cardType] = await db.insert(bankCardTypes).values({
-      bank: 'HDFC',
+      bankName: 'HDFC',
       cardType: 'Tata Neu',
       displayName: 'HDFC Tata Neu Select',
       variantId: variant.id,

@@ -6,6 +6,7 @@
 
 :root {
   color-scheme: light;
+  --font-newsreader: "Newsreader";
   /* Warm Editorial palette (Mercury light / Monarch / Fold) */
   --background: #F5F2EA;
   --foreground: #252821;

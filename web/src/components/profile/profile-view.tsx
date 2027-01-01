@@ -11,14 +11,13 @@ import {
   Gift,
   KeyRound,
   Lock,
-  Mail,
-  Pencil,
+  ChevronDown,
   ShieldAlert,
   ShieldCheck,
   Users,
 } from 'lucide-react';
 import type { UserProfileView } from '@/domain/profile';
-import { changePasswordAction, updateWorkspaceNameAction } from '@/actions/profile';
+import { changePasswordAction } from '@/actions/profile';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,17 +30,10 @@ const PROFILE_DATETIME_FORMAT = new Intl.DateTimeFormat(undefined, {
 });
 
 export function ProfileView({ initialData }: { initialData: UserProfileView }) {
-  const [profile, setProfile] = useState<UserProfileView>(initialData);
+  const profile = initialData;
 
   // Copy state
   const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  // Workspace edit state
-  const [isEditingWs, setIsEditingWs] = useState(false);
-  const [wsName, setWsName] = useState(initialData.workspace.name);
-  const [wsError, setWsError] = useState<string | null>(null);
-  const [wsSuccess, setWsSuccess] = useState<string | null>(null);
-  const [isWsPending, startWsTransition] = useTransition();
 
   // Password change state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -58,25 +50,6 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const handleSaveWorkspace = (e: React.FormEvent) => {
-    e.preventDefault();
-    setWsError(null);
-    setWsSuccess(null);
-    startWsTransition(async () => {
-      const res = await updateWorkspaceNameAction({ name: wsName });
-      if (!res.ok) {
-        setWsError(res.error ?? 'Failed to update workspace name.');
-      } else {
-        setWsSuccess(res.message ?? 'Workspace name updated.');
-        setProfile((prev) => ({
-          ...prev,
-          workspace: { ...prev.workspace, name: wsName },
-        }));
-        setIsEditingWs(false);
-      }
-    });
   };
 
   const handleChangePassword = (e: React.FormEvent) => {
@@ -129,17 +102,17 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
   const isMatch = newPassword.length > 0 && newPassword === confirmPassword;
 
   return (
-    <div className="space-y-8">
-      {/* Top Profile Card */}
+    <div className="space-y-6">
+      {/* Your account */}
       <Card className="border-border bg-card shadow-xs">
         <CardHeader className="pb-4 sm:flex-row sm:items-start sm:justify-between sm:space-y-0">
-          <div className="flex items-center gap-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary font-bold text-xl ring-1 ring-primary/20">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary font-bold text-lg ring-1 ring-primary/20 sm:h-16 sm:w-16 sm:rounded-2xl sm:text-xl">
               {initials}
             </div>
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-semibold tracking-tight text-foreground truncate">
+                <h2 className="min-w-0 break-all text-lg font-semibold tracking-tight text-foreground sm:text-xl">
                   {profile.email}
                 </h2>
                 {profile.emailConfirmedAt && (
@@ -153,20 +126,20 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
                   </Badge>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5" /> Logged in via Supabase Auth
-              </p>
+              <p className="text-sm text-muted-foreground">Your CardPerks account</p>
             </div>
           </div>
           <div className="pt-2 sm:pt-0">
             <Badge variant="secondary" className="capitalize text-xs font-semibold px-2.5 py-1">
-              {profile.role === 'admin' ? 'Workspace Admin' : 'Workspace Member'}
+              {profile.role === 'admin' ? 'Admin' : 'Member'}
             </Badge>
           </div>
         </CardHeader>
 
         <CardContent className="pt-2">
-          <div className="grid gap-4 rounded-xl border border-border/80 bg-background/50 p-4 sm:grid-cols-2 lg:grid-cols-3">
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-muted-foreground hover:text-foreground">Account details <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" /></summary>
+            <div className="grid gap-4 border-t border-border/60 pt-4 sm:grid-cols-2">
             <div>
               <p className="text-xs font-medium text-muted-foreground">User ID</p>
               <div className="mt-1 flex items-center gap-1.5">
@@ -177,37 +150,13 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                  className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground"
                   onClick={() => handleCopy(profile.userId, 'user-id')}
                   title="Copy full User ID"
+                  aria-label="Copy user ID"
                 >
                   {copiedId === 'user-id' ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
                 </Button>
-              </div>
-            </div>
-
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Workspace</p>
-              <div className="mt-1 flex items-center gap-2">
-                <span className="text-sm font-semibold text-foreground">
-                  {profile.workspace.name}
-                </span>
-                {profile.role === 'admin' && !isEditingWs && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                    onClick={() => {
-                      setIsEditingWs(true);
-                      setWsError(null);
-                      setWsSuccess(null);
-                    }}
-                    title="Rename workspace"
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </Button>
-                )}
               </div>
             </div>
 
@@ -225,127 +174,67 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
               </p>
             </div>
 
-            <div className="sm:col-span-2 lg:col-span-2">
-              <p className="text-xs font-medium text-muted-foreground">Workspace ID</p>
-              <div className="mt-1 flex items-center gap-1.5">
-                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
-                  {profile.workspace.id}
-                </code>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                  onClick={() => handleCopy(profile.workspace.id, 'ws-id')}
-                  title="Copy Workspace ID"
-                >
-                  {copiedId === 'ws-id' ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-                </Button>
-              </div>
-            </div>
           </div>
 
-          {/* Inline Workspace Name Edit Form */}
-          {isEditingWs && (
-            <form onSubmit={handleSaveWorkspace} className="mt-4 rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
-              <Label htmlFor="ws-name-input" className="text-xs font-semibold">
-                Edit Workspace Name
-              </Label>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Input
-                  id="ws-name-input"
-                  value={wsName}
-                  onChange={(e) => setWsName(e.target.value)}
-                  placeholder="Workspace name"
-                  required
-                  maxLength={100}
-                  className="bg-card max-w-sm"
-                />
-                <div className="flex items-center gap-2">
-                  <Button type="submit" size="sm" disabled={isWsPending}>
-                    {isWsPending ? 'Saving…' : 'Save Name'}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={isWsPending}
-                    onClick={() => {
-                      setWsName(profile.workspace.name);
-                      setIsEditingWs(false);
-                      setWsError(null);
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-              {wsError && <p className="text-xs text-destructive">{wsError}</p>}
-            </form>
-          )}
+          </details>
 
-          {wsSuccess && (
-            <p className="mt-3 text-xs text-primary dark:text-primary font-medium">
-              ✓ {wsSuccess}
-            </p>
-          )}
         </CardContent>
       </Card>
 
-      {/* Workspace Quick Resource Stats */}
+      {/* Account overview */}
       <div className="space-y-3">
         <h3 className="text-lg font-semibold tracking-tight text-foreground">
-          Workspace Overview
+          Your cards & benefits
         </h3>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Link
             href="/cards"
-            className="group flex items-center justify-between rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/40 hover:bg-muted/50"
+            className="group flex items-center justify-between rounded-xl border border-border bg-card p-3 sm:p-4 transition-all hover:border-primary/40 hover:bg-muted/50"
           >
             <div className="space-y-0.5">
-              <p className="text-xs font-medium text-muted-foreground">Saved Cards</p>
+              <p className="text-xs font-medium text-muted-foreground">Your Cards</p>
               <p className="text-2xl font-semibold tabular-nums text-foreground">{profile.stats.cardsCount}</p>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
+            <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg sm:flex bg-primary/10 text-primary transition-transform group-hover:scale-105">
               <CreditCard className="h-5 w-5" />
             </div>
           </Link>
 
           <Link
             href="/holders"
-            className="group flex items-center justify-between rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/40 hover:bg-muted/50"
+            className="group flex items-center justify-between rounded-xl border border-border bg-card p-3 sm:p-4 transition-all hover:border-primary/40 hover:bg-muted/50"
           >
             <div className="space-y-0.5">
               <p className="text-xs font-medium text-muted-foreground">Card Holders</p>
               <p className="text-2xl font-semibold tabular-nums text-foreground">{profile.stats.holdersCount}</p>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
+            <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg sm:flex bg-primary/10 text-primary transition-transform group-hover:scale-105">
               <Users className="h-5 w-5" />
             </div>
           </Link>
 
           <Link
             href="/accounts"
-            className="group flex items-center justify-between rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/40 hover:bg-muted/50"
+            className="group flex items-center justify-between rounded-xl border border-border bg-card p-3 sm:p-4 transition-all hover:border-primary/40 hover:bg-muted/50"
           >
             <div className="space-y-0.5">
               <p className="text-xs font-medium text-muted-foreground">RuPay Logins</p>
               <p className="text-2xl font-semibold tabular-nums text-foreground">{profile.stats.accountsCount}</p>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
+            <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg sm:flex bg-primary/10 text-primary transition-transform group-hover:scale-105">
               <KeyRound className="h-5 w-5" />
             </div>
           </Link>
 
           <Link
             href="/benefits"
-            className="group flex items-center justify-between rounded-xl border border-border bg-card p-4 transition-all hover:border-primary/40 hover:bg-muted/50"
+            className="group flex items-center justify-between rounded-xl border border-border bg-card p-3 sm:p-4 transition-all hover:border-primary/40 hover:bg-muted/50"
           >
             <div className="space-y-0.5">
               <p className="text-xs font-medium text-muted-foreground">Tracked Benefits</p>
               <p className="text-2xl font-semibold tabular-nums text-foreground">{profile.stats.activeBenefitsCount}</p>
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary transition-transform group-hover:scale-105">
+            <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-lg sm:flex bg-primary/10 text-primary transition-transform group-hover:scale-105">
               <Gift className="h-5 w-5" />
             </div>
           </Link>
@@ -354,15 +243,21 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
 
       {/* Change Password Card */}
       <Card className="border-border bg-card shadow-xs">
+        <details className="group">
+        <summary className="cursor-pointer list-none">
         <CardHeader>
+          <div className="flex min-h-11 items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-primary">
             <Lock className="h-5 w-5" />
-            <CardTitle>Change Password</CardTitle>
+            <CardTitle>Change password</CardTitle>
+          </div>
+          <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" />
           </div>
           <CardDescription>
             Update your account password. Choose a secure password with at least 6 characters.
           </CardDescription>
         </CardHeader>
+        </summary>
         <CardContent>
           <form onSubmit={handleChangePassword} className="max-w-md space-y-4">
             {pwdError && (
@@ -501,6 +396,7 @@ export function ProfileView({ initialData }: { initialData: UserProfileView }) {
             </Button>
           </form>
         </CardContent>
+        </details>
       </Card>
     </div>
   );
