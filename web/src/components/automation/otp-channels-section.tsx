@@ -29,6 +29,8 @@ export function OtpChannelsSection({
 }) {
   // Telegram State
   const [telegramInput, setTelegramInput] = useState(telegramChatId ?? '');
+  const [savedTelegramId, setSavedTelegramId] = useState(telegramChatId ?? '');
+  const [showTelegramSetup, setShowTelegramSetup] = useState(!telegramChatId);
   const [savingTelegram, setSavingTelegram] = useState(false);
   const [testingTelegram, setTestingTelegram] = useState(false);
   const [telegramFeedback, setTelegramFeedback] = useState<{
@@ -50,6 +52,10 @@ export function OtpChannelsSection({
     setTelegramFeedback(null);
     try {
       await saveAutomationSettingsAction({ telegramChatId: telegramInput.trim() || null });
+      const savedId = telegramInput.trim();
+      setTelegramInput(savedId);
+      setSavedTelegramId(savedId);
+      if (savedId) setShowTelegramSetup(false);
       setTelegramFeedback({
         success: true,
         message: 'Telegram Chat ID saved successfully!',
@@ -128,7 +134,7 @@ export function OtpChannelsSection({
             </p>
           </div>
         </div>
-        {telegramChatId ? (
+        {savedTelegramId ? (
           <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary dark:text-primary font-normal">
             <CheckCircle2 className="h-3 w-3" /> Connected
           </Badge>
@@ -139,6 +145,24 @@ export function OtpChannelsSection({
         )}
       </div>
 
+        {savedTelegramId && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">Telegram is connected for bank OTPs.</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-expanded={showTelegramSetup}
+              aria-controls="telegram-setup"
+              onClick={() => setShowTelegramSetup((open) => !open)}
+            >
+              {showTelegramSetup ? 'Close setup' : 'Reconnect'}
+            </Button>
+          </div>
+        )}
+
+        {showTelegramSetup && (
+        <div id="telegram-setup" className="space-y-4">
         {/* Quick setup hint */}
         <div className="flex flex-col gap-2 rounded-xl border border-border/60 bg-muted/40 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
           <span className="flex items-center gap-1.5 flex-wrap">
@@ -175,7 +199,7 @@ export function OtpChannelsSection({
               <Button
                 type="submit"
                 size="sm"
-                disabled={savingTelegram || telegramInput === (telegramChatId ?? '')}
+                disabled={savingTelegram || telegramInput.trim() === savedTelegramId}
                 className="h-9 px-4 rounded-xl text-xs font-semibold gap-1.5"
               >
                 {savingTelegram && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -186,7 +210,7 @@ export function OtpChannelsSection({
                 variant="outline"
                 size="sm"
                 onClick={() => void handleSendTestTelegram()}
-                disabled={testingTelegram || (!telegramInput && !telegramChatId)}
+                disabled={testingTelegram || (!telegramInput && !savedTelegramId)}
                 className="h-9 px-3.5 rounded-xl text-xs font-medium gap-1.5"
               >
                 {testingTelegram ? (
@@ -216,6 +240,11 @@ export function OtpChannelsSection({
             </div>
           )}
         </form>
+        </div>
+        )}
+        {!showTelegramSetup && telegramFeedback && (
+          <p role="status" className="text-xs text-primary">{telegramFeedback.message}</p>
+        )}
       </div>
 
       {/* WhatsApp Card (hidden via SHOW_WHATSAPP) */}
