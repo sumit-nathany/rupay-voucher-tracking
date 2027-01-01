@@ -27,6 +27,8 @@ Every migration MUST leave the **currently live** app working if new UI code is 
 
 ## UI & error handling
 
+- Before designing, editing, or reviewing web UI, read and follow [UI and UX guidelines](../docs/ui-ux-guidelines.md).
+
 - **In-place editing & drawer/modal stability:**
   1. Keep one permanent container (e.g. `<form>`); swap read-only value ↔ input in place at uniform row height (`min-h-[44px]`).
   2. Keep primary action buttons (`Edit` ↔ `Save`) permanently mounted; toggle label/style/`onClick` only (unmounting drops focus to `document.body`, breaking Radix focus traps/DismissableLayer).

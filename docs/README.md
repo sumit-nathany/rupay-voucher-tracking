@@ -10,6 +10,7 @@ Quick map of `docs/` so agents only read what is relevant and authoritative.
 | [worker-hosting-runbook.md](worker-hosting-runbook.md) | Operating and deploying the Cloud Run ordering worker via `worker/infra/`. |
 | [automated-rupay-ordering-architecture.md](automated-rupay-ordering-architecture.md) | Current architecture and portal discoveries for automated ordering. |
 | [captcha-solving-backends.md](captcha-solving-backends.md) | External ReCaptcha Solver service contract used by `worker/`. |
+| [ui-ux-guidelines.md](ui-ux-guidelines.md) | Shared visual, responsive, and interaction guidelines for web UI work. |
 | [backlog.md](backlog.md) | Living queue of small, agent-pickable tasks (currently empty; v1 `A-01`–`D-12` done). |
 
 ## Reference
