@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { eq } from 'drizzle-orm';
@@ -17,6 +17,7 @@ import {
   workspaces,
 } from '@/db/schema';
 import type { Ctx } from '@/lib/context';
+import { verifyInboundSignature } from '@/lib/inbound-email-signature';
 import {
   formatInboundReviewMarkdown,
   formatVoucherAutoUpdatedMarkdown,
@@ -24,11 +25,14 @@ import {
 } from '@/lib/telegram-client';
 import { createTestDb } from '@/test/db';
 import {
+  acceptInboundMatch,
   enableWorkspaceInboundMailbox,
   listInboundReviewItems,
   processInboundEmail,
+  rejectInboundMessage,
   type IngestionCtx,
 } from './inbound-email';
+import { revealCode } from './instances';
 
 // No mocks for internal modules (postal-mime, parsers, matching, crypto, or DB).
 // Only true external network boundaries (LLM API, Telegram HTTP API) are stubbed.
@@ -290,5 +294,315 @@ describe('inbound email real .eml end-to-end', () => {
     expect(sent[0]).toContain('Order ID:* RUPS-TEST0001');
     expect(sent[0]).toContain('Sender Domain:* truztee.com');
     expect(sent[0]).toContain('https://cardperks.in/inbox');
+  });
+
+  it('completes review queue accept and reject lifecycles and wipes extracted payloads', async () => {
+    const mb = await enableWorkspaceInboundMailbox(ctx);
+    const { client: telegram } = captureTelegramClient();
+    const llmExtractor = vi.fn(async () => {
+      throw new Error('AI fallback must not run');
+    });
+
+    const inst1Id = randomUUID();
+    const inst2Id = randomUUID();
+    await db.insert(benefitInstances).values([
+      {
+        id: inst1Id,
+        workspaceId: ctx.workspaceId,
+        cardId: card1Id,
+        bankCardTypeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        portalAccountId,
+        periodStart: '2027-01-01',
+        periodEnd: '2027-03-31',
+        periodLabel: '2027-Q1',
+        orderDeadline: '2027-03-31',
+        orderStatus: 'Not Ordered',
+        instanceNumber: 10,
+      },
+      {
+        id: inst2Id,
+        workspaceId: ctx.workspaceId,
+        cardId: card2Id,
+        bankCardTypeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        portalAccountId,
+        periodStart: '2027-01-01',
+        periodEnd: '2027-03-31',
+        periodLabel: '2027-Q1',
+        orderDeadline: '2027-03-31',
+        orderStatus: 'Not Ordered',
+        instanceNumber: 11,
+      },
+    ]);
+
+    // Accept path
+    const acceptIngest = await processInboundEmail(
+      ingestCtx,
+      {
+        providerEventId: 'e2e-accept-1',
+        to: mb.aliasAddress,
+        from: 'user+caf_=alias=in.example.com@mail-dl1-x122c.google.com',
+        rawBase64: AUTOFORWARD_ORDER_EML.toString('base64'),
+      },
+      { telegram, llmExtractor },
+    );
+    expect(acceptIngest.status).toBe('needs_review');
+
+    const accepted = await acceptInboundMatch(ctx, {
+      messageId: acceptIngest.messageId!,
+      instanceId: inst1Id,
+    });
+    expect(accepted.applied).toBe(true);
+
+    const [acceptedMsg] = await db
+      .select()
+      .from(inboundMessages)
+      .where(eq(inboundMessages.id, acceptIngest.messageId!));
+    expect(acceptedMsg.reviewState).toBe('accepted');
+    expect(acceptedMsg.extractedEncrypted).toBeNull();
+
+    const [updatedInst1] = await db
+      .select()
+      .from(benefitInstances)
+      .where(eq(benefitInstances.id, inst1Id));
+    expect(updatedInst1.orderStatus).toBe('Ordered but Coupon not received');
+    expect(updatedInst1.rupayBookingId).toBe('RUPS-TEST0001');
+
+    // Reject path (different messageId so not deduplicated)
+    const rejectEml = AUTOFORWARD_ORDER_EML.toString('utf8')
+      .replace(/Message-ID:\s*<[^>]+>/i, 'Message-ID: <fixture-autoforward-reject-002@truztee.com>')
+      .replace(/RUPS-TEST0001/g, 'RUPS-TEST0002');
+    const rejectIngest = await processInboundEmail(
+      ingestCtx,
+      {
+        providerEventId: 'e2e-reject-1',
+        to: mb.aliasAddress,
+        from: 'user+caf_=alias=in.example.com@mail-dl1-x122c.google.com',
+        rawBase64: Buffer.from(rejectEml, 'utf8').toString('base64'),
+      },
+      { telegram, llmExtractor },
+    );
+    expect(rejectIngest.status).toBe('needs_review');
+
+    const rejected = await rejectInboundMessage(ctx, { messageId: rejectIngest.messageId! });
+    expect(rejected.rejected).toBe(true);
+
+    const [rejectedMsg] = await db
+      .select()
+      .from(inboundMessages)
+      .where(eq(inboundMessages.id, rejectIngest.messageId!));
+    expect(rejectedMsg.reviewState).toBe('rejected');
+    expect(rejectedMsg.extractedEncrypted).toBeNull();
+
+    const [untouchedInst2] = await db
+      .select()
+      .from(benefitInstances)
+      .where(eq(benefitInstances.id, inst2Id));
+    expect(untouchedInst2.orderStatus).toBe('Not Ordered');
+    expect(untouchedInst2.rupayBookingId).toBeNull();
+  });
+
+  it('verifies HMAC-signed worker envelope end-to-end before ingestion', async () => {
+    const mb = await enableWorkspaceInboundMailbox(ctx);
+    const { client: telegram } = captureTelegramClient();
+    const secret = 'test-webhook-hmac-secret-32-chars!!';
+    const ts = String(Math.floor(Date.now() / 1000));
+
+    const envelope = {
+      providerEventId: 'e2e-hmac-1',
+      to: mb.aliasAddress,
+      from: 'user+caf_=alias=in.example.com@mail-dl1-x122c.google.com',
+      subject: 'Booking ID: RUPS-TEST0001 - RuPay Select Confirmation for Reliance Digital Benefit',
+      messageId: '<fixture-autoforward-hmac@truztee.com>',
+      receivedAt: new Date().toISOString(),
+      rawBase64: AUTOFORWARD_ORDER_EML.toString('base64'),
+      rawSize: AUTOFORWARD_ORDER_EML.byteLength,
+    };
+    const bodyJson = JSON.stringify(envelope);
+    const sig = `sha256=${createHmac('sha256', secret).update(`${ts}.${bodyJson}`).digest('hex')}`;
+
+    const badVerify = verifyInboundSignature({
+      rawBody: bodyJson,
+      timestampHeader: ts,
+      signatureHeader: 'sha256=deadbeef',
+      secret,
+    });
+    expect(badVerify.ok).toBe(false);
+
+    const goodVerify = verifyInboundSignature({
+      rawBody: bodyJson,
+      timestampHeader: ts,
+      signatureHeader: sig,
+      secret,
+    });
+    expect(goodVerify.ok).toBe(true);
+
+    const res = await processInboundEmail(ingestCtx, JSON.parse(bodyJson), {
+      telegram,
+      llmExtractor: vi.fn(async () => {
+        throw new Error('AI fallback must not run');
+      }),
+    });
+    expect(res.parseSource).toBe('deterministic');
+  });
+
+  it('parses manual Gmail Fwd order confirmation and voucher delivery without leaking secrets', async () => {
+    const mb = await enableWorkspaceInboundMailbox(ctx);
+    const { client: telegram, sent } = captureTelegramClient();
+    const llmExtractor = vi.fn(async () => {
+      throw new Error('AI fallback must not run for deterministic RuPay Select templates');
+    });
+
+    const instId = randomUUID();
+    await db.insert(benefitInstances).values({
+      id: instId,
+      workspaceId: ctx.workspaceId,
+      cardId: card1Id,
+      bankCardTypeId,
+      benefitId,
+      generatedFromVersion: versionId,
+      portalAccountId,
+      periodStart: '2027-01-01',
+      periodEnd: '2027-03-31',
+      periodLabel: '2027-Q1',
+      orderDeadline: '2027-03-31',
+      rupayBookingId: 'RUPS-FWD0009',
+      orderStatus: 'Not Ordered',
+      instanceNumber: 20,
+    });
+
+    // 1. Manual Fwd: order confirmation from gmail.com with quoted From: truztee.com
+    const fwdOrder = [
+      'From: Test User <testuser@gmail.com>',
+      `To: ${mb.aliasAddress}`,
+      'Subject: Fwd: Booking ID: RUPS-FWD0009 - RuPay Select Confirmation for Reliance Digital Benefit',
+      'Message-ID: <manual-fwd-order-1@gmail.com>',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      '---------- Forwarded message ---------',
+      'From: RuPay Select <noreply@truztee.com>',
+      'Subject: Booking ID: RUPS-FWD0009 - RuPay Select Confirmation for Reliance Digital Benefit',
+      '',
+      'Benefit',
+      'Reliance Digital - Offline Quarterly',
+      'Reference ID',
+      'RUPS-FWD0009',
+      'Coupon Code',
+      'Processing',
+    ].join('\r\n');
+
+    const resOrder = await processInboundEmail(
+      ingestCtx,
+      {
+        providerEventId: 'e2e-manual-fwd-order',
+        to: mb.aliasAddress,
+        from: 'testuser@gmail.com',
+        rawBase64: Buffer.from(fwdOrder, 'utf8').toString('base64'),
+      },
+      { telegram, llmExtractor },
+    );
+    expect(resOrder.parseSource).toBe('deterministic');
+    expect(resOrder.status).toBe('auto_applied');
+
+    // 2. Voucher delivery with code + PIN
+    const secretCode = 'RDGV-9988-7766-5544';
+    const secretPin = '432198';
+    const voucherEml = [
+      'From: RuPay Select <noreply@truztee.com>',
+      `To: ${mb.aliasAddress}`,
+      'Subject: Booking ID: RUPS-FWD0009 - RuPay Select Confirmation for Reliance Digital Benefit',
+      'Message-ID: <voucher-delivery-1@truztee.com>',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      'Benefit',
+      'Reliance Digital - Offline Quarterly',
+      'Reference ID',
+      'RUPS-FWD0009',
+      'Coupon Code',
+      secretCode,
+      `PIN: ${secretPin}`,
+      'Valid Till: 31 Dec 2027',
+    ].join('\r\n');
+
+    const resVoucher = await processInboundEmail(
+      ingestCtx,
+      {
+        providerEventId: 'e2e-voucher-delivery',
+        to: mb.aliasAddress,
+        from: 'user+caf_=alias=in.example.com@mail-dl1-x122c.google.com',
+        rawBase64: Buffer.from(voucherEml, 'utf8').toString('base64'),
+      },
+      { telegram, llmExtractor },
+    );
+
+    expect(llmExtractor).not.toHaveBeenCalled();
+    expect(resVoucher.parseSource).toBe('deterministic');
+    expect(resVoucher.status).toBe('auto_applied');
+
+    // Stored encrypted in DB (no plaintext code or PIN)
+    const [instRow] = await db
+      .select()
+      .from(benefitInstances)
+      .where(eq(benefitInstances.id, instId));
+    expect(instRow.orderStatus).toBe('Coupon Received');
+    expect(instRow.codeEncrypted).toBeTruthy();
+    expect(instRow.codeEncrypted).not.toContain(secretCode);
+    expect(instRow.codeEncrypted).not.toContain(secretPin);
+    expect(instRow.expiryDate).toBe('2027-12-31');
+
+    // Reveal decrypts cleanly
+    const revealed = await revealCode(ctx, instId);
+    expect(revealed?.code).toContain(secretCode);
+
+    // Zero secret leakage in Telegram messages
+    for (const text of sent) {
+      expect(text).not.toContain(secretCode);
+      expect(text).not.toContain(secretPin);
+    }
+  });
+
+  it('forwards Gmail verification emails to workspace admins without calling AI or polluting /inbox', async () => {
+    const mb = await enableWorkspaceInboundMailbox(ctx);
+    const { client: telegram, sent } = captureTelegramClient();
+    const sendDigest = vi.fn(async () => ({ success: true, messageId: 'brevo-1' }));
+    const llmExtractor = vi.fn(async () => {
+      throw new Error('AI fallback must not run for Gmail forwarding verification');
+    });
+
+    const verifyEml = [
+      'From: Gmail Team <forwarding-noreply@google.com>',
+      `To: ${mb.aliasAddress}`,
+      'Subject: Gmail Forwarding Confirmation - Receive Mail from user@gmail.com',
+      'Message-ID: <gmail-verify-1@google.com>',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      'Confirmation code: 123456789',
+      'https://mail-settings.google.com/mail/vf-%5BANGjdJ-test%5D-abc',
+    ].join('\r\n');
+
+    const res = await processInboundEmail(
+      ingestCtx,
+      {
+        providerEventId: 'e2e-gmail-verify',
+        to: mb.aliasAddress,
+        from: 'forwarding-noreply@google.com',
+        rawBase64: Buffer.from(verifyEml, 'utf8').toString('base64'),
+      },
+      {
+        telegram,
+        llmExtractor,
+        resolveWorkspaceEmails: async () => ['admin@example.com'],
+        emailClient: { sendDigest } as never,
+      },
+    );
+
+    expect(llmExtractor).not.toHaveBeenCalled();
+    expect(res.status).toBe('forwarding_verification_forwarded');
+    expect(sendDigest).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveLength(0);
+    expect(await listInboundReviewItems(ctx)).toHaveLength(0);
   });
 });
