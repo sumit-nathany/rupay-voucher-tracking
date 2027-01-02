@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
 import {
   applyRupayOrderSyncAction,
   previewRupayOrderSyncAction,
@@ -30,6 +30,7 @@ import { getMerchantVisual } from '@/lib/visuals';
 import { cn } from '@/lib/utils';
 
 type Step = 'connect' | 'review' | 'done';
+type ReviewTab = 'actionable' | 'update' | 'conflict' | 'ambiguous' | 'unmatched' | 'quiet';
 
 const CATEGORY_META: Record<SyncRowCategory, { label: string; emoji: string; badgeClass: string }> = {
   update: {
@@ -64,6 +65,141 @@ const CATEGORY_META: Record<SyncRowCategory, { label: string; emoji: string; bad
   },
 };
 
+function FieldDiffGrid({
+  row,
+  overwriteCode,
+  onToggleOverwriteCode,
+}: {
+  row: RupaySyncPreviewRow;
+  overwriteCode: boolean;
+  onToggleOverwriteCode?: (next: boolean) => void;
+}) {
+  const { changes, targetSummary, hasCouponCode, maskedCouponCode } = row;
+  const items: Array<{
+    key: string;
+    label: string;
+    from: string;
+    to: string;
+    isConflict?: boolean;
+  }> = [];
+
+  if (changes.bookingId) {
+    items.push({
+      key: 'bookingId',
+      label: 'Booking ID',
+      from: changes.bookingId.from ?? 'Not set',
+      to: changes.bookingId.to,
+      isConflict: Boolean(changes.bookingId.from && changes.bookingId.from !== changes.bookingId.to),
+    });
+  }
+  if (changes.orderDate) {
+    items.push({
+      key: 'orderDate',
+      label: 'Order date',
+      from: changes.orderDate.from ?? 'Not set',
+      to: changes.orderDate.to,
+      isConflict: Boolean(changes.orderDate.from && changes.orderDate.from !== changes.orderDate.to),
+    });
+  }
+  if (changes.status) {
+    items.push({
+      key: 'status',
+      label: 'Status',
+      from: changes.status.from,
+      to: changes.status.to,
+    });
+  }
+  if (changes.couponCode?.willSet) {
+    items.push({
+      key: 'code',
+      label: 'Voucher code',
+      from: changes.couponCode.hasExisting ? 'Existing code' : 'None stored',
+      to: changes.couponCode.masked ?? 'New encrypted code',
+    });
+  }
+  if (changes.portalAccount) {
+    items.push({
+      key: 'account',
+      label: 'Portal account',
+      from: 'Unlinked',
+      to: 'Link to selected account',
+    });
+  }
+  if (changes.chosenOptionId) {
+    items.push({
+      key: 'option',
+      label: 'Benefit option',
+      from: 'Not chosen',
+      to: row.providerName || row.productName || 'Matched offer',
+    });
+  }
+
+  const hasExistingCodeAndNewCode = Boolean(targetSummary?.hasCode && hasCouponCode);
+
+  if (items.length === 0 && !hasExistingCodeAndNewCode) {
+    return null;
+  }
+
+  return (
+    <div className="mt-2 space-y-1.5 rounded-lg border border-border/75 bg-muted/25 p-2.5">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        Changes that will be applied
+      </p>
+      <div className="space-y-1.5">
+        {items.map((item) => (
+          <div
+            key={item.key}
+            className={cn(
+              'flex flex-wrap items-center gap-1.5 rounded-md px-2 py-1 text-xs',
+              item.isConflict
+                ? 'bg-destructive/10 text-foreground ring-1 ring-destructive/25'
+                : 'bg-background/80 text-foreground ring-1 ring-border/60',
+            )}
+          >
+            <span className="font-semibold text-muted-foreground">{item.label}:</span>
+            <span
+              className={cn(
+                'tabular-nums',
+                item.isConflict ? 'text-destructive font-medium' : 'text-muted-foreground line-through decoration-muted-foreground/50',
+              )}
+            >
+              {item.from}
+            </span>
+            <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
+            <span
+              className={cn(
+                'font-medium tabular-nums',
+                item.isConflict ? 'text-foreground' : 'text-emerald-700 dark:text-emerald-300',
+              )}
+            >
+              {item.to}
+            </span>
+            {item.isConflict && (
+              <span className="ml-auto rounded bg-destructive/15 px-1.5 py-0.5 text-[10px] font-semibold text-destructive">
+                Conflict
+              </span>
+            )}
+          </div>
+        ))}
+        {hasExistingCodeAndNewCode && onToggleOverwriteCode && (
+          <label className="flex cursor-pointer items-center gap-2 rounded-md bg-background/80 px-2 py-1.5 text-xs ring-1 ring-border/60">
+            <input
+              type="checkbox"
+              checked={overwriteCode}
+              onChange={(e) => onToggleOverwriteCode(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-border accent-primary"
+            />
+            <span className="text-muted-foreground">
+              Replace existing voucher code with RuPay code{' '}
+              <strong className="font-mono text-foreground">{maskedCouponCode}</strong>
+            </span>
+          </label>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function RupayOrderSyncDialog({
   open,
   onOpenChange,
@@ -75,6 +211,7 @@ export function RupayOrderSyncDialog({
 }) {
   const router = useRouter();
   const [step, setStep] = React.useState<Step>('connect');
+  const [activeTab, setActiveTab] = React.useState<ReviewTab>('actionable');
   const [mode, setMode] = React.useState<'curl' | 'fields'>('curl');
   const [rawCurl, setRawCurl] = React.useState('');
   const [jwt, setJwt] = React.useState('');
@@ -86,17 +223,18 @@ export function RupayOrderSyncDialog({
   const [preview, setPreview] = React.useState<RupaySyncPreview | null>(null);
   const [selectedKeys, setSelectedKeys] = React.useState<Set<string>>(new Set());
   const [chosenTargetByKey, setChosenTargetByKey] = React.useState<Record<string, string>>({});
-  const [showSkipped, setShowSkipped] = React.useState(false);
+  const [overwriteCodeByKey, setOverwriteCodeByKey] = React.useState<Record<string, boolean>>({});
   const [mergeResult, setMergeResult] = React.useState<RupaySyncMergeResult | null>(null);
 
   function resetAll() {
     setStep('connect');
+    setActiveTab('actionable');
     setError(null);
     setPreview(null);
     setSelectedKeys(new Set());
     setChosenTargetByKey({});
+    setOverwriteCodeByKey({});
     setMergeResult(null);
-    setShowSkipped(false);
   }
 
   function handleClose(nextOpen: boolean) {
@@ -135,6 +273,8 @@ export function RupayOrderSyncDialog({
       }
       setSelectedKeys(preselected);
       setChosenTargetByKey(targets);
+      setOverwriteCodeByKey({});
+      setActiveTab('actionable');
       setStep('review');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not fetch RuPay orders.');
@@ -152,6 +292,15 @@ export function RupayOrderSyncDialog({
     });
   }
 
+  function setConflictDecision(row: RupaySyncPreviewRow, useRupay: boolean) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (useRupay) next.add(row.key);
+      else next.delete(row.key);
+      return next;
+    });
+  }
+
   function selectTarget(row: RupaySyncPreviewRow, instanceId: string) {
     setChosenTargetByKey((prev) => ({ ...prev, [row.key]: instanceId }));
     if (instanceId) {
@@ -163,6 +312,20 @@ export function RupayOrderSyncDialog({
         return next;
       });
     }
+  }
+
+  function selectAllVisible(rows: RupaySyncPreviewRow[], select: boolean) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      for (const row of rows) {
+        const chosenId = chosenTargetByKey[row.key] ?? row.targetInstanceId;
+        if (row.category === 'unmatched' || row.category === 'ignored' || row.category === 'in_sync') continue;
+        if (!chosenId) continue;
+        if (select) next.add(row.key);
+        else next.delete(row.key);
+      }
+      return next;
+    });
   }
 
   async function handleMerge() {
@@ -179,6 +342,7 @@ export function RupayOrderSyncDialog({
           bookingId: row.bookingId,
           orderDate: row.orderDate,
           hasCouponCode: row.hasCouponCode,
+          overwriteCode: Boolean(overwriteCodeByKey[row.key]),
           chosenOptionId: row.changes.chosenOptionId ?? cand?.matchedOptionId ?? null,
         };
       })
@@ -216,6 +380,25 @@ export function RupayOrderSyncDialog({
     () => preview?.rows.filter((r) => r.category === 'in_sync' || r.category === 'ignored') ?? [],
     [preview],
   );
+
+  const visibleRows = React.useMemo(() => {
+    if (!preview) return [];
+    switch (activeTab) {
+      case 'actionable':
+        return actionableRows;
+      case 'update':
+        return preview.rows.filter((r) => r.category === 'update');
+      case 'conflict':
+        return preview.rows.filter((r) => r.category === 'conflict');
+      case 'ambiguous':
+        return preview.rows.filter((r) => r.category === 'ambiguous');
+      case 'unmatched':
+        return preview.rows.filter((r) => r.category === 'unmatched');
+      case 'quiet':
+        return quietRows;
+    }
+  }, [preview, activeTab, actionableRows, quietRows]);
+
   const selectedCount = React.useMemo(() => {
     if (!preview) return 0;
     return preview.rows.filter(
@@ -223,16 +406,33 @@ export function RupayOrderSyncDialog({
     ).length;
   }, [preview, selectedKeys, chosenTargetByKey]);
 
+  const tabs: Array<{ id: ReviewTab; label: string; count: number; highlight?: 'warning' | 'danger' }> = preview
+    ? [
+        { id: 'actionable', label: 'All changes', count: actionableRows.length },
+        { id: 'update', label: '✅ Ready', count: preview.counts.update },
+        ...(preview.counts.conflict > 0
+          ? [{ id: 'conflict' as const, label: '⚠️ Conflicts', count: preview.counts.conflict, highlight: 'danger' as const }]
+          : []),
+        ...(preview.counts.ambiguous > 0
+          ? [{ id: 'ambiguous' as const, label: '🤔 Pick card', count: preview.counts.ambiguous, highlight: 'warning' as const }]
+          : []),
+        ...(preview.counts.unmatched > 0
+          ? [{ id: 'unmatched' as const, label: '❓ Unmatched', count: preview.counts.unmatched }]
+          : []),
+        { id: 'quiet', label: 'In sync / skipped', count: quietRows.length },
+      ]
+    : [];
+
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-display font-medium">
             <RefreshCw className="h-4 w-4 text-primary" aria-hidden />
             Sync RuPay orders
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Preview your RuPay Select booking history and merge only the updates you approve.
+            Preview every field change and review conflicts before merging.
             Session tokens are used once in memory and never stored.
           </DialogDescription>
         </DialogHeader>
@@ -344,54 +544,88 @@ export function RupayOrderSyncDialog({
 
         {step === 'review' && preview && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="rounded-full bg-emerald-500/12 px-2.5 py-1 font-medium text-emerald-700 dark:text-emerald-300">
-                ✅ {preview.counts.update} ready
-              </span>
-              {preview.counts.ambiguous > 0 && (
-                <span className="rounded-full bg-amber-500/15 px-2.5 py-1 font-medium text-amber-800 dark:text-amber-300">
-                  🤔 {preview.counts.ambiguous} pick card
-                </span>
+            {/* Filter tabs so users can review updates & conflicts cleanly */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                      activeTab === tab.id
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : tab.highlight === 'danger'
+                          ? 'border-destructive/30 bg-destructive/5 text-destructive hover:bg-destructive/10'
+                          : tab.highlight === 'warning'
+                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                            : 'border-border bg-background text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <span>{tab.label}</span>
+                    <span className="tabular-nums opacity-80">{tab.count}</span>
+                  </button>
+                ))}
+              </div>
+              {activeTab !== 'quiet' && activeTab !== 'unmatched' && visibleRows.length > 0 && (
+                <div className="flex items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => selectAllVisible(visibleRows, true)}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    Select all
+                  </button>
+                  <span className="text-muted-foreground/50">·</span>
+                  <button
+                    type="button"
+                    onClick={() => selectAllVisible(visibleRows, false)}
+                    className="text-muted-foreground hover:text-foreground hover:underline"
+                  >
+                    Clear
+                  </button>
+                </div>
               )}
-              {preview.counts.conflict > 0 && (
-                <span className="rounded-full bg-destructive/12 px-2.5 py-1 font-medium text-destructive">
-                  ⚠️ {preview.counts.conflict} conflicts
-                </span>
-              )}
-              {preview.counts.unmatched > 0 && (
-                <span className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">
-                  ❓ {preview.counts.unmatched} unmatched
-                </span>
-              )}
-              <span className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">
-                {preview.counts.in_sync} in sync · {preview.counts.ignored} failed/cancelled
-              </span>
             </div>
 
-            {actionableRows.length === 0 ? (
+            {visibleRows.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                🎉 Everything from RuPay is already in sync with your ledger!
+                {activeTab === 'actionable'
+                  ? '🎉 Everything from RuPay is already in sync with your ledger!'
+                  : 'No orders in this section.'}
               </div>
             ) : (
               <ul className="divide-y divide-border rounded-xl border border-border bg-card">
-                {actionableRows.map((row) => {
+                {visibleRows.map((row) => {
                   const meta = CATEGORY_META[row.category];
                   const visual = getMerchantVisual(row.providerName || row.productName, row.serviceName);
                   const chosenId = chosenTargetByKey[row.key] ?? row.targetInstanceId ?? '';
-                  const canCheck = row.category !== 'unmatched' && Boolean(chosenId);
+                  const isQuiet = row.category === 'in_sync' || row.category === 'ignored';
+                  const canCheck = !isQuiet && row.category !== 'unmatched' && Boolean(chosenId);
                   const checked = canCheck && selectedKeys.has(row.key);
+                  const isConflict = row.category === 'conflict';
 
                   return (
-                    <li key={row.key} className="space-y-2 p-3.5">
+                    <li
+                      key={row.key}
+                      className={cn(
+                        'space-y-2 p-3.5 transition-colors',
+                        isConflict && 'bg-destructive/[0.03]',
+                        checked && !isConflict && 'bg-primary/[0.02]',
+                      )}
+                    >
                       <div className="flex items-start gap-3">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={!canCheck}
-                          onChange={() => toggleRow(row.key)}
-                          aria-label={`Select ${row.providerName || row.productName} (${row.bookingId})`}
-                          className="mt-1 h-4 w-4 shrink-0 rounded border-border accent-primary cursor-pointer disabled:opacity-40"
-                        />
+                        {!isQuiet && (
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!canCheck}
+                            onChange={() => toggleRow(row.key)}
+                            aria-label={`Select ${row.providerName || row.productName} (${row.bookingId})`}
+                            className="mt-1 h-4 w-4 shrink-0 rounded border-border accent-primary cursor-pointer disabled:opacity-40"
+                          />
+                        )}
                         <VisualTile
                           image={visual.image}
                           emoji={visual.emoji}
@@ -410,13 +644,8 @@ export function RupayOrderSyncDialog({
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
                             <span className="font-mono">{row.bookingId}</span>
                             {row.orderDate && <span>· {row.orderDate}</span>}
-                            {row.hasCouponCode && (
-                              <span className="font-medium text-primary">
-                                · Code {row.maskedCouponCode}
-                              </span>
-                            )}
+                            <span>· {row.rawStatus}</span>
                           </div>
-                          <p className="text-xs text-muted-foreground">{row.reason}</p>
 
                           {row.category === 'ambiguous' ? (
                             <select
@@ -433,39 +662,59 @@ export function RupayOrderSyncDialog({
                             </select>
                           ) : row.targetSummary ? (
                             <p className="text-xs text-foreground/85">
-                              Matches: <strong>{row.targetSummary.holderName}</strong> · {row.targetSummary.cardLabel} ({row.targetSummary.periodLabel})
+                              Matched to: <strong>{row.targetSummary.holderName}</strong> · {row.targetSummary.cardLabel} ({row.targetSummary.periodLabel})
                             </p>
+                          ) : row.category === 'unmatched' ? (
+                            <p className="text-xs text-muted-foreground">{row.reason}</p>
                           ) : null}
+
+                          {/* Explicit conflict resolution toggle */}
+                          {isConflict && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              <span className="text-[11px] font-medium text-muted-foreground">Resolution:</span>
+                              <button
+                                type="button"
+                                onClick={() => setConflictDecision(row, false)}
+                                className={cn(
+                                  'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+                                  !checked
+                                    ? 'border-foreground/30 bg-background text-foreground shadow-2xs'
+                                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                                )}
+                              >
+                                Keep current values
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConflictDecision(row, true)}
+                                className={cn(
+                                  'rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
+                                  checked
+                                    ? 'border-destructive/40 bg-destructive/10 text-destructive'
+                                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                                )}
+                              >
+                                Overwrite with RuPay
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Detailed field-by-field change preview */}
+                          {!isQuiet && row.category !== 'unmatched' && (
+                            <FieldDiffGrid
+                              row={row}
+                              overwriteCode={Boolean(overwriteCodeByKey[row.key])}
+                              onToggleOverwriteCode={(next) =>
+                                setOverwriteCodeByKey((prev) => ({ ...prev, [row.key]: next }))
+                              }
+                            />
+                          )}
                         </div>
                       </div>
                     </li>
                   );
                 })}
               </ul>
-            )}
-
-            {quietRows.length > 0 && (
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setShowSkipped((v) => !v)}
-                  className="text-xs font-medium text-muted-foreground hover:text-foreground underline underline-offset-2"
-                >
-                  {showSkipped ? 'Hide' : 'Show'} {quietRows.length} in-sync / failed orders
-                </button>
-                {showSkipped && (
-                  <ul className="mt-2 divide-y divide-border/70 rounded-xl border border-border/70 bg-muted/20 text-xs">
-                    {quietRows.map((row) => (
-                      <li key={row.key} className="flex items-center justify-between gap-2 px-3 py-2 text-muted-foreground">
-                        <span className="truncate">
-                          {row.providerName || row.serviceName}: {row.productName} ({row.orderDate ?? 'no date'})
-                        </span>
-                        <span className="shrink-0 font-mono text-[11px]">{row.rawStatus}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
