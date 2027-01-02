@@ -705,7 +705,7 @@ export function WalletClient({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               {visibleItems.map((item) => (
                 <CouponCard
                   key={item.id}
@@ -903,29 +903,30 @@ const CouponCard = React.memo(function CouponCard({
   const merchantVisual = getMerchantVisual(item.merchant, item.benefitType);
 
   return (
-    <article className="flex flex-col gap-3 overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-2xs">
-      <div className="space-y-2">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <VisualTile
-              image={merchantVisual.image}
-              emoji={merchantVisual.emoji}
-              badgeClass={merchantVisual.badgeClass}
-              size="lg"
-              className="h-10 w-10 text-xl"
-            />
-            <h2 className="break-words font-display text-xl leading-tight text-foreground">
+    <article className="group flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-xs transition-shadow hover:shadow-sm sm:p-6">
+      <div className="space-y-4">
+        {/* Bold voucher hero: large merchant logo + name + value */}
+        <div className="flex items-center gap-4 sm:gap-5">
+          <VisualTile
+            image={merchantVisual.image}
+            emoji={merchantVisual.emoji}
+            badgeClass={merchantVisual.badgeClass}
+            size="lg"
+            className="h-20 w-20 rounded-2xl p-2 text-4xl sm:h-28 sm:w-28 sm:p-2.5 sm:text-5xl"
+          />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <h2 className="break-words font-display text-2xl leading-tight text-foreground sm:text-[26px]">
               {item.merchant}
             </h2>
+            {item.value > 0 && (
+              <p className="font-display text-2xl tabular-nums leading-none text-primary sm:text-3xl">
+                {formatINR(item.value)}
+              </p>
+            )}
           </div>
-          {item.value > 0 && (
-            <span className="shrink-0 font-display text-xl tabular-nums leading-tight text-primary">
-              {formatINR(item.value)}
-            </span>
-          )}
         </div>
         <form onSubmit={handleExpiryFormSubmit} className="space-y-1">
-          <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 border-t border-dashed border-border/80 pt-2">
+          <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 border-t border-dashed border-border/80 pt-3">
             {editingExpiry ? (
               <Input
                 ref={dateInputRef}
