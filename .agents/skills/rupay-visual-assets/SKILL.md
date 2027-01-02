@@ -60,10 +60,10 @@ node .agents/skills/rupay-visual-assets/scripts/download-rupay-assets.mjs --logo
 - Uses `cardnameid` and `CardBinId` from `Select/getUserCards` (never logs card digits).
 - Iterates `Select/getCardServices` (`slogo`) and `Select/getUserDealsNew` (`splogo`).
 - Downloads unique, non-placeholder images into `web/public/categories/` and `web/public/merchants/`.
-- Resizes downloaded images to max `192px` on macOS using `sips`.
+- Automatically trims excess white/transparent padding (and isolated 1–3px outer portal hairline borders) before resizing to max `192px` using `sharp` (falls back to `sips` if `sharp` is unavailable; pass `--no-resize` to skip).
 - Prints JSON manifests for categories and merchants.
 
-*(Optional: pass `--all` to run both `--cards` and `--logos` together.)*
+*(Optional: pass `--all` to run both `--cards` and `--logos` together, or `--trim-only` to re-trim existing logos in `web/public/merchants/` and `web/public/categories/` without logging into RuPay.)*
 
 ### 3. Wire new assets into the app
 

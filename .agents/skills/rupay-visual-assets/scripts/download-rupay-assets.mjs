@@ -3,10 +3,11 @@
  * Download and optimize RuPay Select visual assets locally into `web/public/`.
  *
  * Modes:
- *   --cards      Download public card-face artwork (no login needed)
- *   --logos      Download category icons & merchant logos (needs env vars)
- *   --all        Run both --cards and --logos
- *   --no-resize  Skip automatic sips resizing on macOS
+ *   --cards        Download public card-face artwork (no login needed)
+ *   --logos        Download category icons & merchant logos (needs env vars)
+ *   --all          Run both --cards and --logos
+ *   --trim-only    Trim whitespace from existing logos in web/public/{merchants,categories}
+ *   --no-resize    Skip automatic trimming/resizing
  *
  * Environment variables required for --logos / --all:
  *   RUPAY_JWT         Value of the `jwt` cookie from an active RuPay session
@@ -19,6 +20,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const API = 'https://apirupayselect.truztee.com/api';
@@ -32,11 +34,26 @@ const publicDir = path.join(repoRoot, 'web', 'public');
 const args = new Set(process.argv.slice(2));
 const doCards = args.has('--cards') || args.has('--all');
 const doLogos = args.has('--logos') || args.has('--all');
+const doTrimOnly = args.has('--trim-only');
 const shouldResize = !args.has('--no-resize');
 
-if (!doCards && !doLogos) {
-  console.error('Usage: download-rupay-assets.mjs [--cards] [--logos] [--all] [--no-resize]');
+if (!doCards && !doLogos && !doTrimOnly) {
+  console.error('Usage: download-rupay-assets.mjs [--cards] [--logos] [--all] [--trim-only] [--no-resize]');
   process.exit(1);
+}
+
+let sharpModule = null;
+let sharpChecked = false;
+function getSharp() {
+  if (sharpChecked) return sharpModule;
+  sharpChecked = true;
+  try {
+    const req = createRequire(import.meta.url);
+    sharpModule = req(path.join(repoRoot, 'web', 'node_modules', 'sharp'));
+  } catch {
+    sharpModule = null;
+  }
+  return sharpModule;
 }
 
 function slugify(input) {
@@ -109,7 +126,213 @@ async function postJson(endpoint, body, auth) {
   return typeof env.payload === 'string' ? JSON.parse(env.payload) : env.payload;
 }
 
-async function downloadImage(url, dir, baseName, maxDim) {
+function isRasterLogo(filePath) {
+  return /\.(png|jpe?g|webp)$/i.test(filePath);
+}
+
+/**
+ * Find content bounds along one axis, ignoring empty background rows/cols and
+ * dropping isolated 1–3px border hairlines near the outer edges that are
+ * separated from the main artwork by whitespace.
+ */
+function findTrimRange(counts, total) {
+  const gapThreshold = Math.max(6, Math.round(total * 0.03));
+  const hairlineMaxThickness = 3;
+  const edgeZone = 4;
+
+  // Group contiguous non-empty indices into runs.
+  const runs = [];
+  let start = -1;
+  for (let i = 0; i < total; i++) {
+    if (counts[i] > 0) {
+      if (start === -1) start = i;
+    } else if (start !== -1) {
+      runs.push([start, i - 1]);
+      start = -1;
+    }
+  }
+  if (start !== -1) runs.push([start, total - 1]);
+  if (runs.length === 0) return null;
+
+  // Drop isolated outer hairline runs (e.g., 1px gray box borders from portals).
+  while (runs.length > 1) {
+    const first = runs[0];
+    const next = runs[1];
+    const thickness = first[1] - first[0] + 1;
+    const gap = next[0] - first[1] - 1;
+    if (first[0] <= edgeZone && thickness <= hairlineMaxThickness && gap >= gapThreshold) {
+      runs.shift();
+    } else {
+      break;
+    }
+  }
+  while (runs.length > 1) {
+    const last = runs[runs.length - 1];
+    const prev = runs[runs.length - 2];
+    const thickness = last[1] - last[0] + 1;
+    const gap = last[0] - prev[1] - 1;
+    if (last[1] >= total - 1 - edgeZone && thickness <= hairlineMaxThickness && gap >= gapThreshold) {
+      runs.pop();
+    } else {
+      break;
+    }
+  }
+
+  return [runs[0][0], runs[runs.length - 1][1]];
+}
+
+async function trimAndOptimizeLogo(filePath, maxDim) {
+  if (!shouldResize || !isRasterLogo(filePath)) return null;
+  const sharp = getSharp();
+  if (!sharp) {
+    resizeWithSips(filePath, maxDim);
+    return null;
+  }
+
+  const origBuf = fs.readFileSync(filePath);
+  const { data, info } = await sharp(origBuf)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const { width, height, channels } = info;
+  if (width < 4 || height < 4) return null;
+
+  // Inspect corners to determine if background is transparent or a solid light/uniform color.
+  const corners = [
+    [0, 0],
+    [width - 1, 0],
+    [0, height - 1],
+    [width - 1, height - 1],
+  ].map(([x, y]) => {
+    const idx = (y * width + x) * channels;
+    return [data[idx], data[idx + 1], data[idx + 2], data[idx + 3]];
+  });
+
+  const transparentCorners = corners.filter((c) => c[3] < 24).length;
+  const useAlphaBg = transparentCorners >= 3;
+
+  let bgR = 255;
+  let bgG = 255;
+  let bgB = 255;
+  let canTrim = useAlphaBg;
+
+  if (!useAlphaBg) {
+    // Only trim solid backgrounds when at least 3 corners match closely.
+    let bestGroup = null;
+    for (const c of corners) {
+      if (c[3] < 200) continue;
+      const matches = corners.filter(
+        (o) =>
+          o[3] >= 200 &&
+          Math.abs(o[0] - c[0]) <= 24 &&
+          Math.abs(o[1] - c[1]) <= 24 &&
+          Math.abs(o[2] - c[2]) <= 24,
+      );
+      if (!bestGroup || matches.length > bestGroup.length) bestGroup = matches;
+    }
+    if (bestGroup && bestGroup.length >= 3) {
+      bgR = Math.round(bestGroup.reduce((s, c) => s + c[0], 0) / bestGroup.length);
+      bgG = Math.round(bestGroup.reduce((s, c) => s + c[1], 0) / bestGroup.length);
+      bgB = Math.round(bestGroup.reduce((s, c) => s + c[2], 0) / bestGroup.length);
+      // Only auto-trim near-white / very light backgrounds or transparent backgrounds so
+      // colored full-bleed square app icons (like Hotstar) stay untouched.
+      canTrim = bgR >= 225 && bgG >= 225 && bgB >= 225;
+    }
+  }
+
+  const colorTol = 20;
+  const isBgPixel = (x, y) => {
+    const idx = (y * width + x) * channels;
+    const a = data[idx + 3];
+    return useAlphaBg
+      ? a < 20 || (data[idx] >= 235 && data[idx + 1] >= 235 && data[idx + 2] >= 235)
+      : a < 20 ||
+          (Math.abs(data[idx] - bgR) <= colorTol &&
+            Math.abs(data[idx + 1] - bgG) <= colorTol &&
+            Math.abs(data[idx + 2] - bgB) <= colorTol);
+  };
+
+  let left = 0;
+  let right = width - 1;
+  let top = 0;
+  let bottom = height - 1;
+
+  if (canTrim) {
+    // Two passes: trimming top/bottom first removes horizontal hairlines whose
+    // endpoints would otherwise keep extra left/right whitespace (and vice versa).
+    for (let pass = 0; pass < 2; pass++) {
+      const rowCounts = new Int32Array(bottom - top + 1);
+      for (let y = top; y <= bottom; y++) {
+        for (let x = left; x <= right; x++) {
+          if (!isBgPixel(x, y)) rowCounts[y - top]++;
+        }
+      }
+      const yRange = findTrimRange(rowCounts, rowCounts.length);
+      if (yRange) {
+        const nextTop = top + yRange[0];
+        const nextBottom = top + yRange[1];
+        top = nextTop;
+        bottom = nextBottom;
+      }
+
+      const colCounts = new Int32Array(right - left + 1);
+      for (let x = left; x <= right; x++) {
+        for (let y = top; y <= bottom; y++) {
+          if (!isBgPixel(x, y)) colCounts[x - left]++;
+        }
+      }
+      const xRange = findTrimRange(colCounts, colCounts.length);
+      if (xRange) {
+        const nextLeft = left + xRange[0];
+        const nextRight = left + xRange[1];
+        left = nextLeft;
+        right = nextRight;
+      }
+    }
+  }
+
+  // Add a tiny balanced safety margin (2px) so anti-aliased edges stay crisp.
+  const margin = 2;
+  left = Math.max(0, left - margin);
+  top = Math.max(0, top - margin);
+  right = Math.min(width - 1, right + margin);
+  bottom = Math.min(height - 1, bottom + margin);
+
+  const cropW = right - left + 1;
+  const cropH = bottom - top + 1;
+  const areaSavedPct = (1 - (cropW * cropH) / (width * height)) * 100;
+  const needsResize = cropW > maxDim || cropH > maxDim;
+
+  if (areaSavedPct < 3 && !needsResize) {
+    return { skipped: true, orig: `${width}x${height}`, next: `${width}x${height}`, savedPct: 0 };
+  }
+
+  let pipeline = sharp(origBuf).extract({ left, top, width: cropW, height: cropH });
+  if (needsResize) {
+    pipeline = pipeline.resize({ width: maxDim, height: maxDim, fit: 'inside', withoutEnlargement: true });
+  }
+
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.png') {
+    pipeline = pipeline.png({ compressionLevel: 9 });
+  } else if (ext === '.jpg' || ext === '.jpeg') {
+    pipeline = pipeline.jpeg({ quality: 92, mozjpeg: true });
+  } else if (ext === '.webp') {
+    pipeline = pipeline.webp({ quality: 90 });
+  }
+
+  const out = await pipeline.toBuffer({ resolveWithObject: true });
+  fs.writeFileSync(filePath, out.data);
+  return {
+    skipped: false,
+    orig: `${width}x${height}`,
+    next: `${out.info.width}x${out.info.height}`,
+    savedPct: Math.round(areaSavedPct),
+  };
+}
+
+async function downloadImage(url, dir, baseName, maxDim, { trimLogo = false } = {}) {
   const res = await fetch(url);
   if (!res.ok) return null;
   const ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -126,7 +349,11 @@ async function downloadImage(url, dir, baseName, maxDim) {
   const fileName = `${baseName}${ext}`;
   const fullPath = path.join(dir, fileName);
   fs.writeFileSync(fullPath, buf);
-  resizeWithSips(fullPath, maxDim);
+  if (trimLogo) {
+    await trimAndOptimizeLogo(fullPath, maxDim);
+  } else {
+    resizeWithSips(fullPath, maxDim);
+  }
   const size = fs.statSync(fullPath).size;
   return { fileName, fullPath, bytes: size };
 }
@@ -232,13 +459,13 @@ async function fetchLogos() {
 
   const catManifest = {};
   for (const [name, url] of categories) {
-    const saved = await downloadImage(url, catDir, slugify(name), 192);
+    const saved = await downloadImage(url, catDir, slugify(name), 192, { trimLogo: true });
     if (saved) catManifest[name] = `/categories/${saved.fileName}`;
   }
 
   const merManifest = {};
   for (const [name, url] of merchants) {
-    const saved = await downloadImage(url, merDir, slugify(name), 192);
+    const saved = await downloadImage(url, merDir, slugify(name), 192, { trimLogo: true });
     if (saved) merManifest[name] = `/merchants/${saved.fileName}`;
   }
 
@@ -248,7 +475,33 @@ async function fetchLogos() {
   console.log(JSON.stringify(merManifest, null, 2));
 }
 
+async function trimExistingLogos() {
+  const sharp = getSharp();
+  if (!sharp) {
+    console.error('Error: sharp is required for --trim-only (expected at web/node_modules/sharp).');
+    process.exit(1);
+  }
+  const dirs = [
+    path.join(publicDir, 'merchants'),
+    path.join(publicDir, 'categories'),
+  ];
+  for (const dir of dirs) {
+    if (!fs.existsSync(dir)) continue;
+    const relDir = path.relative(repoRoot, dir);
+    console.log(`\n=== TRIMMING ${relDir} ===`);
+    for (const file of fs.readdirSync(dir).sort()) {
+      const fp = path.join(dir, file);
+      if (!isRasterLogo(fp)) continue;
+      const result = await trimAndOptimizeLogo(fp, 192);
+      if (!result) continue;
+      const tag = result.skipped ? 'kept' : `trimmed ${result.savedPct}%`;
+      console.log(`  ${file.padEnd(36)} ${result.orig.padEnd(8)} -> ${result.next.padEnd(8)} (${tag})`);
+    }
+  }
+}
+
 async function main() {
+  if (doTrimOnly) await trimExistingLogos();
   if (doCards) await fetchCards();
   if (doLogos) await fetchLogos();
 }

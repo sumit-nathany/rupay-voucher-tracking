@@ -912,7 +912,8 @@ const CouponCard = React.memo(function CouponCard({
             emoji={merchantVisual.emoji}
             badgeClass={merchantVisual.badgeClass}
             size="lg"
-            className="h-20 w-20 rounded-2xl p-2 text-4xl sm:h-28 sm:w-28 sm:p-2.5 sm:text-5xl"
+            adaptive
+            className="text-3xl sm:text-4xl"
           />
           <div className="min-w-0 flex-1 space-y-1.5">
             <h2 className="break-words font-display text-2xl leading-tight text-foreground sm:text-[26px]">
