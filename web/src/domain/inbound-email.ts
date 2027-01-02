@@ -797,7 +797,7 @@ export async function processInboundEmail(
   const rawSubject = payload.subject ?? parsedMime?.subject ?? '';
 function redactInboundSubject(subject: string): string {
   const orderIds: string[] = [];
-  const withPlaceholders = subject.replace(/\bRUP[A-Z0-9]*-\d[A-Z0-9-]*\b/g, (match) => {
+  const withPlaceholders = subject.replace(/\bRUP[A-Z0-9]*-[A-Z0-9][A-Z0-9-]*\b/gi, (match) => {
     const token = `__ORDER_ID_${orderIds.length}__`;
     orderIds.push(match);
     return token;
