@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  extractRupayAuthFromPage,
   fetchRupayTransactionsWithCodes,
   syncRupayOrdersWithAuth,
 } from './rupay-order-sync';
+import type { Page } from 'playwright';
 import type { Database } from '../../../web/src/lib/context';
 
 function mockJsonResponse(body: unknown, status = 200): Response {
@@ -112,6 +114,27 @@ describe('worker rupay-order-sync', () => {
       inserted: 0,
       updated: 0,
       skipped: 0,
+    });
+  });
+
+  it('extracts auth from captured network overrides when storage and cookies are empty', async () => {
+    const fakePage = {
+      context: () => ({
+        cookies: vi.fn().mockResolvedValue([]),
+      }),
+      evaluate: vi.fn().mockResolvedValue({ sessionId: '', userId: '' }),
+    } as unknown as Page;
+
+    const auth = await extractRupayAuthFromPage(fakePage, {
+      jwt: 'hdr.payload.sig',
+      sessionId: 'sid-captured',
+      userId: 99,
+    });
+
+    expect(auth).toEqual({
+      jwt: 'hdr.payload.sig',
+      sessionId: 'sid-captured',
+      userId: 99,
     });
   });
 });

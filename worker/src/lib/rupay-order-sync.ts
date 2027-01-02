@@ -245,11 +245,12 @@ export async function syncRupayOrdersWithAuth(params: {
  */
 export async function extractRupayAuthFromPage(
   page: Page,
-  overrides?: Partial<Pick<RupaySyncAuth, 'sessionId' | 'userId'>>,
+  overrides?: Partial<Pick<RupaySyncAuth, 'jwt' | 'sessionId' | 'userId'>>,
 ): Promise<RupaySyncAuth | null> {
   try {
     const cookies = await page.context().cookies([RUPAY_ORIGIN, 'https://apirupayselect.truztee.com']);
-    const jwt = cookies.find((c) => c.name === 'jwt')?.value?.trim() ?? '';
+    const jwtFromCookie = cookies.find((c) => c.name === 'jwt')?.value?.trim() ?? '';
+    const jwt = (jwtFromCookie || overrides?.jwt || '').trim();
     if (!jwt) return null;
 
     const storageHints = await page
@@ -297,12 +298,14 @@ export async function syncRupayOrdersFromPage(params: {
   db: Database;
   workspaceId: string;
   portalAccountId: string;
+  jwt?: string;
   sessionId?: string;
   userId?: number;
   fetchImpl?: FetchLike;
   today?: string;
 }): Promise<WorkerSyncOrdersResult> {
   const auth = await extractRupayAuthFromPage(params.page, {
+    jwt: params.jwt,
     sessionId: params.sessionId,
     userId: params.userId,
   });

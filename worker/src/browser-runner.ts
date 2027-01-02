@@ -773,11 +773,35 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   page.on('crash', () => console.log('[runner] >>> Main page crashed!'));
   context.on('close', () => console.log('[runner] >>> Browser context was closed.'));
 
+  // Capture live RuPay Select session auth strictly in memory from authenticated
+  // portal API requests (never logged) so post-login order sync works reliably
+  // even when sessionid is not persisted in localStorage/sessionStorage.
+  let capturedRupayJwt: string | undefined;
+  let capturedRupaySessionId: string | undefined;
+  let capturedRupayUserId: number | undefined;
+
   // Log console and requests to see errors and APIs
   page.on('console', (msg) => console.log(`[console ${msg.type()}]`, msg.text()));
   page.on('request', (req) => {
-    if (req.url().includes('truztee') || req.url().includes('juspay')) {
-      console.log(`[request] ${req.method()} ${req.url()}`);
+    const reqUrl = req.url();
+    if (reqUrl.includes('truztee') || reqUrl.includes('juspay')) {
+      console.log(`[request] ${req.method()} ${reqUrl}`);
+    }
+    if (reqUrl.includes('apirupayselect.truztee.com/api/Select/')) {
+      try {
+        const headers = req.headers();
+        const sid = headers['sessionid']?.trim();
+        if (sid) capturedRupaySessionId = sid;
+        const cookieHeader = headers['cookie'] ?? '';
+        const jwtMatch = cookieHeader.match(/(?:^|;\s*)jwt=([^;]+)/);
+        if (jwtMatch?.[1]?.trim()) capturedRupayJwt = jwtMatch[1].trim();
+        const rawBody = req.postData();
+        if (rawBody && !capturedRupayUserId) {
+          const parsedBody = JSON.parse(rawBody) as { userid?: string | number; userId?: string | number };
+          const uid = Number(parsedBody.userid ?? parsedBody.userId);
+          if (Number.isFinite(uid) && uid > 0) capturedRupayUserId = uid;
+        }
+      } catch {}
     }
   });
 
@@ -1035,6 +1059,9 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
       db,
       workspaceId: account.workspaceId,
       portalAccountId: account.id,
+      jwt: capturedRupayJwt,
+      sessionId: capturedRupaySessionId,
+      userId: capturedRupayUserId,
     });
     if (syncRes.ok) {
       console.log(
