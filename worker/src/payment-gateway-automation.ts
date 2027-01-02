@@ -877,8 +877,14 @@ export async function promptForOtpAndSubmit(
                   continue;
                 }
 
-                await el.click({ timeout: 3000, force: true });
-                await el.evaluate((b: HTMLElement) => b.click()).catch(() => {});
+                // Submit ONCE: calling el.evaluate(b => b.click()) after el.click()
+                // double-submits Wibmo/3DS OTP forms (causing AUTHORIZATION_FAILED)
+                // and hangs for ~30s when the first click triggers immediate navigation.
+                try {
+                  await el.click({ timeout: 3000, force: true });
+                } catch {
+                  await el.evaluate((b: HTMLElement) => b.click()).catch(() => {});
+                }
                 console.log(`[gateway] Clicked visible bank OTP submit via "${sel}".`);
                 clicked = true;
                 break;

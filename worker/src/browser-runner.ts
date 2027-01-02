@@ -715,6 +715,9 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   }
 
   const headless = options?.headless ?? (process.argv.includes('--headless') ? true : false);
+  const desktopUserAgent =
+    process.env.WORKER_USER_AGENT ||
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
   const skipSystemChrome = Boolean(
     process.env.K_SERVICE || process.env.CLOUD_RUN_JOB || (headless && process.platform === 'linux'),
   );
@@ -723,6 +726,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
       headless,
       slowMo: headless ? 0 : 15,
       viewport: { width: 1366, height: 860 },
+      userAgent: desktopUserAgent,
       ignoreDefaultArgs: ['--enable-automation'],
       args: launchArgs,
     });
@@ -733,6 +737,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
         headless,
         slowMo: headless ? 0 : 15,
         viewport: { width: 1366, height: 860 },
+        userAgent: desktopUserAgent,
         ignoreDefaultArgs: ['--enable-automation'],
         args: launchArgs,
       });
@@ -742,6 +747,7 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
         headless,
         slowMo: headless ? 0 : 15,
         viewport: { width: 1366, height: 860 },
+        userAgent: desktopUserAgent,
         ignoreDefaultArgs: ['--enable-automation'],
         args: launchArgs,
       });
