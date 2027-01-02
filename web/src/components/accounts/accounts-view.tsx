@@ -15,6 +15,7 @@ export interface AccountsViewProps {
   mappings: PortalCardMappingView[];
   availableCards: CardOption[];
   mailboxes?: Record<string, InboundMailboxView>;
+  pendingProposalCount?: number;
 }
 
 export function AccountsView({
@@ -22,8 +23,10 @@ export function AccountsView({
   mappings,
   availableCards,
   mailboxes,
+  pendingProposalCount = 0,
 }: AccountsViewProps) {
   const [syncOpen, setSyncOpen] = React.useState(false);
+  const [autoLoadPending, setAutoLoadPending] = React.useState(false);
 
   const activeAccounts = React.useMemo(
     () => accounts.filter((a) => a.active),
@@ -52,6 +55,29 @@ export function AccountsView({
 
   return (
     <>
+    {pendingProposalCount > 0 && (
+      <div className="mb-4 flex max-w-4xl flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-foreground">
+            ✨ {pendingProposalCount} new RuPay{' '}
+            {pendingProposalCount === 1 ? 'order' : 'orders'} ready to review
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Synced automatically from your connected accounts. Preview diffs and resolve any conflicts before merging.
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => {
+            setAutoLoadPending(true);
+            setSyncOpen(true);
+          }}
+        >
+          Review &amp; merge
+        </Button>
+      </div>
+    )}
     <Tabs defaultValue="all" className="space-y-4">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <TabsList>
@@ -72,11 +98,19 @@ export function AccountsView({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => setSyncOpen(true)}
+          onClick={() => {
+            setAutoLoadPending(false);
+            setSyncOpen(true);
+          }}
           className="gap-1.5"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden />
           🔄 Sync RuPay Orders
+          {pendingProposalCount > 0 && (
+            <span className="ml-0.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary-foreground tabular-nums">
+              {pendingProposalCount}
+            </span>
+          )}
         </Button>
       </div>
 
@@ -139,7 +173,16 @@ export function AccountsView({
         )}
       </TabsContent>
     </Tabs>
-    <RupayOrderSyncDialog open={syncOpen} onOpenChange={setSyncOpen} accounts={accounts} />
+    <RupayOrderSyncDialog
+      open={syncOpen}
+      onOpenChange={(next) => {
+        setSyncOpen(next);
+        if (!next) setAutoLoadPending(false);
+      }}
+      accounts={accounts}
+      pendingProposalCount={pendingProposalCount}
+      autoLoadPending={autoLoadPending}
+    />
     </>
   );
 }

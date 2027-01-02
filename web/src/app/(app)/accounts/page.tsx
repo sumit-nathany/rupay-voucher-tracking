@@ -2,6 +2,7 @@ import { listPortalAccountsAction, listPortalCardMappingsAction } from '@/action
 import { listCards } from '@/actions/cards';
 import { listHolders } from '@/actions/holders';
 import { listInboundMailboxesAction } from '@/actions/inbound-email';
+import { listPendingRupaySyncProposalsAction } from '@/actions/rupay-sync-proposals';
 import { AccountsView } from '@/components/accounts/accounts-view';
 import { AccountFormSheet } from '@/components/accounts/account-form-sheet';
 import { ContentStage } from '@/components/layout/content-stage';
@@ -31,15 +32,21 @@ export default async function AccountsPage({
   let mappings: PortalCardMappingView[] = [];
   let availableCards: CardOption[] = [];
   let mailboxes: Record<string, InboundMailboxView> = {};
+  let pendingProposalCount = 0;
 
   try {
-    const [fetchedAccounts, fetchedMappings, rawCards, holders, fetchedMailboxes] = await Promise.all([
+    const [fetchedAccounts, fetchedMappings, rawCards, holders, fetchedMailboxes, pendingProposals] = await Promise.all([
       listPortalAccountsAction(),
       listPortalCardMappingsAction(),
       listCards(),
       listHolders(),
       listInboundMailboxesAction(),
+      listPendingRupaySyncProposalsAction().catch((err) => {
+        console.error('[AccountsPage] failed to load pending sync proposals:', err);
+        return [];
+      }),
     ]);
+    pendingProposalCount = pendingProposals.length;
 
     accounts = fetchedAccounts;
     mappings = fetchedMappings;
@@ -124,6 +131,7 @@ export default async function AccountsPage({
           mappings={mappings}
           availableCards={availableCards}
           mailboxes={mailboxes}
+          pendingProposalCount={pendingProposalCount}
         />
       )}
     </ContentStage>

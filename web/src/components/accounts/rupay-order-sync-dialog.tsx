@@ -7,6 +7,12 @@ import {
   applyRupayOrderSyncAction,
   previewRupayOrderSyncAction,
 } from '@/actions/rupay-order-sync';
+import {
+  dismissRupaySyncProposalsAction,
+  listPendingRupaySyncProposalsAction,
+  mergePendingRupaySyncProposalsAction,
+  previewPendingRupaySyncProposalsAction,
+} from '@/actions/rupay-sync-proposals';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -204,13 +210,18 @@ export function RupayOrderSyncDialog({
   open,
   onOpenChange,
   accounts,
+  pendingProposalCount = 0,
+  autoLoadPending = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   accounts: PortalAccountView[];
+  pendingProposalCount?: number;
+  autoLoadPending?: boolean;
 }) {
   const router = useRouter();
   const [step, setStep] = React.useState<Step>('connect');
+  const [reviewSource, setReviewSource] = React.useState<'manual' | 'proposals'>('manual');
   const [activeTab, setActiveTab] = React.useState<ReviewTab>('actionable');
   const [mode, setMode] = React.useState<'curl' | 'fields'>('curl');
   const [rawCurl, setRawCurl] = React.useState('');
@@ -226,8 +237,46 @@ export function RupayOrderSyncDialog({
   const [overwriteCodeByKey, setOverwriteCodeByKey] = React.useState<Record<string, boolean>>({});
   const [mergeResult, setMergeResult] = React.useState<RupaySyncMergeResult | null>(null);
 
+  function hydratePreview(res: RupaySyncPreview, source: 'manual' | 'proposals') {
+    setPreview(res);
+    setReviewSource(source);
+    const preselected = new Set<string>();
+    const targets: Record<string, string> = {};
+    for (const row of res.rows) {
+      if (row.targetInstanceId) targets[row.key] = row.targetInstanceId;
+      if (row.defaultSelected && row.targetInstanceId) {
+        preselected.add(row.key);
+      }
+    }
+    setSelectedKeys(preselected);
+    setChosenTargetByKey(targets);
+    setOverwriteCodeByKey({});
+    setActiveTab('actionable');
+    setStep('review');
+  }
+
+  const loadPendingProposals = React.useCallback(async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await previewPendingRupaySyncProposalsAction(portalAccountId || null);
+      hydratePreview(res, 'proposals');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load pending proposals.');
+    } finally {
+      setBusy(false);
+    }
+  }, [portalAccountId]);
+
+  React.useEffect(() => {
+    if (open && autoLoadPending && step === 'connect' && !busy && !preview) {
+      void loadPendingProposals();
+    }
+  }, [open, autoLoadPending, step, busy, preview, loadPendingProposals]);
+
   function resetAll() {
     setStep('connect');
+    setReviewSource('manual');
     setActiveTab('actionable');
     setError(null);
     setPreview(null);
@@ -262,20 +311,7 @@ export function RupayOrderSyncDialog({
     setBusy(true);
     try {
       const res = await previewRupayOrderSyncAction(authPayload());
-      setPreview(res);
-      const preselected = new Set<string>();
-      const targets: Record<string, string> = {};
-      for (const row of res.rows) {
-        if (row.targetInstanceId) targets[row.key] = row.targetInstanceId;
-        if (row.defaultSelected && row.targetInstanceId) {
-          preselected.add(row.key);
-        }
-      }
-      setSelectedKeys(preselected);
-      setChosenTargetByKey(targets);
-      setOverwriteCodeByKey({});
-      setActiveTab('actionable');
-      setStep('review');
+      hydratePreview(res, 'manual');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not fetch RuPay orders.');
     } finally {
@@ -353,10 +389,20 @@ export function RupayOrderSyncDialog({
     setBusy(true);
     setError(null);
     try {
-      const res = await applyRupayOrderSyncAction({
-        ...authPayload(),
-        items,
-      });
+      const res =
+        reviewSource === 'proposals'
+          ? await mergePendingRupaySyncProposalsAction(
+              items.map((item) => ({
+                bookingId: item.bookingId,
+                instanceId: item.instanceId,
+                chosenOptionId: item.chosenOptionId,
+                overwriteCode: item.overwriteCode,
+              })),
+            )
+          : await applyRupayOrderSyncAction({
+              ...authPayload(),
+              items,
+            });
       setMergeResult(res);
       setStep('done');
       if (res.applied > 0) {
@@ -364,6 +410,24 @@ export function RupayOrderSyncDialog({
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to apply selected updates.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDismissAllPending() {
+    if (busy || reviewSource !== 'proposals') return;
+    setBusy(true);
+    setError(null);
+    try {
+      const pending = await listPendingRupaySyncProposalsAction(portalAccountId || null);
+      if (pending.length > 0) {
+        await dismissRupaySyncProposalsAction(pending.map((p) => p.id));
+        router.refresh();
+      }
+      handleClose(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to dismiss proposals.');
     } finally {
       setBusy(false);
     }
@@ -449,6 +513,28 @@ export function RupayOrderSyncDialog({
 
         {step === 'connect' && (
           <form onSubmit={(e) => void handlePreview(e)} className="space-y-4">
+            {pendingProposalCount > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-foreground">
+                    ✨ {pendingProposalCount} auto-synced{' '}
+                    {pendingProposalCount === 1 ? 'order' : 'orders'} waiting for review
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Fetched automatically by the worker — no session paste needed.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void loadPendingProposals()}
+                >
+                  {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                  Review pending
+                </Button>
+              </div>
+            )}
             {accounts.length > 0 && (
               <div className="space-y-1.5">
                 <Label htmlFor="rupay-sync-account" className="text-xs">
@@ -718,9 +804,22 @@ export function RupayOrderSyncDialog({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-              <Button type="button" variant="ghost" onClick={resetAll} disabled={busy}>
-                Back
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="ghost" onClick={resetAll} disabled={busy}>
+                  Back
+                </Button>
+                {reviewSource === 'proposals' && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-destructive"
+                    onClick={() => void handleDismissAllPending()}
+                    disabled={busy}
+                  >
+                    Dismiss all
+                  </Button>
+                )}
+              </div>
               <div className="flex items-center gap-2">
                 <Button type="button" variant="outline" onClick={() => handleClose(false)} disabled={busy}>
                   Cancel

@@ -25,6 +25,7 @@ import {
 import { recordPortalRefusal } from '../../web/src/domain/portal-refusal-store';
 import { isPortalCooldownMessage, parsePortalCooldownDate, parsePortalCooldown } from '../../web/src/lib/portal-cooldown';
 import { getAccountProfilePath } from './browser-profile';
+import { syncRupayOrdersFromPage } from './lib/rupay-order-sync';
 import {
   buildBrowserSessionConfig,
   applyConsistentSessionDefaults,
@@ -1000,6 +1001,26 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
     }
 
     console.log(`✓ Login complete! Session token saved in profile for ${account.label}.`);
+  }
+
+  // Non-fatal post-login sync: fetch account-wide order history and store
+  // pending proposals for user review in the web app. Never blocks ordering.
+  try {
+    const syncRes = await syncRupayOrdersFromPage({
+      page,
+      db,
+      workspaceId: account.workspaceId,
+      portalAccountId: account.id,
+    });
+    if (syncRes.ok) {
+      console.log(
+        `[order-sync] Synced proposals for ${account.label}: fetched=${syncRes.fetched} inserted=${syncRes.inserted} updated=${syncRes.updated} skipped=${syncRes.skipped}`,
+      );
+    } else {
+      console.log(`[order-sync] Skipped proposal sync for ${account.label} (${syncRes.reason ?? 'unknown'}).`);
+    }
+  } catch {
+    console.log(`[order-sync] Proposal sync failed non-fatally for ${account.label}.`);
   }
 
   // Ensure we navigate directly to the offers page if not already there
