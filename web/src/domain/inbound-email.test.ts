@@ -548,6 +548,47 @@ describe('ingestion alias validation and idempotency', () => {
     expect(reviewRequiredCalls).toHaveLength(1);
     expect(reviewRequiredCalls[0].senderDomain).toBe('rupay.co.in');
   });
+
+  it('prefers MIME From header over SMTP envelope relay sender (Gmail auto-forward)', async () => {
+    const mb = await enableInboundMailbox(ctxA, portalAccountA);
+    const rawEmail = [
+      'From: RuPay Select <noreply@truztee.com>',
+      `To: ${mb.aliasAddress}`,
+      'Subject: Booking ID: RUPS-0EF17F75 - RuPay Select Confirmation for Reliance Digital Benefit',
+      'Message-ID: <autoforward-1@truztee.com>',
+      'MIME-Version: 1.0',
+      'Content-Type: text/html; charset=utf-8',
+      '',
+      '<html><body><p>Benefit</p><p>Reliance Digital &ndash; Quarterly</p><p>Reference ID</p><p>RUPS-0EF17F75</p><p>Coupon Code</p><p>Processing</p></body></html>',
+    ].join('\r\n');
+
+    const res = await processInboundEmail(
+      { db, today: ctxA.today },
+      {
+        providerEventId: 'evt-autoforward-mime-from',
+        to: mb.aliasAddress,
+        // Gmail auto-forward rewrites SMTP envelope From to a mail-*.google.com relay address
+        from: 'user+caf_=alias=in.cardperks.in@mail-dl1-x122c.google.com',
+        rawBase64: Buffer.from(rawEmail, 'utf8').toString('base64'),
+      },
+      {
+        llmExtractor: async () => ({ ok: false, reason: 'disabled' }),
+        telegram: {
+          sendInboundAutoApplied: async () => ({ success: true }),
+          sendInboundReviewRequired: async () => ({ success: true }),
+        },
+      },
+    );
+
+    const [msg] = await db
+      .select()
+      .from(inboundMessages)
+      .where(eq(inboundMessages.id, res.messageId!));
+    expect(msg.senderDomain).toBe('truztee.com');
+    expect(vi.mocked(parsers.runDeterministicParsers)).toHaveBeenCalledWith(
+      expect.objectContaining({ senderDomain: 'truztee.com' }),
+    );
+  });
 });
 
 describe('deterministic auto-apply, matching priority, conflicts, and LLM review', () => {

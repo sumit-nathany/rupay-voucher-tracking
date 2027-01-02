@@ -787,7 +787,7 @@ export async function processInboundEmail(
     parsedMime?.from && 'address' in parsedMime.from && parsedMime.from.address
       ? parsedMime.from.address
       : parsedMime?.from?.group?.[0]?.address;
-  const senderDomain = extractSenderDomain(payload.from ?? mimeFromAddress);
+  const senderDomain = extractSenderDomain(mimeFromAddress ?? payload.from);
   const rawSubject = payload.subject ?? parsedMime?.subject ?? '';
 function redactInboundSubject(subject: string): string {
   const orderIds: string[] = [];
