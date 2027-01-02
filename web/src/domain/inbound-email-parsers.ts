@@ -249,7 +249,7 @@ function isAllowedRuPaySelectSender(senderDomain: string | null): boolean {
 }
 
 function hasForwardedRuPaySelectSender(text: string): boolean {
-  return /(?:^|\n)\s*from\s*:[^\n]*@(?:[a-z0-9-]+\.)*truztee\.com\b/i.test(text);
+  return /(?:^|\n)(?:\s*>)*\s*from\s*:[^\n]*@(?:[a-z0-9-]+\.)*truztee\.com\b/i.test(text);
 }
 
 function isRuPaySelectEmail(input: InboundEmailInput): boolean {
@@ -549,7 +549,7 @@ const RUPAY_SELECT_V2_PARSER: DeterministicEmailParser = {
       return null;
     }
 
-    const lines = input.text.split('\n').map((line) => line.trim());
+    const lines = input.text.split('\n').map((line) => line.replace(/^(?:>\s*)+/, '').trim());
     const refSection = findV2ReferenceSection(lines);
     if (!refSection) {
       return null;
@@ -625,7 +625,7 @@ const RUPAY_SELECT_LEGACY_V1_PARSER: DeterministicEmailParser = {
       return null;
     }
 
-    const lines = text.split('\n').map((line) => line.trim());
+    const lines = text.split('\n').map((line) => line.replace(/^(?:>\s*)+/, '').trim());
 
     const rawCoupon = extractColonFieldValue(lines, /\bcoupon\s+code\s*:\s*(.*)$/i);
     const voucherCode = !isPlaceholderValue(rawCoupon) ? rawCoupon?.trim() : undefined;

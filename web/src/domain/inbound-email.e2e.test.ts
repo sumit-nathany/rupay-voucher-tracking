@@ -42,6 +42,12 @@ process.env.VOUCHER_ENCRYPTION_KEY = randomBytes(32).toString('base64');
 const AUTOFORWARD_ORDER_EML = fs.readFileSync(
   path.join(__dirname, '__fixtures__', 'rupay-select-autoforward-order.eml'),
 );
+const VOUCHER_DIRECT_EML = fs.readFileSync(
+  path.join(__dirname, '__fixtures__', 'rupay-select-voucher-direct.eml'),
+);
+const VOUCHER_MANUAL_FWD_EML = fs.readFileSync(
+  path.join(__dirname, '__fixtures__', 'rupay-select-voucher-manual-fwd.eml'),
+);
 
 let db: Ctx['db'];
 let close: () => Promise<void>;
@@ -604,5 +610,71 @@ describe('inbound email real .eml end-to-end', () => {
     expect(sendDigest).toHaveBeenCalledTimes(1);
     expect(sent).toHaveLength(0);
     expect(await listInboundReviewItems(ctx)).toHaveLength(0);
+  });
+
+  it('parses real Hotstar voucher delivery (.eml) — both direct auto-forward and quoted manual Fwd — without AI', async () => {
+    const mb = await enableWorkspaceInboundMailbox(ctx);
+    const llmExtractor = vi.fn(async () => {
+      throw new Error('AI fallback must not run for real Hotstar voucher delivery templates');
+    });
+
+    for (const [label, eml, envelopeFrom] of [
+      ['direct', VOUCHER_DIRECT_EML, 'user+caf_=alias=in.example.com@mail-dl1-x122c.google.com'],
+      ['manual-fwd', VOUCHER_MANUAL_FWD_EML, 'testuser@gmail.com'],
+    ] as const) {
+      await db.delete(inboundMessages);
+      await db.delete(benefitInstances);
+      const { client: telegram, sent } = captureTelegramClient();
+
+      const instId = randomUUID();
+      await db.insert(benefitInstances).values({
+        id: instId,
+        workspaceId: ctx.workspaceId,
+        cardId: card1Id,
+        bankCardTypeId,
+        benefitId,
+        generatedFromVersion: versionId,
+        portalAccountId,
+        rupayBookingId: 'RUPS-TESTHOT1',
+        periodStart: '2027-01-01',
+        periodEnd: '2027-03-31',
+        periodLabel: '2027-Q1',
+        orderDeadline: '2027-03-31',
+        orderStatus: 'Ordered but Coupon not received',
+        instanceNumber: label === 'direct' ? 30 : 31,
+      });
+
+      const res = await processInboundEmail(
+        ingestCtx,
+        {
+          providerEventId: `e2e-hotstar-${label}`,
+          to: mb.aliasAddress,
+          from: envelopeFrom,
+          rawBase64: eml.toString('base64'),
+        },
+        { telegram, llmExtractor },
+      );
+
+      expect(llmExtractor).not.toHaveBeenCalled();
+      expect(res.parseSource).toBe('deterministic');
+      expect(res.status).toBe('auto_applied');
+
+      const [instRow] = await db
+        .select()
+        .from(benefitInstances)
+        .where(eq(benefitInstances.id, instId));
+      expect(instRow.orderStatus).toBe('Coupon Received');
+      expect(instRow.expiryDate).toBe('2027-01-31');
+      expect(instRow.codeEncrypted).toBeTruthy();
+      expect(instRow.codeEncrypted).not.toContain('TEST-HOTSTAR-CODE-0001');
+
+      const revealed = await revealCode(ctx, instId);
+      expect(revealed?.code).toBe('TEST-HOTSTAR-CODE-0001');
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).not.toContain('TEST-HOTSTAR-CODE-0001');
+      expect(sent[0]).toContain('RUPS-TESTHOT1');
+      expect(sent[0]).toContain('https://cardperks.in/coupons');
+    }
   });
 });
