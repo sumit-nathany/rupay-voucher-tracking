@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { CardDetailSheet } from '@/components/cards/card-detail-sheet';
 import { CardAccountProvider } from '@/components/cards/card-account-provider';
 import { CardFormSheet } from '@/components/cards/card-form';
+import { CARD_GROUP_OPTIONS, groupCards, parseCardGroupBy } from '@/components/cards/card-grouping';
 import { CatalogRequestSheet } from '@/components/cards/catalog-request-sheet';
 import { ErrorPanel } from '@/components/dashboard/error-panel';
 import { ContentStage } from '@/components/layout/content-stage';
@@ -31,6 +32,7 @@ export default async function CardsPage({
   const sp = searchParams ? await searchParams : {};
   const q = first(sp.q)?.trim().toLowerCase() ?? '';
   const statusFilter = first(sp.status) ?? 'all';
+  const groupBy = parseCardGroupBy(first(sp.group));
 
   let portalDataError: string | null = null;
   let cards: Awaited<ReturnType<typeof listCards>> = [];
@@ -122,8 +124,28 @@ export default async function CardsPage({
     return hay.includes(q);
   });
 
+  const cardGroups = groupCards(
+    visibleCards.map((c) => {
+      const t = typeById.get(c.bankCardTypeId);
+      const h = holderById.get(c.holderId);
+      const v = t?.variantId ? variantById.get(t.variantId) : undefined;
+      return {
+        card: c,
+        bankCardType: t,
+        holder: h,
+        variant: v,
+        displayName: c.displayName,
+        active: c.active ?? true,
+        holderName: h?.name ?? null,
+        bankCardTypeName: t?.displayName ?? null,
+        variantName: v?.name ?? null,
+      };
+    }),
+    groupBy,
+  );
+
   return (
-    <ContentStage>
+    <ContentStage className="max-w-6xl">
       <PageHeader
         title="Cards"
         eyebrow="Card register"
@@ -152,6 +174,10 @@ export default async function CardsPage({
             { value: 'inactive', label: 'Inactive' },
             { value: 'unverified', label: 'Unverified' },
           ]}
+          secondaryLabel="Group cards by"
+          secondaryParam="group"
+          secondaryDefaultValue="none"
+          secondaryOptions={[...CARD_GROUP_OPTIONS]}
         />
       )}
 
@@ -172,49 +198,62 @@ export default async function CardsPage({
           description="Try clearing your search or switching the card status filter."
         />
       ) : (
-        <CardAccountProvider accounts={accountOptions}><ul className="grid min-w-0 grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {visibleCards.map((c) => {
-            const t = typeById.get(c.bankCardTypeId);
-            const holder = holderById.get(c.holderId);
-            const v = t?.variantId ? variantById.get(t.variantId) : undefined;
-            return (
-              <li key={c.id} className="min-w-0">
-                <CardDetailSheet
-                  card={{
-                    id: c.id,
-                    holderId: c.holderId,
-                    bankCardTypeId: c.bankCardTypeId,
-                    displayName: c.displayName,
-                    lastDigits: c.lastDigits,
-                    trackingFrom: c.trackingFrom,
-                    active: c.active ?? true,
-                    automationEnabled: c.automationEnabled ?? true,
-                    inactiveFrom: c.inactiveFrom,
-                    paymentSummary: c.paymentSummary,
-                    paymentDetailsCorrupted: c.paymentDetailsCorrupted,
-                  }}
-                  holder={holder ? { id: holder.id, name: holder.name } : undefined}
-                  bankCardType={
-                    t
-                      ? {
-                          id: t.id,
-                          displayName: t.displayName,
-                          variantId: t.variantId,
-                          active: t.active !== false,
-                          curationStatus: t.curationStatus,
+        <CardAccountProvider accounts={accountOptions}>
+          <div className="space-y-8">
+            {cardGroups.map((group) => (
+              <section key={group.key} className="space-y-3.5">
+                {groupBy !== 'none' && (
+                  <div className="flex items-center gap-2.5 border-b border-border/60 pb-2">
+                    <h2 className="font-display text-lg font-medium tracking-tight text-foreground sm:text-xl">
+                      {group.label}
+                    </h2>
+                    <Badge variant="secondary" className="tabular-nums font-normal text-[11px]">
+                      {group.items.length} {group.items.length === 1 ? 'card' : 'cards'}
+                    </Badge>
+                  </div>
+                )}
+                <ul className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                  {group.items.map(({ card: c, bankCardType: t, holder, variant: v }) => (
+                    <li key={c.id} className="min-w-0">
+                      <CardDetailSheet
+                        card={{
+                          id: c.id,
+                          holderId: c.holderId,
+                          bankCardTypeId: c.bankCardTypeId,
+                          displayName: c.displayName,
+                          lastDigits: c.lastDigits,
+                          trackingFrom: c.trackingFrom,
+                          active: c.active ?? true,
+                          automationEnabled: c.automationEnabled ?? true,
+                          inactiveFrom: c.inactiveFrom,
+                          paymentSummary: c.paymentSummary,
+                          paymentDetailsCorrupted: c.paymentDetailsCorrupted,
+                        }}
+                        holder={holder ? { id: holder.id, name: holder.name } : undefined}
+                        bankCardType={
+                          t
+                            ? {
+                                id: t.id,
+                                displayName: t.displayName,
+                                variantId: t.variantId,
+                                active: t.active !== false,
+                                curationStatus: t.curationStatus,
+                              }
+                            : undefined
                         }
-                      : undefined
-                  }
-                  variant={v ? { id: v.id, name: v.name } : undefined}
-                  holders={holderOptions}
-                  accounts={accountOptions}
-                  mappings={mappingsByCard.get(c.id) ?? []}
-                  redundantOverrides={redundantByCard.get(c.id)}
-                />
-              </li>
-            );
-          })}
-        </ul></CardAccountProvider>
+                        variant={v ? { id: v.id, name: v.name } : undefined}
+                        holders={holderOptions}
+                        accounts={accountOptions}
+                        mappings={mappingsByCard.get(c.id) ?? []}
+                        redundantOverrides={redundantByCard.get(c.id)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </CardAccountProvider>
       )}
 
       {catalogRequests.length > 0 && (

@@ -20,6 +20,10 @@ export function ListSearchBar({
   statusLabel = 'Status',
   statusParam = 'status',
   statusOptions,
+  secondaryLabel,
+  secondaryParam,
+  secondaryOptions,
+  secondaryDefaultValue = 'none',
   extraParamName,
   extraParamValue,
 }: {
@@ -27,6 +31,10 @@ export function ListSearchBar({
   statusLabel?: string;
   statusParam?: string;
   statusOptions?: ListFilterOption[];
+  secondaryLabel?: string;
+  secondaryParam?: string;
+  secondaryOptions?: ListFilterOption[];
+  secondaryDefaultValue?: string;
   extraParamName?: string;
   extraParamValue?: string;
 }) {
@@ -37,6 +45,9 @@ export function ListSearchBar({
 
   const urlQuery = searchParams.get('q') ?? '';
   const urlStatus = searchParams.get(statusParam) ?? 'all';
+  const urlSecondary = secondaryParam
+    ? (searchParams.get(secondaryParam) ?? secondaryDefaultValue)
+    : secondaryDefaultValue;
   const [query, setQuery] = React.useState(urlQuery);
 
   React.useEffect(() => {
@@ -44,7 +55,7 @@ export function ListSearchBar({
   }, [urlQuery]);
 
   const navigateWith = React.useCallback(
-    (nextQuery: string, nextStatus: string) => {
+    (nextQuery: string, nextStatus: string, nextSecondary = urlSecondary) => {
       const params = new URLSearchParams(searchParams.toString());
       const trimmed = nextQuery.trim();
       if (trimmed) params.set('q', trimmed);
@@ -55,6 +66,13 @@ export function ListSearchBar({
       } else {
         params.delete(statusParam);
       }
+      if (secondaryParam && secondaryOptions) {
+        if (nextSecondary && nextSecondary !== secondaryDefaultValue) {
+          params.set(secondaryParam, nextSecondary);
+        } else {
+          params.delete(secondaryParam);
+        }
+      }
       if (extraParamName && extraParamValue) {
         params.set(extraParamName, extraParamValue);
       }
@@ -63,18 +81,34 @@ export function ListSearchBar({
         router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
       });
     },
-    [extraParamName, extraParamValue, pathname, router, searchParams, statusOptions, statusParam],
+    [
+      extraParamName,
+      extraParamValue,
+      pathname,
+      router,
+      searchParams,
+      secondaryDefaultValue,
+      secondaryOptions,
+      secondaryParam,
+      statusOptions,
+      statusParam,
+      urlSecondary,
+    ],
   );
 
   React.useEffect(() => {
     if (query === urlQuery) return;
     const handle = setTimeout(() => {
-      navigateWith(query, urlStatus);
+      navigateWith(query, urlStatus, urlSecondary);
     }, 220);
     return () => clearTimeout(handle);
-  }, [navigateWith, query, urlQuery, urlStatus]);
+  }, [navigateWith, query, urlQuery, urlSecondary, urlStatus]);
 
-  const hasFilters = Boolean(urlQuery || (statusOptions && urlStatus !== 'all'));
+  const hasFilters = Boolean(
+    urlQuery ||
+      (statusOptions && urlStatus !== 'all') ||
+      (secondaryParam && secondaryOptions && urlSecondary !== secondaryDefaultValue),
+  );
 
   return (
     <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -103,13 +137,28 @@ export function ListSearchBar({
         )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {secondaryParam && secondaryOptions && secondaryOptions.length > 0 && (
+          <select
+            aria-label={secondaryLabel ?? 'Group by'}
+            value={urlSecondary}
+            disabled={isPending}
+            onChange={(e) => navigateWith(query, urlStatus, e.target.value)}
+            className="h-9 rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20"
+          >
+            {secondaryOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        )}
         {statusOptions && statusOptions.length > 0 && (
           <select
             aria-label={statusLabel}
             value={urlStatus}
             disabled={isPending}
-            onChange={(e) => navigateWith(query, e.target.value)}
+            onChange={(e) => navigateWith(query, e.target.value, urlSecondary)}
             className="h-9 rounded-md border border-input bg-card px-3 text-xs font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20"
           >
             {statusOptions.map((o) => (
@@ -127,7 +176,7 @@ export function ListSearchBar({
             disabled={isPending}
             onClick={() => {
               setQuery('');
-              navigateWith('', 'all');
+              navigateWith('', 'all', secondaryDefaultValue);
             }}
             className="h-9 text-xs text-muted-foreground"
           >
