@@ -7,7 +7,6 @@ import { AccountsView } from '@/components/accounts/accounts-view';
 import { AccountFormSheet } from '@/components/accounts/account-form-sheet';
 import { ContentStage } from '@/components/layout/content-stage';
 import { EmptyState } from '@/components/layout/empty-state';
-import { ListSearchBar } from '@/components/layout/list-search-bar';
 import { PageHeader } from '@/components/layout/page-header';
 import { ErrorPanel } from '@/components/dashboard/error-panel';
 import type { PortalAccountView, PortalCardMappingView } from '@/domain/automation';
@@ -109,25 +108,21 @@ export default async function AccountsPage({
   });
 
   return (
-    <ContentStage className="max-w-4xl space-y-4">
-      <PageHeader
-        title="Accounts"
-        eyebrow="Portal access"
-        description="Manage RuPay portal connections and the cards linked for ordering."
-        actions={<AccountFormSheet />}
-      />
-
-      {accounts.length > 0 && (
-        <ListSearchBar placeholder="Search accounts or phone…" />
-      )}
-
+    <ContentStage className="max-w-4xl">
       {accounts.length === 0 ? (
-        <EmptyState title="No accounts yet" description="Add a RuPay portal account to enable automated ordering." />
-      ) : visibleAccounts.length === 0 ? (
-        <EmptyState title="No accounts match your filter" description="Try clearing the search or status filter." />
+        <>
+          <PageHeader
+            title="Accounts"
+            eyebrow="Portal access"
+            description="Manage RuPay portal connections and the cards linked for ordering."
+            actions={<AccountFormSheet />}
+          />
+          <EmptyState title="No accounts yet" description="Add a RuPay portal account to enable automated ordering." />
+        </>
       ) : (
         <AccountsView
           accounts={visibleAccounts}
+          allAccounts={accounts}
           mappings={mappings}
           availableCards={availableCards}
           mailboxes={mailboxes}

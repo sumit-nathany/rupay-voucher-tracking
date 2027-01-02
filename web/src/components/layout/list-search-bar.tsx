@@ -26,6 +26,7 @@ export function ListSearchBar({
   secondaryDefaultValue = 'none',
   extraParamName,
   extraParamValue,
+  className,
 }: {
   placeholder?: string;
   statusLabel?: string;
@@ -37,6 +38,7 @@ export function ListSearchBar({
   secondaryDefaultValue?: string;
   extraParamName?: string;
   extraParamValue?: string;
+  className?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -110,9 +112,14 @@ export function ListSearchBar({
       (secondaryParam && secondaryOptions && urlSecondary !== secondaryDefaultValue),
   );
 
+  const hasTrailingControls = Boolean(
+    (secondaryParam && secondaryOptions && secondaryOptions.length > 0) ||
+      (statusOptions && statusOptions.length > 0),
+  );
+
   return (
-    <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <div className="relative flex-1 max-w-md">
+    <div className={className ?? 'mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'}>
+      <div className={hasTrailingControls ? 'relative flex-1 max-w-md' : 'relative w-full'}>
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input
           type="search"
@@ -137,6 +144,7 @@ export function ListSearchBar({
         )}
       </div>
 
+      {hasTrailingControls && (
       <div className="flex flex-wrap items-center gap-2">
         {secondaryParam && secondaryOptions && secondaryOptions.length > 0 && (
           <select
@@ -184,6 +192,7 @@ export function ListSearchBar({
           </Button>
         )}
       </div>
+      )}
     </div>
   );
 }
