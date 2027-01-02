@@ -541,7 +541,7 @@ describe('ingestion alias validation and idempotency', () => {
       .where(eq(inboundMessages.id, res.messageId!));
     expect(msg.senderDomain).toBe('rupay.co.in');
     expect(msg.parseState).toBe('unrecognized');
-    expect(msg.subjectRedacted).not.toContain('RUP999-123456');
+    expect(msg.subjectRedacted).toContain('RUP999-123456');
     expect(msg.subjectRedacted).not.toContain('user@example.com');
     expect(msg.subjectRedacted).not.toContain('482910');
 

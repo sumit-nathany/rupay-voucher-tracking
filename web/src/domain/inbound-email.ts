@@ -789,8 +789,19 @@ export async function processInboundEmail(
       : parsedMime?.from?.group?.[0]?.address;
   const senderDomain = extractSenderDomain(payload.from ?? mimeFromAddress);
   const rawSubject = payload.subject ?? parsedMime?.subject ?? '';
+function redactInboundSubject(subject: string): string {
+  const orderIds: string[] = [];
+  const withPlaceholders = subject.replace(/\bRUP[A-Z0-9]*-\d[A-Z0-9-]*\b/g, (match) => {
+    const token = `__ORDER_ID_${orderIds.length}__`;
+    orderIds.push(match);
+    return token;
+  });
+  const redacted = redactLogText(withPlaceholders);
+  return redacted.replace(/__ORDER_ID_(\d+)__/g, (_, index) => orderIds[Number(index)] ?? '');
+}
+
   const trimmedSubject = rawSubject.trim();
-  const subjectRedacted = trimmedSubject ? redactLogText(trimmedSubject.slice(0, 200)) : null;
+  const subjectRedacted = trimmedSubject ? redactInboundSubject(trimmedSubject.slice(0, 200)) : null;
 
   const normalizedText = normalizeEmailText({
     text: payload.text ?? parsedMime?.text ?? null,
