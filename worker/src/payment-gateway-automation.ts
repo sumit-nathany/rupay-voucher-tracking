@@ -553,6 +553,69 @@ export function isGatewayFailurePage(allPageTexts: string, currentUrl: string): 
   );
 }
 
+const SAFE_GATEWAY_QUERY_PARAMS = [
+  'status',
+  'status_id',
+  'error',
+  'error_code',
+  'error_description',
+  'error_message',
+  'reason',
+] as const;
+
+/**
+ * Extracts a concise, non-sensitive diagnostic summary from a gateway failure
+ * redirect URL and visible page text. Uses an explicit allow-list so tokens,
+ * signatures, booking/order IDs, OTPs, and phone numbers are never included.
+ */
+export function extractGatewayDiagnosticDetails(
+  finalUrl: string,
+  finalText: string,
+  fallbackReason?: string | null,
+): string {
+  const parts: string[] = [];
+
+  try {
+    const parsed = new URL(finalUrl);
+    const paramParts: string[] = [];
+    for (const key of SAFE_GATEWAY_QUERY_PARAMS) {
+      const val = parsed.searchParams.get(key)?.trim();
+      if (val) {
+        paramParts.push(`${key}=${val.slice(0, 60)}`);
+      }
+    }
+    if (paramParts.length > 0) {
+      parts.push(`Gateway status: ${paramParts.join(', ')}`);
+    }
+  } catch {
+    // Ignore malformed URLs
+  }
+
+  const normalizedText = (finalText || '').replace(/\s+/g, ' ').trim();
+  const lowerText = normalizedText.toLowerCase();
+  const matchedPhrase = GATEWAY_FAILURE_PHRASES.find((phrase) => lowerText.includes(phrase));
+  if (matchedPhrase) {
+    const idx = lowerText.indexOf(matchedPhrase);
+    const start = Math.max(0, idx - 30);
+    const end = Math.min(normalizedText.length, idx + matchedPhrase.length + 70);
+    const snippet = normalizedText.slice(start, end).trim();
+    if (snippet) {
+      parts.push(`Page message: "${snippet}"`);
+    }
+  }
+
+  if (fallbackReason && fallbackReason.trim()) {
+    parts.push(`Reason: ${fallbackReason.trim().slice(0, 160)}`);
+  }
+
+  if (parts.length === 0) {
+    const hostPath = finalUrl.split('?')[0];
+    return `No explicit status returned (stopped at ${hostPath || 'unknown page'}).`;
+  }
+
+  return parts.join(' | ');
+}
+
 /**
  * Detects if the bank 3DS ACS page rejected the entered OTP.
  * Returns the error description if an invalid OTP error is displayed, or null.

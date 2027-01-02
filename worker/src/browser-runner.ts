@@ -36,6 +36,7 @@ import {
   clickPayButton,
   promptForOtpAndSubmit,
   isGatewayFailurePage,
+  extractGatewayDiagnosticDetails,
 } from './payment-gateway-automation';
 import { handlePostPaymentTransition, analyzeCurrentPageWithLLM } from './llm-gateway-agent';
 import { getWhatsAppClient } from '../../web/src/lib/whatsapp-client';
@@ -1835,9 +1836,17 @@ async function addCardToPortalAccount(
       console.error(`[runner] Stack:`, errorStack);
     }
 
+    const isOfferBlocked = errorMessage.includes('Offer blocked on portal');
+    const failureTitle = isOfferBlocked
+      ? 'Offer not found on portal'
+      : 'Unexpected automation error';
+    const openPages = context?.pages().filter((p) => !p.isClosed()) ?? [];
+    const screenshotTarget = openPages[openPages.length - 1];
+
     await notifyTelegramFailure(
-      'Unexpected automation error',
-      `The automation exited before submission: ${errorMessage}`,
+      failureTitle,
+      errorMessage.slice(0, 400),
+      screenshotTarget,
     );
 
     await finalizeReservedAttempt('failed_pre_submit', 'unexpected_error_before_submit').catch(() => {});
@@ -2439,11 +2448,13 @@ async function addCardToPortalAccount(
     const failureTitle = isDeclinedFailure
       ? 'Payment declined by bank/gateway'
       : 'OTP not completed or timed out';
-    const failureDetail = isDeclinedFailure
-      ? `Gateway returned a failure status after OTP submission (URL: ${finalUrl.split('?')[0]})`
-      : transitionResult.reason || 'No OTP screen was reached or the OTP entry timed out.';
+    const failureDetail = extractGatewayDiagnosticDetails(
+      finalUrl,
+      finalText,
+      transitionResult.reason ?? (isDeclinedFailure ? null : 'No OTP screen was reached or the OTP entry timed out.'),
+    );
 
-    console.log(`\n⚠️ ${failureTitle}.`);
+    console.log(`\n⚠️ ${failureTitle}: ${failureDetail}`);
     await db
       .update(schema.portalOrderAttempts)
       .set({ state: 'failed_pre_submit', failureCode, finishedAt: new Date() })

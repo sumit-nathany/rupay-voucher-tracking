@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Page } from 'playwright';
-import { ensureCardTabSelected, isGatewayFailurePage } from './payment-gateway-automation';
+import {
+  ensureCardTabSelected,
+  isGatewayFailurePage,
+  extractGatewayDiagnosticDetails,
+} from './payment-gateway-automation';
 
 describe('card tab selection', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -39,5 +43,29 @@ describe('isGatewayFailurePage', () => {
   it('does not flag a normal payment or success page', () => {
     expect(isGatewayFailurePage('Enter OTP', 'https://secure-acs.wibmo.com/creq')).toBe(false);
     expect(isGatewayFailurePage('Order Confirmed', 'https://rupayselect.truztee.com/#/Success/RUPS-123')).toBe(false);
+  });
+});
+
+describe('extractGatewayDiagnosticDetails', () => {
+  it('surfaces allow-listed gateway status params without leaking signatures or order IDs', () => {
+    const detail = extractGatewayDiagnosticDetails(
+      'https://apirupayselect.truztee.com/api/Payment/JuspayResponse?status=AUTHORIZATION_FAILED&status_id=27&order_id=JUSP9292FBF209&signature=secret123',
+      'Payment could not be completed',
+      null,
+    );
+    expect(detail).toContain('status=AUTHORIZATION_FAILED');
+    expect(detail).toContain('status_id=27');
+    expect(detail).not.toContain('JUSP9292FBF209');
+    expect(detail).not.toContain('secret123');
+  });
+
+  it('includes matched page failure text and fallback reason', () => {
+    const detail = extractGatewayDiagnosticDetails(
+      'https://payments.juspay.in/callback',
+      'Oops! Your transaction failed due to bank decline.',
+      'Timed out waiting for bank redirect',
+    );
+    expect(detail).toContain('transaction failed');
+    expect(detail).toContain('Timed out waiting for bank redirect');
   });
 });
