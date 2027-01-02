@@ -29,6 +29,7 @@ import { syncRupayOrdersFromPage } from './lib/rupay-order-sync';
 import {
   buildBrowserSessionConfig,
   applyConsistentSessionDefaults,
+  applyUserAgentOverrideToPage,
 } from './browser-session-config';
 import {
   fillCardDetailsOnGateway,
@@ -760,6 +761,9 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   context.on('page', async (newPage) => {
     console.log(`[Popup/New Tab detected]: ${newPage.url()}`);
     popupTracker.page = newPage;
+    if (context) {
+      await applyUserAgentOverrideToPage(context, newPage, sessionConfig).catch(() => {});
+    }
     newPage.on('console', (msg) => console.log(`[popup console ${msg.type()}]`, msg.text()));
     newPage.waitForLoadState('domcontentloaded').then(() => installVisualMouseCursor(newPage)).catch(() => {});
   });
@@ -782,6 +786,25 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   page.on('response', async (res) => {
     if (cleanedUp) return;
     const url = res.url();
+    if (url.includes('getUserDealsNew')) {
+      try {
+        const text = await res.text();
+        const json = JSON.parse(text);
+        const inner = typeof json.payload === 'string' ? JSON.parse(json.payload) : json.payload;
+        const deals = Array.isArray(inner?.response)
+          ? inner.response
+          : Array.isArray(json?.response)
+            ? json.response
+            : Array.isArray(inner)
+              ? inner
+              : [];
+        const names = deals
+          .map((d: any) => d?.serviceProviderName || d?.dealName || d?.offerName || d?.title || d?.name || '')
+          .filter((s: any) => typeof s === 'string' && s.trim().length > 0)
+          .slice(0, 20);
+        console.log(`[portal] getUserDealsNew returned ${deals.length} deal(s): ${names.join(' | ') || '(names unavailable)'}`);
+      } catch {}
+    }
     if (url.includes('addUserTransaction') || url.includes('createOrder') || url.includes('payment') || url.includes('juspay')) {
       try {
         const text = await res.text();

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildBrowserSessionConfig,
   buildClientHintHeaders,
+  buildUserAgentMetadata,
   extractChromeMajorVersion,
   normalizeUserAgent,
 } from './browser-session-config';
@@ -62,5 +63,23 @@ describe('browser session config', () => {
     const hints = buildClientHintHeaders('Chrome/156.0.0.0', 'darwin');
     expect(hints['Sec-CH-UA-Platform']).toBe('"macOS"');
     expect(hints['Sec-CH-UA']).toContain('v="156"');
+    expect(hints['Sec-CH-UA-Full-Version']).toBe('"156.0.0.0"');
+    expect(hints['Sec-CH-UA-Full-Version-List']).toContain('"Google Chrome";v="156.0.0.0"');
+    expect(hints['Sec-CH-UA-Full-Version-List']).not.toContain('HeadlessChrome');
+  });
+
+  it('builds fullVersionList without HeadlessChrome in CDP userAgentMetadata', () => {
+    const meta = buildUserAgentMetadata(
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Safari/537.36',
+      'linux',
+    );
+    expect(meta).toBeDefined();
+    expect(meta?.fullVersion).toBe('156.0.8078.4');
+    expect(meta?.platform).toBe('Linux');
+    expect(meta?.bitness).toBe('64');
+    expect(meta?.wow64).toBe(false);
+    expect(meta?.brands.map((b) => b.brand)).not.toContain('HeadlessChrome');
+    expect(meta?.fullVersionList.map((b) => b.brand)).not.toContain('HeadlessChrome');
+    expect(meta?.fullVersionList).toContainEqual({ brand: 'Google Chrome', version: '156.0.8078.4' });
   });
 });

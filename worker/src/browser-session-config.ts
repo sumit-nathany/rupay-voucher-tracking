@@ -49,6 +49,7 @@ export function extractChromeMajorVersion(ua: string): string | null {
  */
 export function buildClientHintHeaders(ua: string, platform: NodeJS.Platform): Record<string, string> {
   const major = extractChromeMajorVersion(ua);
+  const fullVersion = ua.match(/(?:Headless)?Chrome\/([\d.]+)/)?.[1] ?? (major ? `${major}.0.0.0` : null);
   const chPlatform =
     platform === 'darwin' ? '"macOS"' : platform === 'win32' ? '"Windows"' : '"Linux"';
 
@@ -59,9 +60,88 @@ export function buildClientHintHeaders(ua: string, platform: NodeJS.Platform): R
 
   if (major) {
     headers['Sec-CH-UA'] = `"Chromium";v="${major}", "Google Chrome";v="${major}", "Not_A Brand";v="99"`;
+    if (fullVersion) {
+      headers['Sec-CH-UA-Full-Version'] = `"${fullVersion}"`;
+      headers['Sec-CH-UA-Full-Version-List'] = `"Chromium";v="${fullVersion}", "Google Chrome";v="${fullVersion}", "Not_A Brand";v="99.0.0.0"`;
+    }
   }
 
   return headers;
+}
+
+/**
+ * Builds CDP `userAgentMetadata` aligned with the running Chromium binary so
+ * neither `brands` nor `fullVersionList` (`uafvl`) leaks `HeadlessChrome`.
+ */
+export function buildUserAgentMetadata(normalizedUa: string, platform: NodeJS.Platform) {
+  const major = extractChromeMajorVersion(normalizedUa);
+  if (!major) return undefined;
+
+  const fullVersion = normalizedUa.match(/Chrome\/([\d.]+)/)?.[1] ?? `${major}.0.0.0`;
+  const platformName = platform === 'darwin' ? 'macOS' : platform === 'win32' ? 'Windows' : 'Linux';
+
+  return {
+    brands: [
+      { brand: 'Chromium', version: major },
+      { brand: 'Google Chrome', version: major },
+      { brand: 'Not_A Brand', version: '99' },
+    ],
+    fullVersionList: [
+      { brand: 'Chromium', version: fullVersion },
+      { brand: 'Google Chrome', version: fullVersion },
+      { brand: 'Not_A Brand', version: '99.0.0.0' },
+    ],
+    fullVersion,
+    platform: platformName,
+    platformVersion: '',
+    architecture: 'x86',
+    bitness: '64',
+    model: '',
+    mobile: false,
+    wow64: false,
+  };
+}
+
+/**
+ * Applies the normalized UA + full Client Hints override to a single page via CDP.
+ * Safe to call on both the initial page and any popup/new tab created later.
+ */
+export async function applyUserAgentOverrideToPage(
+  context: BrowserContext,
+  page: Page,
+  config: BrowserSessionConfig,
+  cachedRawUa?: string,
+): Promise<string | undefined> {
+  if (config.userAgent) return undefined;
+
+  try {
+    const cdp = await context.newCDPSession(page);
+    let rawUa = cachedRawUa;
+    if (!rawUa) {
+      const versionInfo = (await cdp.send('Browser.getVersion')) as { userAgent?: string };
+      rawUa = versionInfo.userAgent;
+    }
+    if (!rawUa || !rawUa.includes('HeadlessChrome/')) {
+      return rawUa;
+    }
+
+    const normalized = normalizeUserAgent(rawUa);
+    const userAgentMetadata = buildUserAgentMetadata(normalized, process.platform);
+    await cdp.send('Network.setUserAgentOverride', {
+      userAgent: normalized,
+      acceptLanguage: config.extraHTTPHeaders['Accept-Language'] || DEFAULT_ACCEPT_LANGUAGE,
+      platform:
+        process.platform === 'darwin' ? 'MacIntel' : process.platform === 'win32' ? 'Win32' : 'Linux x86_64',
+      ...(userAgentMetadata ? { userAgentMetadata } : {}),
+    });
+    console.log(
+      `[runner] CDP UA/Client-Hints override applied (fullVersion=${userAgentMetadata?.fullVersion ?? 'unknown'}, headlessStripped=true)`,
+    );
+    return rawUa;
+  } catch (err) {
+    console.warn('[runner] CDP UA/Client-Hints override failed:', err instanceof Error ? err.message : String(err));
+    return cachedRawUa;
+  }
 }
 
 /**
@@ -158,43 +238,8 @@ export async function applyConsistentSessionDefaults(
     { locale: config.locale, langs: languages },
   );
 
-  // If no explicit UA was provided, normalize the running binary's own UA via
-  // CDP so the version always matches the real Chromium engine & TLS stack.
-  if (!config.userAgent) {
-    try {
-      const cdp = await context.newCDPSession(page);
-      const { userAgent } = (await cdp.send('Browser.getVersion')) as { userAgent?: string };
-      if (userAgent && userAgent.includes('HeadlessChrome/')) {
-        const normalized = normalizeUserAgent(userAgent);
-        const major = extractChromeMajorVersion(normalized);
-        const platformName =
-          process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : 'Linux';
-        await cdp.send('Network.setUserAgentOverride', {
-          userAgent: normalized,
-          acceptLanguage: config.extraHTTPHeaders['Accept-Language'] || DEFAULT_ACCEPT_LANGUAGE,
-          platform:
-            process.platform === 'darwin' ? 'MacIntel' : process.platform === 'win32' ? 'Win32' : 'Linux x86_64',
-          ...(major
-            ? {
-                userAgentMetadata: {
-                  brands: [
-                    { brand: 'Chromium', version: major },
-                    { brand: 'Google Chrome', version: major },
-                    { brand: 'Not_A Brand', version: '99' },
-                  ],
-                  fullVersion: normalized.match(/Chrome\/([\d.]+)/)?.[1] ?? `${major}.0.0.0`,
-                  platform: platformName,
-                  platformVersion: '',
-                  architecture: 'x86',
-                  model: '',
-                  mobile: false,
-                },
-              }
-            : {}),
-        });
-      }
-    } catch {
-      // Non-fatal: continue with default context headers.
-    }
-  }
+  // If no explicit UA was provided, normalize the running binary's own UA and
+  // Client Hints (including fullVersionList) via CDP so the version always
+  // matches the real Chromium engine & TLS stack.
+  await applyUserAgentOverrideToPage(context, page, config);
 }
