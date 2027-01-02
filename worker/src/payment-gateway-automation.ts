@@ -798,8 +798,44 @@ export async function promptForOtpAndSubmit(
       }
 
       await otpInput.locator.click({ timeout: 3000 }).catch(() => {});
-      await otpInput.locator.fill(otp);
-      console.log('[gateway] OTP filled! Locating Submit/Verify button inside bank ACS frame...');
+      await otpInput.locator.fill('').catch(() => {});
+      // Type OTP digit-by-digit like a real user so ACS pages receive genuine
+      // keyboard events (some 3DS2 pages like Wibmo react to keyup/input per digit).
+      let typedSequentially = false;
+      try {
+        await otpInput.locator.pressSequentially(otp, {
+          delay: 110 + Math.floor(Math.random() * 50),
+        });
+        typedSequentially = true;
+      } catch {
+        await otpInput.locator.fill(otp);
+      }
+      console.log(
+        `[gateway] OTP ${typedSequentially ? 'typed digit-by-digit' : 'filled'}! Waiting briefly to check for ACS auto-submit...`,
+      );
+
+      // Wait up to 1.2s for banks (e.g. Wibmo) that auto-submit on the last digit
+      // so we don't fire a duplicate Submit click mid-flight.
+      const preClickUrl = resolvePage(page).url();
+      let autoSubmitted = false;
+      for (let i = 0; i < 6; i++) {
+        await resolvePage(page).waitForTimeout(200);
+        const nowUrl = resolvePage(page).url();
+        if (nowUrl !== preClickUrl) {
+          autoSubmitted = true;
+          break;
+        }
+        const stillThere = await findOtpInput(page, { allowAdaptiveFallback: false });
+        if (!stillThere) {
+          autoSubmitted = true;
+          break;
+        }
+      }
+      if (autoSubmitted) {
+        console.log('[gateway] ✓ ACS page auto-submitted or transitioned after OTP entry; skipping Submit click.');
+        return true;
+      }
+      console.log('[gateway] Locating Submit/Verify button inside bank ACS frame...');
 
       // Bank submit buttons:
       // Strictly target Submit / Verify / Proceed / Confirm.
@@ -877,6 +913,7 @@ export async function promptForOtpAndSubmit(
                   continue;
                 }
 
+                console.log(`[gateway] Clicking visible bank OTP submit via "${sel}"...`);
                 // Submit ONCE: calling el.evaluate(b => b.click()) after el.click()
                 // double-submits Wibmo/3DS OTP forms (causing AUTHORIZATION_FAILED)
                 // and hangs for ~30s when the first click triggers immediate navigation.

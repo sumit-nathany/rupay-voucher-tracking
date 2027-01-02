@@ -26,6 +26,11 @@ describe('classifyPortalRefusal', () => {
       'Uses exhausted on this card',
       'Limit exceeded on this card',
       'Redemption limit reached for this benefit',
+      'All benefits are used on this card',
+      'All benefits used',
+      'No benefits left for this period',
+      'Offer exhausted',
+      'Quota exhausted',
     ]) {
       expect(classifyPortalRefusal(phrase), phrase).toBe('card_limit_reached');
     }

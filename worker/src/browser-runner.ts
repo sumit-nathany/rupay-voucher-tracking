@@ -1345,7 +1345,19 @@ async function addCardToPortalAccount(
   const targetOffer = (benefitDetails.exactBenefit || '').trim();
   console.log(`[step 5] Searching for offer card specific to provider: "${targetProvider}", exactOffer: "${targetOffer}"...`);
 
-  // Identify the target card using scoring on provider, duration, and keywords
+  // Step-scroll through the category page so lazy-rendered / below-the-fold offers
+  // (e.g. Reliance Digital) are mounted in the DOM and visible before matching.
+  try {
+    const scrollSteps = await page.evaluate(() => Math.min(8, Math.max(1, Math.ceil(document.body.scrollHeight / 600))));
+    for (let s = 1; s <= scrollSteps; s++) {
+      await page.evaluate((y) => window.scrollTo(0, y), s * 600).catch(() => {});
+      await page.waitForTimeout(200);
+    }
+    await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+    await page.waitForTimeout(200);
+  } catch {}
+
+  // Identify the target card using deterministic DOM scoring on provider, duration, and keywords
   const matched = await page.evaluate(({ provider, exactOffer }) => {
     const pLower = (provider || '').toLowerCase().trim();
     const pClean = pLower.replace(/[\s-_]+/g, '');
@@ -1373,23 +1385,8 @@ async function addCardToPortalAccount(
       let curr: HTMLElement | null = btn;
       let cardContainer: HTMLElement | null = null;
 
-      // Walk up DOM hierarchy to find the card container (stop at common card boundary or 6 levels)
-      for (let depth = 0; depth < 6 && curr && curr !== document.body; depth++) {
-        const cls = (curr.getAttribute('class') || '').toLowerCase();
-        const hasCardContent =
-          (curr.textContent?.length || 0) > (btn.textContent?.length || 0) + 15 ||
-          Boolean(curr.querySelector('img, h1, h2, h3, h4, h5, h6, strong, b'));
-        if (
-          hasCardContent &&
-          (cls.includes('card') ||
-            cls.includes('deal') ||
-            cls.includes('col-') ||
-            cls.includes('service') ||
-            cls.includes('box'))
-        ) {
-          cardContainer = curr;
-          break;
-        }
+      // Walk up DOM hierarchy to find the tightest single-offer card container (up to 8 levels)
+      for (let depth = 0; depth < 8 && curr && curr !== document.body; depth++) {
         const innerActionCount = Array.from(curr.querySelectorAll('button, a, [role="button"], div.od-redeem-btn')).filter((el) => {
           const t = el.textContent?.trim().toLowerCase() || '';
           return t.includes('redeem');
@@ -1397,8 +1394,25 @@ async function addCardToPortalAccount(
         if (innerActionCount > 1) {
           break;
         }
+        const cls = (curr.getAttribute('class') || '').toLowerCase();
+        const tag = curr.tagName.toLowerCase();
+        const hasCardContent =
+          (curr.textContent?.length || 0) > (btn.textContent?.length || 0) + 15 ||
+          Boolean(curr.querySelector('img, h1, h2, h3, h4, h5, h6, strong, b'));
         if (hasCardContent) {
           cardContainer = curr;
+          if (
+            tag === 'article' ||
+            cls.includes('card') ||
+            cls.includes('deal') ||
+            cls.includes('offer') ||
+            cls.includes('col-') ||
+            cls.includes('service') ||
+            cls.includes('tile') ||
+            cls.includes('box')
+          ) {
+            break;
+          }
         }
         curr = curr.parentElement;
       }
@@ -1416,14 +1430,20 @@ async function addCardToPortalAccount(
 
       let score = 0;
 
-      // Check provider match
+      // Check provider match (exact substring, aliases, or first distinctive word for minor typos like "Jewelley")
       if (pClean) {
         const pAliases = [pClean];
         if (pClean.includes('prime')) pAliases.push('amazon');
         if (pClean.includes('hotstar')) pAliases.push('disney');
         if (pClean.includes('cult')) pAliases.push('curefit');
+        const pWords = pLower
+          .split(/[\s-_]+/)
+          .filter((w) => w.length >= 4 && !['india', 'online', 'offline', 'offer', 'program', 'select'].includes(w));
 
-        const matchesProvider = pAliases.some((alias) => cardTextClean.includes(alias)) || imgMatches;
+        const matchesProvider =
+          pAliases.some((alias) => cardTextClean.includes(alias)) ||
+          imgMatches ||
+          (pWords.length > 0 && pWords.some((w) => cardText.includes(w)));
         if (matchesProvider) {
           score += 50;
         } else {
@@ -2336,6 +2356,40 @@ async function addCardToPortalAccount(
     const finalText = pageToInspect && !pageToInspect.isClosed()
       ? await pageToInspect.evaluate(() => document.body?.innerText || '').catch(() => '')
       : '';
+    const postOtpRefusalCode = classifyPortalRefusal(finalText) ?? classifyPortalRefusal(transitionResult.reason);
+    if (postOtpRefusalCode) {
+      const refusalDetail = (transitionResult.reason ?? finalText.slice(0, 200)).trim() || null;
+      console.log(`\n❌ RuPay portal/gateway refused this benefit: ${postOtpRefusalCode}.`);
+      await db
+        .update(schema.portalOrderAttempts)
+        .set({
+          state: 'failed_pre_submit',
+          failureCode: postOtpRefusalCode === 'card_limit_reached' ? 'card_limit_exhausted' : 'offer_unavailable',
+          finishedAt: new Date(),
+        })
+        .where(eq(schema.portalOrderAttempts.id, attempt.id));
+      attemptFinalized = true;
+      await recordPortalRefusal(db, {
+        instanceId: candidate.instanceId,
+        code: postOtpRefusalCode,
+        source: 'rupay_portal',
+        detail: refusalDetail,
+      });
+      await notifyTelegramFailure(
+        'Portal refused this benefit',
+        postOtpRefusalCode === 'card_limit_reached'
+          ? 'Card benefit limit exhausted (all benefits used).'
+          : `Refusal code: ${postOtpRefusalCode}.`,
+        pageToInspect && !pageToInspect.isClosed() ? pageToInspect : page,
+      );
+      return {
+        attempted: true,
+        accountLabel: account.label,
+        instanceId: candidate.instanceId,
+        reason: 'portal_refused',
+      };
+    }
+
     const isDeclinedFailure = isGatewayFailurePage(finalText, finalUrl);
     const failureCode = isDeclinedFailure ? 'payment_failed' : 'otp_timeout';
     const failureTitle = isDeclinedFailure

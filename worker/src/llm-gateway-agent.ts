@@ -1251,7 +1251,15 @@ export async function handlePostPaymentTransition(
           t.includes('uses exhausted on this card') ||
           t.includes('exhausted on this card') ||
           t.includes('offer already availed') ||
-          t.includes('limit exceeded on this card')
+          t.includes('limit exceeded on this card') ||
+          t.includes('all benefits are used') ||
+          t.includes('all benefits used') ||
+          t.includes('all offers are used') ||
+          t.includes('benefits exhausted') ||
+          t.includes('benefit exhausted') ||
+          t.includes('no benefits left') ||
+          t.includes('quota exhausted') ||
+          t.includes('limit exhausted')
         ) {
           return el.textContent?.trim() || 'Maximum uses exhausted on this card number';
         }
