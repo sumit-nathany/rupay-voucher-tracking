@@ -1,7 +1,10 @@
 'use client';
 
 import * as React from 'react';
+import { RefreshCw } from 'lucide-react';
 import { AccountDetailSheet } from '@/components/accounts/account-detail-sheet';
+import { RupayOrderSyncDialog } from '@/components/accounts/rupay-order-sync-dialog';
+import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { PortalAccountView, PortalCardMappingView } from '@/domain/automation';
 import type { InboundMailboxView } from '@/domain/inbound-email';
@@ -20,6 +23,8 @@ export function AccountsView({
   availableCards,
   mailboxes,
 }: AccountsViewProps) {
+  const [syncOpen, setSyncOpen] = React.useState(false);
+
   const activeAccounts = React.useMemo(
     () => accounts.filter((a) => a.active),
     [accounts],
@@ -46,6 +51,7 @@ export function AccountsView({
   );
 
   return (
+    <>
     <Tabs defaultValue="all" className="space-y-4">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <TabsList>
@@ -62,6 +68,16 @@ export function AccountsView({
             <span className="tabular-nums text-[11px] text-muted-foreground">{inactiveAccounts.length}</span>
           </TabsTrigger>
         </TabsList>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setSyncOpen(true)}
+          className="gap-1.5"
+        >
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+          🔄 Sync RuPay Orders
+        </Button>
       </div>
 
       {/* "All" Tab */}
@@ -123,5 +139,7 @@ export function AccountsView({
         )}
       </TabsContent>
     </Tabs>
+    <RupayOrderSyncDialog open={syncOpen} onOpenChange={setSyncOpen} accounts={accounts} />
+    </>
   );
 }

@@ -295,3 +295,14 @@ Visible in `https://rupayselect.truztee.com/#/myaccount` and `#/view-redeemed-of
 - Charges a nominal ₹1 or ₹2 card authorization fee.
 - Card fields `#green_edge_payment_cardNumber`, `#green_edge_payment_expiryDate`, `#green_edge_payment_cvv`, and `#green_edge_payment_cardholderName` require synthetic `input`/`change` events for React/AntD state binding.
 
+### 4. Order History & Details (Observed 2027-01-02)
+- **Account-wide order list:** `POST /api/Select/getUserTransactions` (powers `#/myaccount` → `Redeemed Offers`).
+  - Returns all orders across the account's linked cards (switching the active card in `#/offers` does not filter it).
+  - Visible columns: `Order Id` (`RUPS-...`), `Service`, `Service Provider`, `Product Name`, `Redeemed Date` (`DD/Mon/YYYY`), `Amount`, `Status` (`Success`, `Failure`, `Cancelled`).
+  - Does **not** include card name or card last digits.
+- **Single order detail:** `POST /api/Select/fetchUserTransaction` (powers `#/view-redeemed-offers`).
+  - Adds `Transaction Id`, `Currency`, ISO-8601 UTC `Redeemed Date`, masked `Coupon Code` (with reveal & copy), and redemption instructions.
+  - No separate voucher expiry date field was present on inspected orders.
+- **Golf order history:** `POST /api/Select/getUserGolfTransactions` (powers `#/myaccount` → `Golf Offers`).
+- **User cards:** `POST /api/Select/getUserCards`, `POST /api/Select/geAllUserCards`.
+
