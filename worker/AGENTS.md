@@ -1,6 +1,6 @@
 # worker/AGENTS.md
 
-Scoped rules for the automated RuPay ordering worker (`worker/`). Global rules & boundaries: [../AGENTS.md](../AGENTS.md).
+Scoped rules for the automated RuPay ordering worker (`worker/`). Global rules, boundaries & communication style (no code files/functions unless asked): [../AGENTS.md](../AGENTS.md).
 
 ## Shared code & build
 

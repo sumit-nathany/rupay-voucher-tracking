@@ -19,6 +19,12 @@ Multi-tenant RuPay card benefit tracker (Indian card network). Shared catalog of
   - Let the browser query Postgres directly, take `workspaceId` from caller input, weaken composite FKs, or put app tables in `public`.
   - Expose encryption keys as `NEXT_PUBLIC_*` or deploy manually via `npx vercel --prod` (push to `main` deploys Vercel `bom1`).
 
+## Communication
+
+- **Default to business logic, high-level architecture, and functional flows** — not implementation internals. The owner works at the product and architecture level, not line-by-line code.
+- **Do not mention code files, functions, methods, classes, variables, or low-level DOM/API details** (e.g., `llm-gateway-agent.ts`, `collectAll(...)`, `getBoundingClientRect()`) in responses, status updates, or summaries **unless explicitly asked** for code-level details.
+- Explain **what** changed or went wrong, **why** it matters, **which component or flow** is affected (e.g., "ordering worker — Juspay payment screen detection"), and **what happens next** in plain language.
+
 ## Repo map
 
 | Path | Role |

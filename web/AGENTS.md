@@ -1,6 +1,6 @@
 # web/AGENTS.md
 
-Scoped rules for the Next.js 15 app (`web/`). Global rules & boundaries: [../AGENTS.md](../AGENTS.md).
+Scoped rules for the Next.js 15 app (`web/`). Global rules, boundaries & communication style (no code files/functions unless asked): [../AGENTS.md](../AGENTS.md).
 
 ## Verification loop
 
