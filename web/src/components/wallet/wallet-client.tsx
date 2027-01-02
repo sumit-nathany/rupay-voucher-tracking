@@ -903,29 +903,29 @@ const CouponCard = React.memo(function CouponCard({
   const merchantVisual = getMerchantVisual(item.merchant, item.benefitType);
 
   return (
-    <article className="group flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-xs transition-shadow hover:shadow-sm sm:p-6">
-      <div className="space-y-4">
-        {/* Bold voucher hero: large merchant logo + name + value */}
-        <div className="flex items-center gap-4 sm:gap-5">
-          <VisualTile
-            image={merchantVisual.image}
-            emoji={merchantVisual.emoji}
-            badgeClass={merchantVisual.badgeClass}
-            size="lg"
-            adaptive
-            className="text-3xl sm:text-4xl"
-          />
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <h2 className="break-words font-display text-2xl leading-tight text-foreground sm:text-[26px]">
-              {item.merchant}
-            </h2>
-            {item.value > 0 && (
-              <p className="font-display text-2xl tabular-nums leading-none text-primary sm:text-3xl">
-                {formatINR(item.value)}
-              </p>
-            )}
-          </div>
+    <article className="group flex flex-col gap-4 overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-xs transition-shadow hover:shadow-sm sm:p-6">
+      {/* Bold voucher hero: large merchant logo + value */}
+      <div className="flex flex-1 items-center justify-between gap-4 sm:gap-5">
+        <VisualTile
+          image={merchantVisual.image}
+          emoji={merchantVisual.emoji}
+          badgeClass={merchantVisual.badgeClass}
+          size="lg"
+          adaptive
+          className="text-3xl sm:text-4xl"
+        />
+        <div className="min-w-0 flex-1 text-right">
+          <h2 className="sr-only">{item.merchant}</h2>
+          {item.value > 0 && (
+            <p className="font-display text-2xl tabular-nums leading-none text-primary sm:text-3xl">
+              {formatINR(item.value)}
+            </p>
+          )}
         </div>
+      </div>
+
+      {/* Bottom block: expiry row and coupon code stay at a constant gap */}
+      <div className="space-y-3">
         <form onSubmit={handleExpiryFormSubmit} className="space-y-1">
           <div className="flex min-h-[44px] flex-wrap items-center justify-between gap-2 border-t border-dashed border-border/80 pt-3">
             {editingExpiry ? (
@@ -1010,9 +1010,8 @@ const CouponCard = React.memo(function CouponCard({
             </p>
           )}
         </form>
-      </div>
 
-      {/* Code block: masked with Reveal -> Copy after reveal */}
+        {/* Code block: masked with Reveal -> Copy after reveal */}
       {item.hasCode ? (
         revealed ? (
           revealed.number != null && revealed.pin != null ? (
@@ -1073,7 +1072,7 @@ const CouponCard = React.memo(function CouponCard({
           variant="outline"
           disabled={busy || savingExpiry}
           onClick={() => void onMarkUsed(item.id)}
-          className="mt-auto h-11 w-full gap-1.5 rounded-lg border-border/90 text-sm font-medium text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground active:scale-[0.99] sm:h-9 sm:text-xs"
+          className="h-11 w-full gap-1.5 rounded-lg border-border/90 text-sm font-medium text-foreground hover:border-primary hover:bg-primary hover:text-primary-foreground active:scale-[0.99] sm:h-9 sm:text-xs"
         >
           {busy ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1083,6 +1082,7 @@ const CouponCard = React.memo(function CouponCard({
           Mark as used
         </Button>
       )}
+      </div>
     </article>
   );
 });
