@@ -26,6 +26,10 @@ import { recordPortalRefusal } from '../../web/src/domain/portal-refusal-store';
 import { isPortalCooldownMessage, parsePortalCooldownDate, parsePortalCooldown } from '../../web/src/lib/portal-cooldown';
 import { getAccountProfilePath } from './browser-profile';
 import {
+  buildBrowserSessionConfig,
+  applyConsistentSessionDefaults,
+} from './browser-session-config';
+import {
   fillCardDetailsOnGateway,
   clickPayButton,
   promptForOtpAndSubmit,
@@ -703,60 +707,51 @@ export async function runBrowserTest(options?: BrowserRunnerOptions): Promise<Br
   const userDataDir = getAccountProfilePath(account.id);
   console.log(`Profile Directory: ${userDataDir} (Account: ${account.label})`);
 
-  const launchArgs = [
-    '--disable-blink-features=AutomationControlled',
-    '--disable-features=IsolateOrigins,site-per-process',
-    '--disable-infobars',
-  ];
-
-  // Only pass --no-sandbox if running as root in Linux containers without user namespaces
-  if (process.platform === 'linux' && typeof (process as any).getuid === 'function' && (process as any).getuid() === 0) {
-    launchArgs.push('--no-sandbox');
-  }
-
   const headless = options?.headless ?? (process.argv.includes('--headless') ? true : false);
-  const desktopUserAgent =
-    process.env.WORKER_USER_AGENT ||
-    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const isRoot =
+    process.platform === 'linux' && typeof (process as any).getuid === 'function' && (process as any).getuid() === 0;
+  const sessionConfig = buildBrowserSessionConfig({ headless, isRoot });
+  console.log(
+    `[runner] Session profile: locale=${sessionConfig.locale} tz=${sessionConfig.timezoneId} screen=${sessionConfig.screen.width}x${sessionConfig.screen.height} viewport=${sessionConfig.viewport.width}x${sessionConfig.viewport.height}`,
+  );
+  const launchContextOpts = {
+    headless,
+    slowMo: headless ? 0 : 15,
+    viewport: sessionConfig.viewport,
+    screen: sessionConfig.screen,
+    deviceScaleFactor: sessionConfig.deviceScaleFactor,
+    isMobile: sessionConfig.isMobile,
+    hasTouch: sessionConfig.hasTouch,
+    locale: sessionConfig.locale,
+    timezoneId: sessionConfig.timezoneId,
+    colorScheme: sessionConfig.colorScheme,
+    reducedMotion: sessionConfig.reducedMotion,
+    extraHTTPHeaders: sessionConfig.extraHTTPHeaders,
+    ...(sessionConfig.userAgent ? { userAgent: sessionConfig.userAgent } : {}),
+    ignoreDefaultArgs: ['--enable-automation'],
+    args: sessionConfig.args,
+  };
   const skipSystemChrome = Boolean(
     process.env.K_SERVICE || process.env.CLOUD_RUN_JOB || (headless && process.platform === 'linux'),
   );
   if (skipSystemChrome) {
-    context = await chromium.launchPersistentContext(userDataDir, {
-      headless,
-      slowMo: headless ? 0 : 15,
-      viewport: { width: 1366, height: 860 },
-      userAgent: desktopUserAgent,
-      ignoreDefaultArgs: ['--enable-automation'],
-      args: launchArgs,
-    });
+    context = await chromium.launchPersistentContext(userDataDir, launchContextOpts);
   } else {
     try {
       context = await chromium.launchPersistentContext(userDataDir, {
+        ...launchContextOpts,
         channel: 'chrome',
-        headless,
-        slowMo: headless ? 0 : 15,
-        viewport: { width: 1366, height: 860 },
-        userAgent: desktopUserAgent,
-        ignoreDefaultArgs: ['--enable-automation'],
-        args: launchArgs,
       });
     } catch (err) {
       console.warn('[runner] Launching with system Google Chrome failed, falling back to bundled Chromium:', err);
-      context = await chromium.launchPersistentContext(userDataDir, {
-        headless,
-        slowMo: headless ? 0 : 15,
-        viewport: { width: 1366, height: 860 },
-        userAgent: desktopUserAgent,
-        ignoreDefaultArgs: ['--enable-automation'],
-        args: launchArgs,
-      });
+      context = await chromium.launchPersistentContext(userDataDir, launchContextOpts);
     }
   }
   activeBrowserContext = context;
   await installPageGlobals(context);
 
   page = context.pages().length > 0 ? context.pages()[0] : await context.newPage();
+  await applyConsistentSessionDefaults(context, page, sessionConfig);
   await installVisualMouseCursor(page);
 
   // Track any new tabs / popups that might open (e.g. payment gateway tab)
