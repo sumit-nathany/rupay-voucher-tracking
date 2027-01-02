@@ -346,7 +346,7 @@ describe('Telegram Webhook Route (/api/webhooks/telegram)', () => {
     );
   });
 
-  it('shows category, merchant name, and value on Change Benefit menu options', async () => {
+  it('shows merchant name and value on Change Benefit menu, adding category for generic offer labels', async () => {
     const [ws] = await testDb.insert(workspaces).values({ name: 'Zeta Family' }).returning();
     const [holder] = await testDb
       .insert(cardHolders)
@@ -406,11 +406,11 @@ describe('Telegram Webhook Route (/api/webhooks/telegram)', () => {
             },
             {
               instanceId: '00000000-0000-0000-0000-000000000002',
-              benefitType: 'Cab Services',
-              benefitProvider: 'Uber',
-              exactBenefit: 'Uber ₹250 Voucher',
+              benefitType: 'OTT',
+              benefitProvider: 'Any one of 3 offers',
+              exactBenefit: 'Choose from 3 OTT offers',
               cashValue: '250',
-              optionCount: 1,
+              optionCount: 3,
             },
             {
               instanceId: '00000000-0000-0000-0000-000000000003',
@@ -457,13 +457,13 @@ describe('Telegram Webhook Route (/api/webhooks/telegram)', () => {
       [
         [
           {
-            text: '🎬 OTT · SonyLIV (₹1499) • Current',
+            text: '🎬 SonyLIV (₹1499) • Current',
             callbackData: `preorder:bpick:${session.id}:0`,
           },
         ],
         [
           {
-            text: '🚕 Cab Services · Uber (₹250)',
+            text: '🎬 OTT · Any one of 3 offers (₹250)',
             callbackData: `preorder:bpick:${session.id}:1`,
           },
         ],

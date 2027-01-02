@@ -52,16 +52,22 @@ function formatPreorderBenefitLabel(
       : '';
 
   const exact = (benefit.exactBenefit || '').trim();
-  const detail =
-    provider && provider.toLowerCase() !== category.toLowerCase()
-      ? provider
-      : !provider && exact && exact.toLowerCase() !== category.toLowerCase()
-        ? exact.length > 32
-          ? `${exact.slice(0, 29)}...`
-          : exact
-        : '';
+  const isGenericProvider =
+    provider.length > 0 &&
+    /\bany\s+one\s+of\b|\b\d+\s+offers?\b|\bmultiple\s+(offers?|brands?|merchants?)\b/i.test(provider);
 
-  const namePart = detail ? `${category} · ${detail}` : category;
+  let namePart: string;
+  if (provider && !isGenericProvider) {
+    namePart = provider;
+  } else if (provider && isGenericProvider) {
+    namePart = provider.toLowerCase() !== category.toLowerCase() ? `${category} · ${provider}` : provider;
+  } else if (exact && exact.toLowerCase() !== category.toLowerCase()) {
+    const shortExact = exact.length > 32 ? `${exact.slice(0, 29)}...` : exact;
+    namePart = `${category} · ${shortExact}`;
+  } else {
+    namePart = category;
+  }
+
   const currentTag = isCurrent ? ' • Current' : '';
   return `${emoji} ${namePart}${valPart}${currentTag}`;
 }
