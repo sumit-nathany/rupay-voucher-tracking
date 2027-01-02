@@ -1051,4 +1051,50 @@ export const inboundMessageMatches = app.table(
   ],
 );
 
+// ── Automated RuPay Order Sync Proposals ────────────────────────────────────
+
+export const rupaySyncProposals = app.table(
+  "rupay_sync_proposals",
+  {
+    id: id(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    portalAccountId: uuid("portal_account_id").notNull(),
+    bookingId: text("booking_id").notNull(),
+    transactionId: text("transaction_id"),
+    serviceName: text("service_name").notNull().default(""),
+    providerName: text("provider_name").notNull().default(""),
+    productName: text("product_name").notNull().default(""),
+    orderDate: date("order_date", { mode: "string" }),
+    rawStatus: text("raw_status").notNull(),
+    // AES-256-GCM envelope bound to rupay_sync_proposals.id; NEVER plaintext.
+    codeEncrypted: text("code_encrypted"),
+    proposalStatus: text("proposal_status").notNull().default("pending"),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "rupay_sync_proposals_status_check",
+      sql`${t.proposalStatus} IN ('pending', 'merged', 'dismissed')`,
+    ),
+    unique("rupay_sync_proposals_workspace_account_booking_key").on(
+      t.workspaceId,
+      t.portalAccountId,
+      t.bookingId,
+    ),
+    foreignKey({
+      name: "rupay_sync_proposals_account_fkey",
+      columns: [t.workspaceId, t.portalAccountId],
+      foreignColumns: [portalAccounts.workspaceId, portalAccounts.id],
+    }).onDelete("cascade"),
+    index("idx_rupay_sync_proposals_workspace_status").on(
+      t.workspaceId,
+      t.proposalStatus,
+      t.fetchedAt.desc(),
+    ),
+  ],
+);
+
 

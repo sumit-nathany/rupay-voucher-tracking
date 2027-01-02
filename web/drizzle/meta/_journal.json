@@ -288,6 +288,13 @@
       "when": 1798713803309,
       "tag": "0040_green_omega_sentinel",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798878762486,
+      "tag": "0041_rupay_sync_proposals",
+      "breakpoints": true
     }
   ]
 }
