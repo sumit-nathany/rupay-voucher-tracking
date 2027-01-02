@@ -28,6 +28,7 @@ import type { RevealedCode } from '@/domain/instances';
 import type { UpdatedExpiryEntry } from '@/domain/voucher-expiry-sync';
 import type { CouponListItem } from '@/domain/wallet';
 import { cn } from '@/lib/utils';
+import { getMerchantVisual } from '@/lib/visuals';
 
 const WoohooSyncDialog = dynamic(
   () => import('./woohoo-sync-dialog').then((m) => m.WoohooSyncDialog),
@@ -898,11 +899,22 @@ const CouponCard = React.memo(function CouponCard({
     void submitExpiry(draftExpiry.trim() || null);
   }
 
+  const merchantVisual = getMerchantVisual(item.merchant, item.benefitType);
+
   return (
     <article className="flex flex-col gap-3 overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-2xs">
       <div className="space-y-2">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span
+              aria-hidden
+              className={cn(
+                'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl leading-none shadow-2xs',
+                merchantVisual.badgeClass,
+              )}
+            >
+              {merchantVisual.emoji}
+            </span>
             <h2 className="break-words font-display text-xl leading-tight text-foreground">
               {item.merchant}
             </h2>

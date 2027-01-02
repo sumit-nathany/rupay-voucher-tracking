@@ -15,6 +15,7 @@ import type { InstanceListItem } from '@/domain/instance-queries';
 import { messageFor } from '@/components/holders/form-kit';
 import { cn } from '@/lib/utils';
 import { formatCardLabel } from '@/domain/card-label';
+import { getBankVisual, getCategoryVisual, getMerchantVisual } from '@/lib/visuals';
 import { benefitLabel } from './label';
 import { isLifetimeScope } from '@/components/dashboard/view-params';
 import { formatDate } from '@/components/benefit-detail/helpers';
@@ -69,6 +70,9 @@ const Row = memo(function Row({
     lastDigits: it.cardLastDigits,
   });
   const label = benefitLabel(it);
+  const categoryVisual = getCategoryVisual(it.benefitType);
+  const merchantVisual = getMerchantVisual(it.benefitProvider ?? label, it.benefitType);
+  const bankVisual = getBankVisual(it.cardName);
   const accessibleRowName = `Open details: ${label}, ${formatINR(it.value)}, on ${cardLabel}, status ${it.status}`;
 
   const openDrawer = () =>
@@ -119,7 +123,8 @@ const Row = memo(function Row({
         switch (col.id) {
           case 'category':
             return (
-              <div key={col.id} role="cell" className="hidden min-w-0 truncate text-sm text-muted-foreground md:block" title={it.benefitType}>
+              <div key={col.id} role="cell" className="hidden min-w-0 truncate text-sm text-muted-foreground md:flex md:items-center md:gap-1.5" title={it.benefitType}>
+                <span aria-hidden className="shrink-0 text-sm leading-none">{categoryVisual.emoji}</span>
                 {isTriggerCol ? (
                   <button
                     type="button"
@@ -130,7 +135,7 @@ const Row = memo(function Row({
                     {it.benefitType}
                   </button>
                 ) : (
-                  it.benefitType
+                  <span className="truncate">{it.benefitType}</span>
                 )}
               </div>
             );
@@ -141,24 +146,35 @@ const Row = memo(function Row({
                 key={col.id}
                 role="cell"
                 className={cn(
-                  'hidden min-w-0 text-sm font-semibold md:block',
+                  'hidden min-w-0 text-sm font-semibold md:flex md:items-center md:gap-2.5',
                   it.status === 'Withdrawn' && 'line-through decoration-muted-foreground/60',
                 )}
                 title={label}
               >
-                <button
-                  type="button"
-                  aria-label={accessibleRowName}
-                  onClick={openDrawer}
-                  className="block max-w-full truncate rounded text-left hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                <span
+                  aria-hidden
+                  className={cn(
+                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-base leading-none',
+                    merchantVisual.badgeClass,
+                  )}
                 >
-                  {label}
-                </button>
-                {it.benefitProvider && it.benefitProvider !== label && (
-                  <span className="block truncate text-xs font-normal text-muted-foreground" title={it.benefitProvider}>
-                    {it.benefitProvider}
-                  </span>
-                )}
+                  {merchantVisual.emoji}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    aria-label={accessibleRowName}
+                    onClick={openDrawer}
+                    className="block max-w-full truncate rounded text-left hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {label}
+                  </button>
+                  {it.benefitProvider && it.benefitProvider !== label && (
+                    <span className="block truncate text-xs font-normal text-muted-foreground" title={it.benefitProvider}>
+                      {it.benefitProvider}
+                    </span>
+                  )}
+                </div>
               </div>
             );
 
@@ -167,13 +183,37 @@ const Row = memo(function Row({
               <div
                 key={col.id}
                 role="cell"
-                className="hidden min-w-0 text-sm md:block"
+                className="hidden min-w-0 text-sm md:flex md:items-center md:gap-2"
                 title={[cardLabel, it.portalAccountLabel, it.rupayBookingId ? `Booking: ${it.rupayBookingId}` : null].filter(Boolean).join(' · ')}
               >
-                <span className="block truncate font-medium text-foreground">{it.holderName || 'Cardholder'}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {it.cardName}{it.cardLastDigits ? ` ·· ${it.cardLastDigits}` : ''}
-                </span>
+                {bankVisual.logo ? (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br p-1 shadow-2xs',
+                      bankVisual.gradient,
+                    )}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={bankVisual.logo} alt="" className="max-h-full max-w-full object-contain" />
+                  </span>
+                ) : (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-[9px] font-bold text-white shadow-2xs',
+                      bankVisual.gradient,
+                    )}
+                  >
+                    {bankVisual.short.slice(0, 3)}
+                  </span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-foreground">{it.holderName || 'Cardholder'}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {it.cardName}{it.cardLastDigits ? ` ·· ${it.cardLastDigits}` : ''}
+                  </span>
+                </div>
               </div>
             );
 
@@ -296,17 +336,28 @@ const Row = memo(function Row({
           className="min-w-0 flex-1 space-y-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
         >
           <div className="flex items-start justify-between gap-2">
-            <span
-              className={cn(
-                'min-w-0 text-sm font-medium',
-                it.status === 'Withdrawn' && 'line-through decoration-muted-foreground/60',
-              )}
-            >
-              {label}
+            <span className="flex min-w-0 items-start gap-2">
+              <span
+                aria-hidden
+                className={cn(
+                  'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm leading-none',
+                  merchantVisual.badgeClass,
+                )}
+              >
+                {merchantVisual.emoji}
+              </span>
+              <span
+                className={cn(
+                  'min-w-0 text-sm font-medium',
+                  it.status === 'Withdrawn' && 'line-through decoration-muted-foreground/60',
+                )}
+              >
+                {label}
+              </span>
             </span>
             <span className="shrink-0 text-sm font-medium tabular-nums">{formatINR(it.value)}</span>
           </div>
-          <div className="text-xs text-muted-foreground">{it.benefitType}{it.benefitProvider ? ` · ${it.benefitProvider}` : ''}</div>
+          <div className="text-xs text-muted-foreground">{categoryVisual.emoji} {it.benefitType}{it.benefitProvider ? ` · ${it.benefitProvider}` : ''}</div>
           <div className="text-xs text-muted-foreground">
             {cardLabel}
             {it.portalAccountLabel ? ` · ${it.portalAccountLabel}` : ''}

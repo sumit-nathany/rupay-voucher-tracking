@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowUpRight, Clock, Package, Ticket } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import type { DashboardSummary } from '@/domain/instance-queries';
 import type { ViewedPeriod } from '@/lib/periods';
 import { cn } from '@/lib/utils';
@@ -13,8 +13,7 @@ const CARDS = [
     lapsed: '0' as const,
     countKey: 'needOrderCount' as const,
     title: 'Needs ordering',
-    icon: Package,
-    iconClass: 'text-primary',
+    emoji: '📦',
     badgeClass: 'bg-primary/10 text-primary',
   },
   {
@@ -22,8 +21,7 @@ const CARDS = [
     status: 'Ordered but Coupon not received' as const,
     countKey: 'awaitingCouponCount' as const,
     title: 'Awaiting coupon',
-    icon: Clock,
-    iconClass: 'text-warning',
+    emoji: '⏳',
     badgeClass: 'bg-warning/10 text-warning',
   },
   {
@@ -31,8 +29,7 @@ const CARDS = [
     href: '/coupons' as const,
     countKey: 'couponToUseCount' as const,
     title: 'Coupon in hand',
-    icon: Ticket,
-    iconClass: 'text-primary',
+    emoji: '🎟️',
     badgeClass: 'bg-primary/10 text-primary',
   },
 ];
@@ -43,7 +40,6 @@ export function ActionQueueCards({ view, s }: { view: ViewedPeriod; s: Dashboard
       {CARDS.map((c) => {
         const value = s.actionValues[c.key];
         const count = s.actionValues[c.countKey];
-        const Icon = c.icon;
         const href =
           'href' in c && c.href
             ? c.href
@@ -59,8 +55,8 @@ export function ActionQueueCards({ view, s }: { view: ViewedPeriod; s: Dashboard
           >
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <span className={cn('flex h-8 w-8 items-center justify-center rounded-lg', c.badgeClass)}>
-                  <Icon className={cn('h-4 w-4 shrink-0', c.iconClass)} aria-hidden />
+                <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl text-lg leading-none', c.badgeClass)} aria-hidden>
+                  {c.emoji}
                 </span>
                 {c.title}
               </span>

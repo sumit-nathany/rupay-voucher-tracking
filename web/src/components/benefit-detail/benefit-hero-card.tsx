@@ -5,6 +5,7 @@ import { Clock, Sparkles } from 'lucide-react';
 import { setStatusAction, unskipInstanceAction } from '@/actions/instances';
 import type { InstanceView, OrderStatus } from '@/domain/instances';
 import { Label } from '@/components/ui/label';
+import { getMerchantVisual } from '@/lib/visuals';
 import { CustomValuationDialog } from './custom-valuation-dialog';
 import { WORKFLOW_STATUSES, errorMessage, formatDate, formatMoney, statusKind } from './helpers';
 
@@ -52,13 +53,21 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
       ? (['Skipped', 'Not Ordered'] as const)
       : WORKFLOW_STATUSES;
   const benefitDisplayName = inst.benefitName || title || 'Benefit';
+  const visual = getMerchantVisual(inst.benefitProvider ?? benefitDisplayName, inst.benefitType);
 
   return (
     <div className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-xs">
       {/* Top Metrics Row */}
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <span className="text-xs font-medium text-muted-foreground">Benefit value</span>
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            aria-hidden
+            className={`mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-2xl leading-none shadow-2xs ${visual.badgeClass}`}
+          >
+            {visual.emoji}
+          </span>
+          <div className="min-w-0">
+            <span className="text-xs font-medium text-muted-foreground">Benefit value</span>
           <div className="flex items-baseline gap-2 mt-0.5">
             <p className="font-sans text-2xl font-semibold tracking-tight tabular-nums text-foreground">
               {formatMoney(inst.value ?? inst.cashValue)}
@@ -105,6 +114,7 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
                 </button>
               </>
             )}
+          </div>
           </div>
         </div>
         <div className="text-right shrink-0">

@@ -27,28 +27,30 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 export interface NavItem {
   href: string;
   label: string;
+  emoji: string;
   icon: LucideIcon;
   hint?: string;
 }
 
 export const primaryLinks: NavItem[] = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard, hint: 'Overview' },
-  { href: '/benefits', label: 'Benefits', icon: Gift, hint: 'Every voucher' },
-  { href: '/coupons', label: 'Coupons', icon: Ticket, hint: 'Active & expired' },
-  { href: '/cards', label: 'Cards', icon: CreditCard, hint: 'Plastic' },
-  { href: '/accounts', label: 'Accounts', icon: KeyRound, hint: 'Portal logins' },
-  { href: '/automation', label: 'Automation', icon: Bot, hint: 'Auto ordering' },
+  { href: '/', label: 'Dashboard', emoji: '🏠', icon: LayoutDashboard, hint: 'Overview' },
+  { href: '/benefits', label: 'Benefits', emoji: '🎁', icon: Gift, hint: 'Every voucher' },
+  { href: '/coupons', label: 'Coupons', emoji: '🎟️', icon: Ticket, hint: 'Active & expired' },
+  { href: '/cards', label: 'Cards', emoji: '💳', icon: CreditCard, hint: 'Plastic' },
+  { href: '/accounts', label: 'Accounts', emoji: '🔑', icon: KeyRound, hint: 'Portal logins' },
+  { href: '/automation', label: 'Automation', emoji: '🤖', icon: Bot, hint: 'Auto ordering' },
 ];
 
 export const secondaryLinks: NavItem[] = [
-  { href: '/holders', label: 'Holders', icon: Users, hint: 'Family members' },
-  { href: '/overrides', label: 'Overrides', icon: SlidersHorizontal, hint: 'Catalog fixes' },
-  { href: '/inbox', label: 'Email Inbox', icon: Mail, hint: 'Review queue' },
+  { href: '/holders', label: 'Holders', emoji: '👥', icon: Users, hint: 'Family members' },
+  { href: '/overrides', label: 'Overrides', emoji: '🎛️', icon: SlidersHorizontal, hint: 'Catalog fixes' },
+  { href: '/inbox', label: 'Email Inbox', emoji: '📬', icon: Mail, hint: 'Review queue' },
 ];
 
 export const adminLink: NavItem = {
   href: '/admin/catalog',
   label: 'Catalog',
+  emoji: '📚',
   icon: Library,
   hint: 'Shared card data',
 };
@@ -56,6 +58,7 @@ export const adminLink: NavItem = {
 export const adminWorkerLink: NavItem = {
   href: '/admin/worker',
   label: 'Cloud Worker',
+  emoji: '☁️',
   icon: Cpu,
   hint: 'GCP worker & scheduler',
 };
@@ -99,7 +102,7 @@ function TopbarMoreMenu({
           {isNavigating ? (
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
           ) : activeItem ? (
-            <activeItem.icon className="h-4 w-4 shrink-0" />
+            <span className="text-sm leading-none shrink-0" aria-hidden>{activeItem.emoji}</span>
           ) : (
             <MoreHorizontal className="h-4 w-4 shrink-0" />
           )}
@@ -118,7 +121,7 @@ function TopbarMoreMenu({
         className="w-56 p-1.5 rounded-xl border-border/80 shadow-md bg-popover"
       >
         <div className="flex flex-col gap-0.5">
-          {items.map(({ href, label, icon: Icon, hint }) => {
+          {items.map(({ href, label, emoji, hint }) => {
             const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
             const isItemNavigating = navigatingHref === href;
             return (
@@ -153,7 +156,7 @@ function TopbarMoreMenu({
                 {isItemNavigating ? (
                   <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
                 ) : (
-                  <Icon className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+                  <span className="text-base leading-none shrink-0" aria-hidden>{emoji}</span>
                 )}
                 <div className="flex flex-col min-w-0">
                   <span className="font-medium text-foreground">{label}</span>
@@ -187,7 +190,7 @@ export function NavLinks({
 
     return (
       <div className="flex items-center gap-1">
-        {primaryLinks.map(({ href, label, icon: Icon }) => {
+        {primaryLinks.map(({ href, label, emoji }) => {
           const active = isActive(href);
           const isNavigating = navigatingHref === href;
           return (
@@ -223,7 +226,7 @@ export function NavLinks({
               {isNavigating ? (
                 <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
               ) : (
-                <Icon className="h-4 w-4 shrink-0 transition-transform duration-150 group-hover:scale-105" />
+                <span className="text-base leading-none shrink-0 transition-transform duration-150 group-hover:scale-110" aria-hidden>{emoji}</span>
               )}
               <span>{label}</span>
             </Link>
@@ -249,7 +252,7 @@ export function NavLinks({
 
   return (
     <>
-      {sidebarItems.map(({ href, label, icon: Icon }) => {
+      {sidebarItems.map(({ href, label, emoji }) => {
         const active = isActive(href);
         const isNavigating = navigatingHref === href;
         const section = href === '/' ? 'Your benefits' : href === '/holders' ? 'Manage' : href === '/admin/catalog' ? 'Administration' : null;
@@ -287,7 +290,7 @@ export function NavLinks({
             {isNavigating ? (
               <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
             ) : (
-              <Icon className="h-4 w-4 shrink-0 opacity-85" />
+              <span className="text-base leading-none shrink-0" aria-hidden>{emoji}</span>
             )}
             <span className="truncate">{label}</span>
           </Link>
