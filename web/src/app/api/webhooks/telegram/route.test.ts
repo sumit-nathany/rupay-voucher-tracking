@@ -18,6 +18,7 @@ const {
   portalAccounts,
   portalOrderAttempts,
   portalOrderOtpChallenges,
+  portalOrderPreorderSessions,
 } = automationTables;
 
 let testDb: Database;
@@ -342,6 +343,143 @@ describe('Telegram Webhook Route (/api/webhooks/telegram)', () => {
     expect(mockTelegram.sendMessage).toHaveBeenCalledWith(
       '555555',
       expect.stringContaining('Received OTP'),
+    );
+  });
+
+  it('shows category, merchant name, and value on Change Benefit menu options', async () => {
+    const [ws] = await testDb.insert(workspaces).values({ name: 'Zeta Family' }).returning();
+    const [holder] = await testDb
+      .insert(cardHolders)
+      .values({ workspaceId: ws.id, name: 'Holder Z' })
+      .returning();
+    const [cardType] = await testDb
+      .insert(bankCardTypes)
+      .values({
+        bankName: 'Zeta Bank',
+        cardType: 'Select',
+        displayName: 'Zeta Select',
+        network: 'RuPay',
+      })
+      .returning();
+    const [card] = await testDb
+      .insert(cards)
+      .values({
+        workspaceId: ws.id,
+        holderId: holder.id,
+        bankCardTypeId: cardType.id,
+        displayName: 'Card Z',
+        lastDigits: '1234',
+      })
+      .returning();
+    const [ben] = await testDb.insert(benefits).values({ bankCardTypeId: cardType.id }).returning();
+    const [instCurrent] = await testDb
+      .insert(benefitInstances)
+      .values({
+        workspaceId: ws.id,
+        cardId: card.id,
+        bankCardTypeId: cardType.id,
+        benefitId: ben.id,
+        periodStart: '2026-10-01',
+        periodEnd: '2026-12-31',
+        periodLabel: 'Q4 2026',
+        orderDeadline: '2026-12-31',
+      })
+      .returning();
+
+    const [session] = await testDb
+      .insert(portalOrderPreorderSessions)
+      .values({
+        workspaceId: ws.id,
+        instanceId: instCurrent.id,
+        telegramChatId: '666666',
+        status: 'pending',
+        expiresAt: new Date(Date.now() + 90_000),
+        metadata: {
+          availableBenefits: [
+            {
+              instanceId: instCurrent.id,
+              benefitType: 'OTT',
+              benefitProvider: 'SonyLIV',
+              exactBenefit: 'SonyLIV Annual Subscription',
+              cashValue: '1499.00',
+              optionCount: 1,
+            },
+            {
+              instanceId: '00000000-0000-0000-0000-000000000002',
+              benefitType: 'Cab Services',
+              benefitProvider: 'Uber',
+              exactBenefit: 'Uber ₹250 Voucher',
+              cashValue: '250',
+              optionCount: 1,
+            },
+            {
+              instanceId: '00000000-0000-0000-0000-000000000003',
+              benefitType: 'Wellness',
+              benefitProvider: '',
+              exactBenefit: 'Complimentary Spa Session',
+              cashValue: '0.00',
+              optionCount: 1,
+            },
+          ],
+          availableBenefitIds: [
+            instCurrent.id,
+            '00000000-0000-0000-0000-000000000002',
+            '00000000-0000-0000-0000-000000000003',
+          ],
+        },
+      })
+      .returning();
+
+    const req = new NextRequest('http://localhost/api/webhooks/telegram', {
+      method: 'POST',
+      body: JSON.stringify({
+        callback_query: {
+          id: 'cb_bmenu_1',
+          data: `preorder:bmenu:${session.id}`,
+          message: {
+            chat: { id: 666666 },
+            message_id: 777,
+          },
+        },
+      }),
+    });
+
+    const res = await POST(req);
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.status).toBe('bmenu_shown');
+    expect(json.count).toBe(3);
+
+    expect(mockTelegram.editMessageText).toHaveBeenCalledWith(
+      '666666',
+      '777',
+      expect.stringContaining('Choose a Benefit for this Card'),
+      [
+        [
+          {
+            text: '🎬 OTT · SonyLIV (₹1499) • Current',
+            callbackData: `preorder:bpick:${session.id}:0`,
+          },
+        ],
+        [
+          {
+            text: '🚕 Cab Services · Uber (₹250)',
+            callbackData: `preorder:bpick:${session.id}:1`,
+          },
+        ],
+        [
+          {
+            text: '💆 Wellness · Complimentary Spa Session',
+            callbackData: `preorder:bpick:${session.id}:2`,
+          },
+        ],
+        [
+          {
+            text: '⬅️ Keep Current & Return',
+            callbackData: `preorder:return:${session.id}`,
+          },
+        ],
+      ],
     );
   });
 });

@@ -32,6 +32,40 @@ function getBenefitEmoji(type: string): string {
   return '🎁';
 }
 
+function formatPreorderBenefitLabel(
+  benefit: {
+    benefitType?: string;
+    benefitProvider?: string;
+    exactBenefit?: string;
+    cashValue?: string;
+  },
+  isCurrent: boolean,
+): string {
+  const category = (benefit.benefitType || '').trim() || 'Benefit';
+  const provider = (benefit.benefitProvider || '').trim();
+  const emoji = getBenefitEmoji(category);
+
+  const numericVal = benefit.cashValue ? Number(benefit.cashValue) : 0;
+  const valPart =
+    Number.isFinite(numericVal) && numericVal > 0
+      ? ` (₹${Number.isInteger(numericVal) ? numericVal : benefit.cashValue!.trim()})`
+      : '';
+
+  const exact = (benefit.exactBenefit || '').trim();
+  const detail =
+    provider && provider.toLowerCase() !== category.toLowerCase()
+      ? provider
+      : !provider && exact && exact.toLowerCase() !== category.toLowerCase()
+        ? exact.length > 32
+          ? `${exact.slice(0, 29)}...`
+          : exact
+        : '';
+
+  const namePart = detail ? `${category} · ${detail}` : category;
+  const currentTag = isCurrent ? ' • Current' : '';
+  return `${emoji} ${namePart}${valPart}${currentTag}`;
+}
+
 export const preferredRegion = 'bom1';
 
 export async function GET() {
@@ -164,13 +198,10 @@ export async function POST(req: NextRequest) {
 
         const inlineKeyboard: Array<Array<{ text: string; callbackData: string }>> = availableBenefits.map(
           (b, idx) => {
-            const emoji = getBenefitEmoji(b.benefitType);
             const isCurrent = b.instanceId === session.instanceId;
-            const val = b.cashValue && b.cashValue !== '0' ? ` (₹${b.cashValue})` : '';
-            const currentTag = isCurrent ? ' • Current' : '';
             return [
               {
-                text: `${emoji} ${b.benefitType}${val}${currentTag}`,
+                text: formatPreorderBenefitLabel(b, isCurrent),
                 callbackData: `preorder:bpick:${sessionId}:${idx}`,
               },
             ];
@@ -188,7 +219,7 @@ export async function POST(req: NextRequest) {
           await telegram.editMessageText(
             chatId,
             messageId,
-            '📋 *Choose a Benefit Category for this Card:*\n\nTap a benefit below to select (timer extended to 3 mins):',
+            '📋 *Choose a Benefit for this Card:*\n\nTap a benefit below to select (timer extended to 3 mins):',
             inlineKeyboard
           );
         }
@@ -269,7 +300,7 @@ export async function POST(req: NextRequest) {
           );
           inlineKeyboard.push([
             {
-              text: '⬅️ Back to Categories',
+              text: '⬅️ Back to Benefits',
               callbackData: `preorder:bmenu:${sessionId}`,
             },
           ]);
