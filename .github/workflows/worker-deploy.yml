@@ -97,7 +97,7 @@ jobs:
           # service, so it needs the service's shared key (RECAPTCHA_SOLVER_KEY).
           # AZCAPTCHA_API_KEY is used only by local-dev scripts, never by the
           # deployed job.
-          ARGS="WORKER_DATABASE_URL=WORKER_DATABASE_URL:latest,PORTAL_CREDENTIAL_ENCRYPTION_KEY=PORTAL_CREDENTIAL_ENCRYPTION_KEY:latest,RECAPTCHA_SOLVER_KEY=RECAPTCHA_SOLVER_KEY:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest,TELEGRAM_BOT_TOKEN=TELEGRAM_BOT_TOKEN:latest"
+          ARGS="WORKER_DATABASE_URL=WORKER_DATABASE_URL:latest,PORTAL_CREDENTIAL_ENCRYPTION_KEY=PORTAL_CREDENTIAL_ENCRYPTION_KEY:latest,VOUCHER_ENCRYPTION_KEY=PORTAL_CREDENTIAL_ENCRYPTION_KEY:latest,RECAPTCHA_SOLVER_KEY=RECAPTCHA_SOLVER_KEY:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest,TELEGRAM_BOT_TOKEN=TELEGRAM_BOT_TOKEN:latest"
           # The keyring is optional — it holds rotated encryption keys and is
           # only needed when a stored portal credential uses a key that is no longer
           # the primary one.
