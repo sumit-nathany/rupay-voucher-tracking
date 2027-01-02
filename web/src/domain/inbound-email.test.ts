@@ -1414,4 +1414,79 @@ describe('workspace-wide inbound mailbox', () => {
     expect(sent.text).toContain('https://mail-settings.google.com/mail/vf-xyz123');
     expect(await countPendingInboundReviews(ctxA)).toBe(0);
   });
+
+  it('resolves and saves portalAccountId when a shared-mailbox email matches a linked RuPay account label', async () => {
+    const wsMailbox = await enableWorkspaceInboundMailbox(ctxA);
+    const linkedEmail = 'linked-member@gmail.com';
+    await db
+      .update(portalAccounts)
+      .set({ label: linkedEmail })
+      .where(eq(portalAccounts.id, portalAccountA));
+
+    const instId = await createInstance({
+      workspaceId: ctxA.workspaceId,
+      cardId: cardA1,
+      status: 'Not Ordered',
+    });
+
+    vi.mocked(parsers.runDeterministicParsers).mockReturnValueOnce({
+      parserId: 'rupay-select-v2',
+      parserVersion: '1.0',
+      kind: 'order_confirmation',
+      bookingId: 'RUPS-SHARED-2001',
+      merchant: 'Swiggy',
+      cardLast4: '1234',
+      orderDate: '2027-01-02',
+    });
+
+    const { client: tg } = createSpyTelegramClient();
+    const res = await processInboundEmail(
+      ingestCtx,
+      {
+        providerEventId: 'evt-ws-linked-acct-1',
+        to: wsMailbox.aliasAddress,
+        from: linkedEmail,
+        subject: 'Fwd: Order Confirmed RUPS-SHARED-2001',
+        text: '---------- Forwarded message ---------\nFrom: concierge@rupayselect.example\nOrder ID: RUPS-SHARED-2001',
+      },
+      { telegram: tg },
+    );
+
+    expect(res.status).toBe('auto_applied');
+    expect(res.matchedInstanceId).toBe(instId);
+
+    const [updated] = await db
+      .select()
+      .from(benefitInstances)
+      .where(eq(benefitInstances.id, instId));
+    expect(updated.rupayBookingId).toBe('RUPS-SHARED-2001');
+    expect(updated.portalAccountId).toBe(portalAccountA);
+  });
+
+  it('ignores shared-mailbox emails sent from an unlinked personal RuPay account', async () => {
+    const wsMailbox = await enableWorkspaceInboundMailbox(ctxA);
+    await createInstance({
+      workspaceId: ctxA.workspaceId,
+      cardId: cardA1,
+      status: 'Not Ordered',
+    });
+
+    const { client: tg } = createSpyTelegramClient();
+    const llmExtractor = vi.fn();
+    const res = await processInboundEmail(
+      ingestCtx,
+      {
+        providerEventId: 'evt-ws-unlinked-acct-1',
+        to: wsMailbox.aliasAddress,
+        from: 'stranger-unlinked@gmail.com',
+        subject: 'Fwd: Your RuPay voucher is ready',
+        text: 'Voucher code: SHOULD-BE-IGNORED',
+      },
+      { telegram: tg, llmExtractor },
+    );
+
+    expect(res.status).toBe('ignored_unlinked_account');
+    expect(llmExtractor).not.toHaveBeenCalled();
+    expect(await countPendingInboundReviews(ctxA)).toBe(0);
+  });
 });

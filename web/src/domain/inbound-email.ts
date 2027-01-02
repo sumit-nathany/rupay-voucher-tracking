@@ -505,6 +505,7 @@ export interface ProcessInboundEmailDeps {
 export type ProcessInboundEmailResult = {
   status:
     | 'ignored_mailbox'
+    | 'ignored_unlinked_account'
     | 'duplicate'
     | 'auto_applied'
     | 'needs_review'
@@ -515,6 +516,95 @@ export type ProcessInboundEmailResult = {
   reviewReason?: string;
   parseSource?: 'deterministic' | 'llm' | 'none';
 };
+
+const EMAIL_ADDR_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
+
+function extractEmailsFromHeaderOrText(value: string | null | undefined): string[] {
+  if (!value) return [];
+  const matches = value.match(EMAIL_ADDR_RE);
+  return matches ? Array.from(new Set(matches.map((m) => m.trim().toLowerCase()))) : [];
+}
+
+/**
+ * Resolves the workspace's active RuPay portal account for emails ingested
+ * through a shared (workspace-wide) inbound mailbox by matching sender,
+ * recipient, and forwarded header email addresses against linked portal
+ * account labels (case-insensitive). Returns `null` if ambiguous or unmatched.
+ */
+async function resolvePortalAccountForSharedMailbox(
+  db: IngestionCtx['db'],
+  workspaceId: string,
+  candidates: {
+    from?: string | null;
+    to?: string | null;
+    text?: string | null;
+    inboundAlias?: string | null;
+  },
+): Promise<{ portalAccountId: string | null; hasUnlinkedPersonalEmail: boolean }> {
+  const accounts = await db
+    .select({ id: portalAccounts.id, label: portalAccounts.label })
+    .from(portalAccounts)
+    .where(and(eq(portalAccounts.workspaceId, workspaceId), eq(portalAccounts.active, true)));
+
+  const emailToAccountId = new Map<string, string>();
+  for (const acc of accounts) {
+    const labelLower = acc.label.trim().toLowerCase();
+    if (labelLower.includes('@')) {
+      emailToAccountId.set(labelLower, acc.id);
+    }
+  }
+
+  const aliasLower = candidates.inboundAlias?.trim().toLowerCase() ?? '';
+  const fromEmails = extractEmailsFromHeaderOrText(candidates.from).filter((e) => e !== aliasLower);
+  const toEmails = extractEmailsFromHeaderOrText(candidates.to).filter((e) => e !== aliasLower);
+
+  // Extract only header-style lines from the top of the body (forwarded message metadata).
+  const headerLines = (candidates.text ?? '')
+    .slice(0, 4000)
+    .split(/\r?\n/)
+    .filter((line) => /^\s*(?:from|to|cc|delivered-to|x-forwarded-for|reply-to)\s*:/i.test(line))
+    .join('\n');
+  const bodyHeaderEmails = extractEmailsFromHeaderOrText(headerLines).filter((e) => e !== aliasLower);
+
+  const ordered = [...fromEmails, ...bodyHeaderEmails, ...toEmails];
+  const matchedIds = new Set<string>();
+  for (const email of ordered) {
+    const id = emailToAccountId.get(email);
+    if (id) matchedIds.add(id);
+  }
+
+  if (matchedIds.size === 1) {
+    return { portalAccountId: Array.from(matchedIds)[0], hasUnlinkedPersonalEmail: false };
+  }
+
+  if (matchedIds.size > 1) {
+    // Ambiguous across multiple linked accounts — do not guess.
+    return { portalAccountId: null, hasUnlinkedPersonalEmail: false };
+  }
+
+  // Flag if the email was sent/forwarded directly from a personal mailbox domain
+  // (e.g. Gmail/Outlook/Yahoo) that does NOT match any active RuPay account in this workspace.
+  const personalDomains = new Set([
+    'gmail.com',
+    'googlemail.com',
+    'outlook.com',
+    'hotmail.com',
+    'live.com',
+    'yahoo.com',
+    'yahoo.in',
+    'icloud.com',
+    'proton.me',
+    'protonmail.com',
+    'rediffmail.com',
+  ]);
+  const allExternalEmails = [...fromEmails, ...bodyHeaderEmails];
+  const hasUnlinkedPersonalEmail = allExternalEmails.some((addr) => {
+    const domain = addr.split('@')[1] ?? '';
+    return personalDomains.has(domain) && !emailToAccountId.has(addr);
+  });
+
+  return { portalAccountId: null, hasUnlinkedPersonalEmail };
+}
 
 export interface GmailForwardingConfirmation {
   confirmationCode: string | null;
@@ -819,12 +909,24 @@ function redactInboundSubject(subject: string): string {
   const receivedAt =
     parsedReceivedAt && !Number.isNaN(parsedReceivedAt.getTime()) ? parsedReceivedAt : new Date();
 
+  const resolvedShared =
+    mailbox.portalAccountId === null
+      ? await resolvePortalAccountForSharedMailbox(ingestionCtx.db, mailbox.workspaceId, {
+          from: mimeFromAddress ?? payload.from ?? null,
+          to: parsedMime?.to?.map((a) => a.address).filter(Boolean).join(', ') || payload.to || null,
+          text: normalizedText,
+          inboundAlias: payload.to ?? null,
+        })
+      : { portalAccountId: mailbox.portalAccountId, hasUnlinkedPersonalEmail: false };
+
+  const effectivePortalAccountId = mailbox.portalAccountId ?? resolvedShared.portalAccountId;
+
   const [insertedMessage] = await ingestionCtx.db
     .insert(inboundMessages)
     .values({
       workspaceId: mailbox.workspaceId,
       mailboxId: mailbox.id,
-      portalAccountId: mailbox.portalAccountId,
+      portalAccountId: effectivePortalAccountId,
       providerEventId: payload.providerEventId,
       sourceMessageKey,
       receivedAt,
@@ -924,6 +1026,31 @@ function redactInboundSubject(subject: string): string {
       messageId,
       parseSource: 'deterministic',
     };
+  }
+
+  // Ignore voucher/order emails arriving in a shared mailbox from a personal
+  // RuPay account email that is not linked to this workspace (before running
+  // parsers or LLM extraction).
+  if (
+    mailbox.portalAccountId === null &&
+    effectivePortalAccountId === null &&
+    resolvedShared.hasUnlinkedPersonalEmail
+  ) {
+    await ingestionCtx.db
+      .update(inboundMessages)
+      .set({
+        parseState: 'unrecognized',
+        reviewState: 'rejected',
+        reviewReason: 'unlinked_portal_account',
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(inboundMessages.id, messageId),
+          eq(inboundMessages.workspaceId, mailbox.workspaceId),
+        ),
+      );
+    return { status: 'ignored_unlinked_account', messageId };
   }
 
   const emailInput: InboundEmailInput = {
@@ -1109,13 +1236,13 @@ function redactInboundSubject(subject: string): string {
         );
 
       const mappedQuery =
-        mailbox.portalAccountId !== null
+        effectivePortalAccountId !== null
           ? baseQuery.innerJoin(
               portalCardMappings,
               and(
                 eq(portalCardMappings.cardId, cards.id),
                 eq(portalCardMappings.workspaceId, mailbox.workspaceId),
-                eq(portalCardMappings.portalAccountId, mailbox.portalAccountId),
+                eq(portalCardMappings.portalAccountId, effectivePortalAccountId),
                 eq(portalCardMappings.active, true),
               ),
             )
@@ -1260,8 +1387,19 @@ function redactInboundSubject(subject: string): string {
       candidates.length === 1 && highCandidates.length === 1 ? highCandidates[0] : null;
     const conflictReason = singleHighCandidate ? detectConflict(parsed, singleHighCandidate) : null;
 
+    const needsPortalAccountForNewBooking =
+      parsed.kind === 'order_confirmation' &&
+      Boolean(parsed.bookingId && parsed.bookingId.trim().length > 0) &&
+      singleHighCandidate !== null &&
+      singleHighCandidate.rupayBookingId == null &&
+      singleHighCandidate.portalAccountId == null &&
+      effectivePortalAccountId == null;
+
     const canAutoApply =
-      parseSource === 'deterministic' && singleHighCandidate !== null && conflictReason === null;
+      parseSource === 'deterministic' &&
+      singleHighCandidate !== null &&
+      conflictReason === null &&
+      !needsPortalAccountForNewBooking;
 
     if (canAutoApply && singleHighCandidate) {
       const candidate = singleHighCandidate;
@@ -1289,8 +1427,8 @@ function redactInboundSubject(subject: string): string {
           patch.rupayBookingId = parsed.bookingId.trim();
           fieldsChanged.push('rupayBookingId');
         }
-        if (mailbox.portalAccountId !== null && candidate.portalAccountId !== mailbox.portalAccountId) {
-          patch.portalAccountId = mailbox.portalAccountId;
+        if (effectivePortalAccountId !== null && candidate.portalAccountId !== effectivePortalAccountId) {
+          patch.portalAccountId = effectivePortalAccountId;
           fieldsChanged.push('portalAccountId');
         }
       } else {
@@ -1310,6 +1448,10 @@ function redactInboundSubject(subject: string): string {
           patch.expiryDate = parsed.expiryDate;
           finalExpiryDate = parsed.expiryDate;
           fieldsChanged.push('expiryDate');
+        }
+        if (effectivePortalAccountId !== null && candidate.portalAccountId == null) {
+          patch.portalAccountId = effectivePortalAccountId;
+          fieldsChanged.push('portalAccountId');
         }
       }
 
@@ -1369,6 +1511,8 @@ function redactInboundSubject(subject: string): string {
     let reviewReason: string;
     if (conflictReason) {
       reviewReason = conflictReason;
+    } else if (needsPortalAccountForNewBooking) {
+      reviewReason = 'missing_portal_account';
     } else if (parseSource === 'llm') {
       reviewReason = candidates.length === 0 ? 'no_matching_instance' : 'llm_requires_review';
     } else if (candidates.length === 0) {
@@ -1828,6 +1972,11 @@ export async function acceptInboundMatch(
           if (dup) {
             throw new InboundEmailStateError(
               'Booking ID from this email is already assigned to another benefit instance',
+            );
+          }
+          if (instance.portalAccountId == null && msg.portalAccountId == null) {
+            throw new InboundEmailStateError(
+              'This email is not linked to a RuPay portal account. Link the portal account on the voucher before saving a booking ID.',
             );
           }
           patch.rupayBookingId = trimmedBookingId;
