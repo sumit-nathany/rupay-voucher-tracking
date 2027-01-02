@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import dynamic from 'next/dynamic';
-import { Loader2, Pencil, Trash2 } from 'lucide-react';
+import { Lightbulb, Loader2, Pencil, Trash2 } from 'lucide-react';
 import {
   deletePortalAccountAction,
   deletePortalCardMappingAction,
@@ -330,8 +330,11 @@ export function AccountDetailSheet({
                     <p className="text-muted-foreground leading-relaxed text-[11px]">
                       Deletes stored portal credentials and unlinks all {account.mappingsCount} mapped card(s).
                     </p>
-                    <p className="text-foreground/90 font-medium leading-relaxed text-[11px] mt-1.5 pt-1.5 border-t border-border/60">
-                      💡 To temporarily pause ordering without deleting credentials or cards, toggle to <strong>Inactive</strong> above instead.
+                    <p className="flex items-start gap-1.5 text-foreground/90 font-medium leading-relaxed text-[11px] mt-1.5 pt-1.5 border-t border-border/60">
+                      <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+                      <span>
+                        To temporarily pause ordering without deleting credentials or cards, toggle to <strong>Inactive</strong> above instead.
+                      </span>
                     </p>
                   </div>
                 </div>

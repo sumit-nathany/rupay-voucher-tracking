@@ -1,5 +1,6 @@
 'use client';
 
+import { Lightbulb } from 'lucide-react';
 import { EntityDeleteConfirm } from '@/components/ui/sheet-helpers';
 
 export interface AccountDeletePanelProps {
@@ -26,9 +27,10 @@ export function AccountDeletePanel({
       }
       tip={{
         title: (
-          <>
-            <span>💡</span> Looking to temporarily pause orders?
-          </>
+          <span className="inline-flex items-center gap-1.5">
+            <Lightbulb className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
+            Looking to temporarily pause orders?
+          </span>
         ),
         body: (
           <>

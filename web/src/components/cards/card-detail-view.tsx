@@ -233,7 +233,7 @@ export function CardDetailView({
                 <span className="text-muted-foreground">CVV</span>
                 <span className="font-medium text-primary dark:text-primary flex items-center gap-1">
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  {card.paymentSummary.hasCvv ? 'Saved & Encrypted ✓' : 'Not set'}
+                  {card.paymentSummary.hasCvv ? 'Saved & Encrypted' : 'Not set'}
                 </span>
               </div>
               {card.paymentSummary.nameOnCard && (

@@ -2,7 +2,17 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, RefreshCw } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  HelpCircle,
+  Loader2,
+  RefreshCw,
+  SkipForward,
+  Sparkles,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   applyRupayOrderSyncAction,
   previewRupayOrderSyncAction,
@@ -38,35 +48,35 @@ import { cn } from '@/lib/utils';
 type Step = 'connect' | 'review' | 'done';
 type ReviewTab = 'actionable' | 'update' | 'conflict' | 'ambiguous' | 'unmatched' | 'quiet';
 
-const CATEGORY_META: Record<SyncRowCategory, { label: string; emoji: string; badgeClass: string }> = {
+const CATEGORY_META: Record<SyncRowCategory, { label: string; icon: LucideIcon; badgeClass: string }> = {
   update: {
     label: 'Ready to update',
-    emoji: '✅',
+    icon: CheckCircle2,
     badgeClass: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
   },
   ambiguous: {
     label: 'Pick a card',
-    emoji: '🤔',
+    icon: HelpCircle,
     badgeClass: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
   },
   conflict: {
     label: 'Conflict',
-    emoji: '⚠️',
+    icon: AlertTriangle,
     badgeClass: 'bg-destructive/12 text-destructive',
   },
   unmatched: {
     label: 'Unmatched',
-    emoji: '❓',
+    icon: HelpCircle,
     badgeClass: 'bg-muted text-muted-foreground',
   },
   in_sync: {
     label: 'In sync',
-    emoji: '👍',
+    icon: CheckCircle2,
     badgeClass: 'bg-muted text-muted-foreground',
   },
   ignored: {
     label: 'Skipped',
-    emoji: '⏭️',
+    icon: SkipForward,
     badgeClass: 'bg-muted text-muted-foreground',
   },
 };
@@ -473,15 +483,15 @@ export function RupayOrderSyncDialog({
   const tabs: Array<{ id: ReviewTab; label: string; count: number; highlight?: 'warning' | 'danger' }> = preview
     ? [
         { id: 'actionable', label: 'All changes', count: actionableRows.length },
-        { id: 'update', label: '✅ Ready', count: preview.counts.update },
+        { id: 'update', label: 'Ready', count: preview.counts.update },
         ...(preview.counts.conflict > 0
-          ? [{ id: 'conflict' as const, label: '⚠️ Conflicts', count: preview.counts.conflict, highlight: 'danger' as const }]
+          ? [{ id: 'conflict' as const, label: 'Conflicts', count: preview.counts.conflict, highlight: 'danger' as const }]
           : []),
         ...(preview.counts.ambiguous > 0
-          ? [{ id: 'ambiguous' as const, label: '🤔 Pick card', count: preview.counts.ambiguous, highlight: 'warning' as const }]
+          ? [{ id: 'ambiguous' as const, label: 'Pick card', count: preview.counts.ambiguous, highlight: 'warning' as const }]
           : []),
         ...(preview.counts.unmatched > 0
-          ? [{ id: 'unmatched' as const, label: '❓ Unmatched', count: preview.counts.unmatched }]
+          ? [{ id: 'unmatched' as const, label: 'Unmatched', count: preview.counts.unmatched }]
           : []),
         { id: 'quiet', label: 'In sync / skipped', count: quietRows.length },
       ]
@@ -515,14 +525,17 @@ export function RupayOrderSyncDialog({
           <form onSubmit={(e) => void handlePreview(e)} className="space-y-4">
             {pendingProposalCount > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground">
-                    ✨ {pendingProposalCount} auto-synced{' '}
-                    {pendingProposalCount === 1 ? 'order' : 'orders'} waiting for review
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Fetched automatically by the worker — no session paste needed.
-                  </p>
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground">
+                      {pendingProposalCount} auto-synced{' '}
+                      {pendingProposalCount === 1 ? 'order' : 'orders'} waiting for review
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Fetched automatically by the worker — no session paste needed.
+                    </p>
+                  </div>
                 </div>
                 <Button
                   type="button"
@@ -678,7 +691,7 @@ export function RupayOrderSyncDialog({
             {visibleRows.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
                 {activeTab === 'actionable'
-                  ? '🎉 Everything from RuPay is already in sync with your ledger!'
+                  ? 'Everything from RuPay is already in sync with your ledger.'
                   : 'No orders in this section.'}
               </div>
             ) : (
@@ -723,8 +736,9 @@ export function RupayOrderSyncDialog({
                             <span className="text-sm font-semibold text-foreground">
                               {row.providerName || row.serviceName}: {row.productName}
                             </span>
-                            <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', meta.badgeClass)}>
-                              {meta.emoji} {meta.label}
+                            <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium', meta.badgeClass)}>
+                              <meta.icon className="h-3 w-3 shrink-0" aria-hidden />
+                              {meta.label}
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
