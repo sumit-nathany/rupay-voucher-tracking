@@ -38,7 +38,7 @@ export async function ActionQueueSection({ view }: { view: ViewedPeriod }) {
       <>
         <div className="space-y-1 border-b border-border pb-3">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Your ledger</p>
-          <h2 className="font-display text-2xl font-medium tracking-tight text-foreground">✨ Daily briefing</h2>
+          <h2 className="font-display text-2xl font-medium tracking-tight text-foreground">Daily briefing</h2>
           <p className="text-sm text-muted-foreground">Review benefits to order and coupons ready to use.</p>
         </div>
         <ActionQueueCards view={view} s={s as unknown as DashboardSummary} />
@@ -132,7 +132,7 @@ export async function LedgerHeading() {
     return (
       <div className="space-y-1 border-b border-border pb-3">
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">Value &amp; activity</p>
-        <h2 className="font-display text-2xl font-medium tracking-tight text-foreground">📈 Ledger overview</h2>
+        <h2 className="font-display text-2xl font-medium tracking-tight text-foreground">Ledger overview</h2>
       </div>
     );
   } catch (e) {

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Clock, Package, Ticket } from 'lucide-react';
 import type { DashboardSummary } from '@/domain/instance-queries';
 import type { ViewedPeriod } from '@/lib/periods';
 import { cn } from '@/lib/utils';
@@ -13,7 +13,7 @@ const CARDS = [
     lapsed: '0' as const,
     countKey: 'needOrderCount' as const,
     title: 'Needs ordering',
-    emoji: '📦',
+    icon: Package,
     badgeClass: 'bg-primary/10 text-primary',
   },
   {
@@ -21,7 +21,7 @@ const CARDS = [
     status: 'Ordered but Coupon not received' as const,
     countKey: 'awaitingCouponCount' as const,
     title: 'Awaiting coupon',
-    emoji: '⏳',
+    icon: Clock,
     badgeClass: 'bg-warning/10 text-warning',
   },
   {
@@ -29,7 +29,7 @@ const CARDS = [
     href: '/coupons' as const,
     countKey: 'couponToUseCount' as const,
     title: 'Coupon in hand',
-    emoji: '🎟️',
+    icon: Ticket,
     badgeClass: 'bg-primary/10 text-primary',
   },
 ];
@@ -55,8 +55,8 @@ export function ActionQueueCards({ view, s }: { view: ViewedPeriod; s: Dashboard
           >
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl text-lg leading-none', c.badgeClass)} aria-hidden>
-                  {c.emoji}
+                <span className={cn('flex h-9 w-9 items-center justify-center rounded-xl', c.badgeClass)} aria-hidden>
+                  <c.icon className="h-[18px] w-[18px]" strokeWidth={1.9} />
                 </span>
                 {c.title}
               </span>

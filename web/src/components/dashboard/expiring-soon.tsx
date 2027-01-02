@@ -19,7 +19,7 @@ export function ExpiringSoon({ items, days, today }: { items: InstanceListItem[]
     <section className="panel">
       <div className="panel-header flex items-center justify-between gap-3 py-2.5">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="font-display text-xl font-medium tracking-tight text-foreground">⏰ Expiring soon</h2>
+          <h2 className="font-display text-xl font-medium tracking-tight text-foreground">Expiring soon</h2>
           <span className="text-xs text-muted-foreground">Next {days}d</span>
         </div>
         <div className="flex items-center gap-2.5 text-xs">
@@ -32,7 +32,7 @@ export function ExpiringSoon({ items, days, today }: { items: InstanceListItem[]
       </div>
       <div className="px-5 py-1.5">
         {items.length === 0 ? (
-          <p className="py-3 text-xs text-muted-foreground">🎉 No coupons expiring in the next {days} days.</p>
+          <p className="py-3 text-xs text-muted-foreground">No coupons expiring in the next {days} days.</p>
         ) : (
           <ul className="divide-y divide-border">
             {items.map((it) => {
