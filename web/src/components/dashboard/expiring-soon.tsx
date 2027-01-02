@@ -4,6 +4,7 @@ import { formatCardLabel } from '@/domain/card-label';
 import { benefitLabel } from '@/components/benefits/label';
 import type { InstanceListItem } from '@/domain/instance-queries';
 import { useBenefitDrawer } from '@/components/benefits/use-drawer';
+import { VisualTile } from '@/components/ui/visual-tile';
 import { getMerchantVisual } from '@/lib/visuals';
 import { benefitsAttentionHref } from './benefits-link';
 import { formatDate, formatINR } from './format';
@@ -55,12 +56,12 @@ export function ExpiringSoon({ items, days, today }: { items: InstanceListItem[]
                     className="group -mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        aria-hidden
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base leading-none ${visual.badgeClass}`}
-                      >
-                        {visual.emoji}
-                      </span>
+                      <VisualTile
+                        image={visual.image}
+                        emoji={visual.emoji}
+                        badgeClass={visual.badgeClass}
+                        size="md"
+                      />
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium text-foreground group-hover:text-primary transition-colors">
                           {benefitLabel(it)}

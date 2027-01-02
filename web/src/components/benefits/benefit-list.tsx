@@ -16,6 +16,7 @@ import { messageFor } from '@/components/holders/form-kit';
 import { cn } from '@/lib/utils';
 import { formatCardLabel } from '@/domain/card-label';
 import { getBankVisual, getCategoryVisual, getMerchantVisual } from '@/lib/visuals';
+import { VisualTile } from '@/components/ui/visual-tile';
 import { benefitLabel } from './label';
 import { isLifetimeScope } from '@/components/dashboard/view-params';
 import { formatDate } from '@/components/benefit-detail/helpers';
@@ -124,7 +125,12 @@ const Row = memo(function Row({
           case 'category':
             return (
               <div key={col.id} role="cell" className="hidden min-w-0 truncate text-sm text-muted-foreground md:flex md:items-center md:gap-1.5" title={it.benefitType}>
-                <span aria-hidden className="shrink-0 text-sm leading-none">{categoryVisual.emoji}</span>
+                <VisualTile
+                  image={categoryVisual.image}
+                  emoji={categoryVisual.emoji}
+                  badgeClass={categoryVisual.tintClass}
+                  size="xs"
+                />
                 {isTriggerCol ? (
                   <button
                     type="button"
@@ -151,15 +157,13 @@ const Row = memo(function Row({
                 )}
                 title={label}
               >
-                <span
-                  aria-hidden
-                  className={cn(
-                    'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-base leading-none',
-                    merchantVisual.badgeClass,
-                  )}
-                >
-                  {merchantVisual.emoji}
-                </span>
+                <VisualTile
+                  image={merchantVisual.image}
+                  emoji={merchantVisual.emoji}
+                  badgeClass={merchantVisual.badgeClass}
+                  size="sm"
+                  className="h-8 w-8"
+                />
                 <div className="min-w-0 flex-1">
                   <button
                     type="button"
@@ -337,15 +341,13 @@ const Row = memo(function Row({
         >
           <div className="flex items-start justify-between gap-2">
             <span className="flex min-w-0 items-start gap-2">
-              <span
-                aria-hidden
-                className={cn(
-                  'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm leading-none',
-                  merchantVisual.badgeClass,
-                )}
-              >
-                {merchantVisual.emoji}
-              </span>
+              <VisualTile
+                image={merchantVisual.image}
+                emoji={merchantVisual.emoji}
+                badgeClass={merchantVisual.badgeClass}
+                size="sm"
+                className="mt-0.5"
+              />
               <span
                 className={cn(
                   'min-w-0 text-sm font-medium',

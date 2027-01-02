@@ -8,20 +8,21 @@ import {
 } from './visuals';
 
 describe('visuals helpers', () => {
-  it('maps benefit categories to emojis with safe fallback', () => {
-    expect(getCategoryVisual('Spa Services').emoji).toBe('💆');
-    expect(getCategoryVisual('OTT Entertainment').emoji).toBe('🎬');
-    expect(getCategoryVisual('Gym Access').emoji).toBe('🏋️');
-    expect(getCategoryVisual('Online Groceries').emoji).toBe('🛒');
+  it('maps benefit categories to emojis and downloaded icons with safe fallback', () => {
+    expect(getCategoryVisual('Spa Services')).toMatchObject({ emoji: '💆', image: '/categories/spa-services.png' });
+    expect(getCategoryVisual('OTT Entertainment')).toMatchObject({ emoji: '📺', image: '/categories/ott-entertainment.png' });
+    expect(getCategoryVisual('Gym Access')).toMatchObject({ emoji: '🏋️', image: '/categories/fitness-access.png' });
+    expect(getCategoryVisual('Online Groceries')).toMatchObject({ emoji: '🛒', image: '/categories/online-groceries.png' });
     expect(getCategoryVisual('Something Unknown').emoji).toBe('🎁');
+    expect(getCategoryVisual('Something Unknown').image).toBeUndefined();
     expect(getCategoryVisual(null).emoji).toBe('🎁');
   });
 
-  it('prefers specific merchant emoji over category fallback', () => {
-    expect(getMerchantVisual('Swiggy One', 'Food Delivery').emoji).toBe('🧡');
-    expect(getMerchantVisual('BookMyShow', 'Entertainment').emoji).toBe('🎟️');
-    expect(getMerchantVisual('Unknown Local Spa', 'Spa Services').emoji).toBe('🪷');
-    expect(getMerchantVisual('Mystery Vendor', 'Health Check Up').emoji).toBe('🩺');
+  it('prefers specific merchant logo over category icon fallback', () => {
+    expect(getMerchantVisual('Swiggy One', 'Food Delivery')).toMatchObject({ emoji: '🧡', image: '/merchants/swiggy-one.png' });
+    expect(getMerchantVisual('BookMyShow', 'Entertainment')).toMatchObject({ emoji: '🎟️', image: '/merchants/bookmyshow.png' });
+    expect(getMerchantVisual('Unknown Local Spa', 'Spa Services')).toMatchObject({ emoji: '🪷', image: '/categories/spa-services.png' });
+    expect(getMerchantVisual('Mystery Vendor', 'Health Check Up')).toMatchObject({ emoji: '🩺', image: '/categories/health-check-up.png' });
   });
 
   it('matches bundled bank logos', () => {

@@ -5,6 +5,7 @@ import { Clock, Sparkles } from 'lucide-react';
 import { setStatusAction, unskipInstanceAction } from '@/actions/instances';
 import type { InstanceView, OrderStatus } from '@/domain/instances';
 import { Label } from '@/components/ui/label';
+import { VisualTile } from '@/components/ui/visual-tile';
 import { getMerchantVisual } from '@/lib/visuals';
 import { CustomValuationDialog } from './custom-valuation-dialog';
 import { WORKFLOW_STATUSES, errorMessage, formatDate, formatMoney, statusKind } from './helpers';
@@ -60,12 +61,13 @@ export function HeroCard({ inst, applied, reload, title, subtitle }: HeroCardPro
       {/* Top Metrics Row */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span
-            aria-hidden
-            className={`mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-2xl leading-none shadow-2xs ${visual.badgeClass}`}
-          >
-            {visual.emoji}
-          </span>
+          <VisualTile
+            image={visual.image}
+            emoji={visual.emoji}
+            badgeClass={visual.badgeClass}
+            size="lg"
+            className="mt-0.5"
+          />
           <div className="min-w-0">
             <span className="text-xs font-medium text-muted-foreground">Benefit value</span>
           <div className="flex items-baseline gap-2 mt-0.5">

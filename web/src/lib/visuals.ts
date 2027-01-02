@@ -9,12 +9,16 @@ export interface CategoryVisual {
   emoji: string;
   /** Subtle tint class for icon tiles / pills (works in light & dark mode). */
   tintClass: string;
+  /** Locally-hosted RuPay category icon under `web/public/categories/`. */
+  image?: string;
 }
 
 export interface MerchantVisual {
   emoji: string;
   /** Background gradient or solid tint class for compact merchant badges. */
   badgeClass: string;
+  /** Locally-hosted RuPay merchant logo (or category icon fallback). */
+  image?: string;
 }
 
 export interface BankVisual {
@@ -29,20 +33,21 @@ const DEFAULT_CATEGORY_VISUAL: CategoryVisual = {
 };
 
 const CATEGORY_RULES: Array<{ match: RegExp; visual: CategoryVisual }> = [
-  { match: /spa|massage|salon|beauty|groom/i, visual: { emoji: '💆', tintClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300' } },
-  { match: /ott|stream|video|movie|cinema|tv|entertainment/i, visual: { emoji: '🎬', tintClass: 'bg-purple-500/12 text-purple-700 dark:text-purple-300' } },
-  { match: /music|audio|podcast/i, visual: { emoji: '🎵', tintClass: 'bg-fuchsia-500/12 text-fuchsia-700 dark:text-fuchsia-300' } },
-  { match: /gym|fitness|workout|yoga|sport|cult/i, visual: { emoji: '🏋️', tintClass: 'bg-orange-500/12 text-orange-700 dark:text-orange-300' } },
-  { match: /health|check.?up|diagnostic|lab|medical|doctor|wellness/i, visual: { emoji: '🩺', tintClass: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' } },
-  { match: /pharmacy|medicine|pharma/i, visual: { emoji: '💊', tintClass: 'bg-teal-500/12 text-teal-700 dark:text-teal-300' } },
-  { match: /grocer|supermarket|mart/i, visual: { emoji: '🛒', tintClass: 'bg-lime-500/15 text-lime-800 dark:text-lime-300' } },
-  { match: /food|dining|restaurant|delivery|cafe|coffee/i, visual: { emoji: '🍔', tintClass: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' } },
-  { match: /travel|flight|hotel|holiday|vacation/i, visual: { emoji: '✈️', tintClass: 'bg-sky-500/12 text-sky-700 dark:text-sky-300' } },
-  { match: /cab|ride|taxi|airport|transfer|mobility/i, visual: { emoji: '🚕', tintClass: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300' } },
+  { match: /spa|massage|salon|beauty|groom/i, visual: { emoji: '💆', tintClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300', image: '/categories/spa-services.png' } },
+  { match: /ott|stream|video|tv/i, visual: { emoji: '📺', tintClass: 'bg-purple-500/12 text-purple-700 dark:text-purple-300', image: '/categories/ott-entertainment.png' } },
+  { match: /movie|cinema|entertainment/i, visual: { emoji: '🎬', tintClass: 'bg-purple-500/12 text-purple-700 dark:text-purple-300', image: '/categories/entertainment.png' } },
+  { match: /music|audio|podcast/i, visual: { emoji: '🎵', tintClass: 'bg-fuchsia-500/12 text-fuchsia-700 dark:text-fuchsia-300', image: '/categories/online-music.png' } },
+  { match: /gym|fitness|workout|yoga|sport|cult/i, visual: { emoji: '🏋️', tintClass: 'bg-orange-500/12 text-orange-700 dark:text-orange-300', image: '/categories/fitness-access.png' } },
+  { match: /health|check.?up|diagnostic|lab|medical|doctor|wellness/i, visual: { emoji: '🩺', tintClass: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300', image: '/categories/health-check-up.png' } },
+  { match: /pharmacy|medicine|pharma/i, visual: { emoji: '💊', tintClass: 'bg-teal-500/12 text-teal-700 dark:text-teal-300', image: '/categories/online-pharmacy.png' } },
+  { match: /grocer|supermarket|mart/i, visual: { emoji: '🛒', tintClass: 'bg-lime-500/15 text-lime-800 dark:text-lime-300', image: '/categories/online-groceries.png' } },
+  { match: /food|dining|restaurant|delivery|cafe|coffee/i, visual: { emoji: '🍔', tintClass: 'bg-amber-500/15 text-amber-800 dark:text-amber-300', image: '/categories/food-delivery.png' } },
+  { match: /travel|flight|hotel|holiday|vacation/i, visual: { emoji: '✈️', tintClass: 'bg-sky-500/12 text-sky-700 dark:text-sky-300', image: '/categories/travel.png' } },
+  { match: /cab|ride|taxi|airport|transfer|mobility/i, visual: { emoji: '🚕', tintClass: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300', image: '/categories/cab-services.png' } },
   { match: /lounge/i, visual: { emoji: '🛋️', tintClass: 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300' } },
   { match: /golf/i, visual: { emoji: '⛳', tintClass: 'bg-green-500/12 text-green-700 dark:text-green-300' } },
-  { match: /tax|compliance|finance|insurance/i, visual: { emoji: '🧾', tintClass: 'bg-slate-500/12 text-slate-700 dark:text-slate-300' } },
-  { match: /shop|retail|fashion|jewel|apparel|ecommerce|e-commerce|online/i, visual: { emoji: '🛍️', tintClass: 'bg-rose-500/12 text-rose-700 dark:text-rose-300' } },
+  { match: /tax|compliance|finance|insurance/i, visual: { emoji: '🧾', tintClass: 'bg-slate-500/12 text-slate-700 dark:text-slate-300', image: '/categories/tax-compliance.png' } },
+  { match: /shop|retail|fashion|jewel|apparel|ecommerce|e-commerce|online/i, visual: { emoji: '🛍️', tintClass: 'bg-rose-500/12 text-rose-700 dark:text-rose-300', image: '/categories/online-shopping.png' } },
   { match: /fuel|petrol|diesel/i, visual: { emoji: '⛽', tintClass: 'bg-red-500/12 text-red-700 dark:text-red-300' } },
   { match: /education|learn|course|book/i, visual: { emoji: '📚', tintClass: 'bg-blue-500/12 text-blue-700 dark:text-blue-300' } },
 ];
@@ -57,47 +62,68 @@ export function getCategoryVisual(category?: string | null): CategoryVisual {
 }
 
 const MERCHANT_RULES: Array<{ match: RegExp; visual: MerchantVisual }> = [
-  { match: /bookmyshow|bms/i, visual: { emoji: '🎟️', badgeClass: 'bg-red-500/12 text-red-700 dark:text-red-300' } },
-  { match: /swiggy/i, visual: { emoji: '🧡', badgeClass: 'bg-orange-500/15 text-orange-700 dark:text-orange-300' } },
+  { match: /bookmyshow|bms/i, visual: { emoji: '🎟️', badgeClass: 'bg-red-500/12 text-red-700 dark:text-red-300', image: '/merchants/bookmyshow.png' } },
+  { match: /swiggy/i, visual: { emoji: '🧡', badgeClass: 'bg-orange-500/15 text-orange-700 dark:text-orange-300', image: '/merchants/swiggy-one.png' } },
   { match: /zomato/i, visual: { emoji: '🍽️', badgeClass: 'bg-red-500/12 text-red-700 dark:text-red-300' } },
   { match: /dominos|domino's|pizza/i, visual: { emoji: '🍕', badgeClass: 'bg-blue-500/12 text-blue-700 dark:text-blue-300' } },
   { match: /starbucks|ccd|cafe coffee/i, visual: { emoji: '☕', badgeClass: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' } },
-  { match: /cult\.?fit|cure\.?fit/i, visual: { emoji: '💪', badgeClass: 'bg-zinc-900/10 text-zinc-800 dark:bg-white/10 dark:text-zinc-200' } },
-  { match: /hotstar/i, visual: { emoji: '⭐', badgeClass: 'bg-blue-500/15 text-blue-700 dark:text-blue-300' } },
-  { match: /prime video|amazon prime/i, visual: { emoji: '📺', badgeClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300' } },
+  { match: /cult\.?fit|cure\.?fit/i, visual: { emoji: '💪', badgeClass: 'bg-zinc-900/10 text-zinc-800 dark:bg-white/10 dark:text-zinc-200', image: '/merchants/cult-fit.png' } },
+  { match: /hotstar/i, visual: { emoji: '⭐', badgeClass: 'bg-blue-500/15 text-blue-700 dark:text-blue-300', image: '/merchants/hotstar.png' } },
+  { match: /prime video|amazon prime/i, visual: { emoji: '📺', badgeClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300', image: '/merchants/prime-video.png' } },
   { match: /netflix/i, visual: { emoji: '🍿', badgeClass: 'bg-red-600/15 text-red-700 dark:text-red-300' } },
-  { match: /sonyliv|sony liv|zee5/i, visual: { emoji: '🎬', badgeClass: 'bg-purple-500/12 text-purple-700 dark:text-purple-300' } },
-  { match: /gaana|spotify|jiosaavn|saavn|wynk/i, visual: { emoji: '🎧', badgeClass: 'bg-fuchsia-500/12 text-fuchsia-700 dark:text-fuchsia-300' } },
-  { match: /big\s?basket|bb\b/i, visual: { emoji: '🧺', badgeClass: 'bg-lime-500/15 text-lime-800 dark:text-lime-300' } },
+  { match: /sonyliv|sony liv/i, visual: { emoji: '🎬', badgeClass: 'bg-purple-500/12 text-purple-700 dark:text-purple-300', image: '/merchants/sonyliv.png' } },
+  { match: /zee5/i, visual: { emoji: '🎬', badgeClass: 'bg-purple-500/12 text-purple-700 dark:text-purple-300', image: '/merchants/zee5.png' } },
+  { match: /gaana/i, visual: { emoji: '🎧', badgeClass: 'bg-fuchsia-500/12 text-fuchsia-700 dark:text-fuchsia-300', image: '/merchants/gaana.png' } },
+  { match: /spotify|jiosaavn|saavn|wynk/i, visual: { emoji: '🎧', badgeClass: 'bg-fuchsia-500/12 text-fuchsia-700 dark:text-fuchsia-300' } },
+  { match: /big\s?basket|\bbb\b/i, visual: { emoji: '🧺', badgeClass: 'bg-lime-500/15 text-lime-800 dark:text-lime-300', image: '/merchants/big-basket.png' } },
   { match: /blinkit|zepto|instamart/i, visual: { emoji: '⚡', badgeClass: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300' } },
-  { match: /apollo/i, visual: { emoji: '🏥', badgeClass: 'bg-teal-500/12 text-teal-700 dark:text-teal-300' } },
+  { match: /apollo/i, visual: { emoji: '🏥', badgeClass: 'bg-teal-500/12 text-teal-700 dark:text-teal-300', image: '/merchants/apollo-pharmacy.png' } },
   { match: /1mg|pharmeasy|netmeds/i, visual: { emoji: '💊', badgeClass: 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' } },
-  { match: /thyrocare|srl|agilus|lal path|metropolis/i, visual: { emoji: '🧪', badgeClass: 'bg-cyan-500/12 text-cyan-700 dark:text-cyan-300' } },
-  { match: /decathlon/i, visual: { emoji: '🏃', badgeClass: 'bg-blue-500/12 text-blue-700 dark:text-blue-300' } },
-  { match: /kalyan|tanishq|caratlane|malabar/i, visual: { emoji: '💎', badgeClass: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' } },
-  { match: /myntra|ajio|nykaa/i, visual: { emoji: '👗', badgeClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300' } },
-  { match: /reliance digital|croma|vijay sales/i, visual: { emoji: '📱', badgeClass: 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300' } },
+  { match: /thyrocare/i, visual: { emoji: '🧪', badgeClass: 'bg-cyan-500/12 text-cyan-700 dark:text-cyan-300', image: '/merchants/thyrocare.jpg' } },
+  { match: /srl|agilus/i, visual: { emoji: '🧪', badgeClass: 'bg-cyan-500/12 text-cyan-700 dark:text-cyan-300', image: '/merchants/srl-diagnostics.jpg' } },
+  { match: /lal path|metropolis/i, visual: { emoji: '🧪', badgeClass: 'bg-cyan-500/12 text-cyan-700 dark:text-cyan-300' } },
+  { match: /decathlon/i, visual: { emoji: '🏃', badgeClass: 'bg-blue-500/12 text-blue-700 dark:text-blue-300', image: '/merchants/decathlon.png' } },
+  { match: /kalyan/i, visual: { emoji: '💎', badgeClass: 'bg-amber-500/15 text-amber-800 dark:text-amber-300', image: '/merchants/kalyan-jewellery.png' } },
+  { match: /tanishq|caratlane|malabar/i, visual: { emoji: '💎', badgeClass: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' } },
+  { match: /myntra/i, visual: { emoji: '👗', badgeClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300', image: '/merchants/myntra.png' } },
+  { match: /ajio|nykaa/i, visual: { emoji: '👗', badgeClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300' } },
+  { match: /reliance digital/i, visual: { emoji: '📱', badgeClass: 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300', image: '/merchants/reliance-digital.png' } },
+  { match: /croma|vijay sales/i, visual: { emoji: '📱', badgeClass: 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300' } },
   { match: /amazon/i, visual: { emoji: '📦', badgeClass: 'bg-amber-500/15 text-amber-800 dark:text-amber-300' } },
   { match: /flipkart/i, visual: { emoji: '🛒', badgeClass: 'bg-blue-500/12 text-blue-700 dark:text-blue-300' } },
-  { match: /lakme/i, visual: { emoji: '💄', badgeClass: 'bg-rose-500/12 text-rose-700 dark:text-rose-300' } },
-  { match: /aromathai|four fountains|ode spa|kairali|hr wellness|tattva|spa/i, visual: { emoji: '🪷', badgeClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300' } },
-  { match: /taxspanner|cleartax/i, visual: { emoji: '🧾', badgeClass: 'bg-slate-500/12 text-slate-700 dark:text-slate-300' } },
-  { match: /makemytrip|mmt|easemytrip|cleartrip|goibibo|ixigo|yatra/i, visual: { emoji: '🧳', badgeClass: 'bg-sky-500/12 text-sky-700 dark:text-sky-300' } },
-  { match: /uber|ola|blusmart|meru|savaari/i, visual: { emoji: '🚖', badgeClass: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300' } },
+  { match: /lakme/i, visual: { emoji: '💄', badgeClass: 'bg-rose-500/12 text-rose-700 dark:text-rose-300', image: '/merchants/lakme-salon.png' } },
+  { match: /four fountains/i, visual: { emoji: '🪷', badgeClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300', image: '/merchants/four-fountains-de-stress-spa.jpg' } },
+  { match: /aromathai/i, visual: { emoji: '🪷', badgeClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300', image: '/merchants/aromathai-day-spa.png' } },
+  { match: /kairali/i, visual: { emoji: '🪷', badgeClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300', image: '/merchants/kairali-ayurvedic-centre.png' } },
+  { match: /ode spa|\bode\b/i, visual: { emoji: '🪷', badgeClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300', image: '/merchants/ode-spa.jpg' } },
+  { match: /hr wellness/i, visual: { emoji: '🪷', badgeClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300', image: '/merchants/hr-wellness-spa.png' } },
+  { match: /tattva|spa/i, visual: { emoji: '🪷', badgeClass: 'bg-pink-500/12 text-pink-700 dark:text-pink-300' } },
+  { match: /taxspanner/i, visual: { emoji: '🧾', badgeClass: 'bg-slate-500/12 text-slate-700 dark:text-slate-300', image: '/merchants/taxspanner.png' } },
+  { match: /cleartax/i, visual: { emoji: '🧾', badgeClass: 'bg-slate-500/12 text-slate-700 dark:text-slate-300' } },
+  { match: /makemytrip|\bmmt\b/i, visual: { emoji: '🧳', badgeClass: 'bg-sky-500/12 text-sky-700 dark:text-sky-300', image: '/merchants/makemytrip.png' } },
+  { match: /easemytrip|cleartrip|goibibo|ixigo|yatra/i, visual: { emoji: '🧳', badgeClass: 'bg-sky-500/12 text-sky-700 dark:text-sky-300' } },
+  { match: /\bola\b/i, visual: { emoji: '🚖', badgeClass: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300', image: '/merchants/ola.png' } },
+  { match: /\buber\b/i, visual: { emoji: '🚖', badgeClass: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300', image: '/merchants/uber.png' } },
+  { match: /blusmart|meru|savaari/i, visual: { emoji: '🚖', badgeClass: 'bg-yellow-500/15 text-yellow-800 dark:text-yellow-300' } },
 ];
 
 export function getMerchantVisual(
   merchant?: string | null,
   category?: string | null,
 ): MerchantVisual {
+  const cat = getCategoryVisual(category);
   const m = (merchant ?? '').trim();
   if (m) {
     for (const rule of MERCHANT_RULES) {
-      if (rule.match.test(m)) return rule.visual;
+      if (rule.match.test(m)) {
+        return {
+          ...rule.visual,
+          image: rule.visual.image ?? cat.image,
+        };
+      }
     }
   }
-  const cat = getCategoryVisual(category);
-  return { emoji: cat.emoji, badgeClass: cat.tintClass };
+  return { emoji: cat.emoji, badgeClass: cat.tintClass, image: cat.image };
 }
 
 export function getBankVisual(name: string): BankVisual {
