@@ -284,12 +284,14 @@ describe('telegram client service', () => {
       chatId: '987654321',
       senderDomain: 'alerts.rupay.co.in',
       merchant: 'Reliance Digital',
+      bookingId: 'RUPS-0EF17F75',
       reasonLabel: 'Multiple matching benefit candidates',
       appUrl: 'https://tracker.example.com/',
     });
 
     expect(msg).toContain('alerts.rupay.co.in');
     expect(msg).toContain('Reliance Digital');
+    expect(msg).toContain('Order ID:* RUPS-0EF17F75');
     expect(msg).toContain('Multiple matching benefit candidates');
     expect(msg).toContain('https://tracker.example.com/inbox');
 
@@ -298,7 +300,7 @@ describe('telegram client service', () => {
       reasonLabel: 'Unrecognized merchant',
     });
     expect(minimalMsg).toContain('Unrecognized merchant');
-    expect(minimalMsg).toContain('/inbox');
+    expect(minimalMsg).toContain('https://cardperks.in/inbox');
     expect(minimalMsg).not.toContain('Sender Domain');
   });
 

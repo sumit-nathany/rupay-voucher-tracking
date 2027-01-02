@@ -94,6 +94,7 @@ export interface TelegramInboundReviewOptions {
   chatId: string;
   senderDomain?: string | null;
   merchant?: string | null;
+  bookingId?: string | null;
   reasonLabel: string;
   appUrl?: string;
 }
@@ -218,7 +219,7 @@ export function formatVoucherAutoUpdatedMarkdown(options: TelegramVoucherAutoUpd
 /**
  * Formats a metadata-only Telegram alert when an inbound email is queued for
  * manual review in the workspace inbox. Never includes email addresses,
- * voucher codes, PINs, or booking IDs.
+ * voucher codes, or PINs.
  */
 export function formatInboundReviewMarkdown(options: TelegramInboundReviewOptions): string {
   const lines: string[] = ['📥 *Inbound Email Needs Review*', ''];
@@ -226,17 +227,17 @@ export function formatInboundReviewMarkdown(options: TelegramInboundReviewOption
   if (options.merchant) {
     lines.push(`• *Merchant:* ${escapeTelegramMarkdown(options.merchant)}`);
   }
+  if (options.bookingId) {
+    lines.push(`• *Order ID:* ${escapeTelegramMarkdown(options.bookingId)}`);
+  }
   if (options.senderDomain) {
     lines.push(`• *Sender Domain:* ${escapeTelegramMarkdown(options.senderDomain)}`);
   }
   lines.push(`• *Reason:* ${escapeTelegramMarkdown(options.reasonLabel)}`);
   lines.push('');
 
-  if (options.appUrl) {
-    lines.push(`👉 Review: ${options.appUrl.replace(/\/+$/, '')}/inbox`);
-  } else {
-    lines.push(`👉 Open */inbox* to review.`);
-  }
+  const baseUrl = (options.appUrl || 'https://cardperks.in').replace(/\/+$/, '');
+  lines.push(`👉 Review: ${baseUrl}/inbox`);
 
   return lines.join('\n');
 }

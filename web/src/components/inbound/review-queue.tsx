@@ -7,12 +7,7 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
-  Clock,
-  CreditCard,
   Loader2,
-  Mail,
-  Sparkles,
-  Tag,
   X,
 } from 'lucide-react';
 import {
@@ -273,151 +268,125 @@ export function ReviewQueue({ items: initialItems }: ReviewQueueProps) {
             return (
               <li key={item.id}>
                 <Card className="rounded-2xl border-border bg-card shadow-2xs">
-                  <CardHeader className="pb-3">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="secondary">
-                            <Mail className="h-3 w-3" aria-hidden />
-                            {item.portalAccountLabel}
-                          </Badge>
-                          <Badge variant="outline">
-                            {extractedTypeLabel(item.extractedType)}
-                          </Badge>
-                          <Badge variant="warning">
-                            {formatReviewReason(item.reviewReason)}
-                          </Badge>
-                        </div>
-                        <CardTitle className="font-display text-xl font-normal leading-tight break-words pt-1">
-                          {item.subjectRedacted || 'Forwarded voucher email'}
-                        </CardTitle>
-                        <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                          <span>From: {item.senderDomain ?? 'Unknown sender'}</span>
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3 w-3" aria-hidden />
-                            {formatReceivedAt(item.receivedAt)}
-                          </span>
-                          {item.parserId && (
-                            <span className="inline-flex items-center gap-1">
-                              <Sparkles className="h-3 w-3" aria-hidden />
-                              Parser: {item.parserId}
-                            </span>
-                          )}
-                        </CardDescription>
-                      </div>
+                  <CardHeader className="pb-3 space-y-1.5">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <CardTitle className="font-display text-lg font-normal leading-snug break-words min-w-0">
+                        {item.subjectRedacted || 'Forwarded voucher email'}
+                      </CardTitle>
+                      <Badge variant="warning" className="shrink-0">
+                        {formatReviewReason(item.reviewReason)}
+                      </Badge>
                     </div>
+                    <CardDescription className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                      <span>{extractedTypeLabel(item.extractedType)}</span>
+                      <span aria-hidden>·</span>
+                      <span>{item.senderDomain ?? 'Unknown sender'}</span>
+                      <span aria-hidden>·</span>
+                      <span>{formatReceivedAt(item.receivedAt)}</span>
+                      {item.portalAccountId && (
+                        <>
+                          <span aria-hidden>·</span>
+                          <span>{item.portalAccountLabel}</span>
+                        </>
+                      )}
+                    </CardDescription>
                   </CardHeader>
 
                   <CardContent className="space-y-4">
-                    {/* Safe extracted metadata summary — never voucher codes, PINs, or booking IDs */}
-                    {item.extractedSummary && (
-                      <div className="rounded-xl border border-border/70 bg-muted/25 p-4">
-                        <p className="eyebrow mb-3">
-                          Extracted Summary
-                        </p>
-                        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-5">
-                          <div>
-                            <dt className="text-[11px] text-muted-foreground">Merchant</dt>
-                            <dd className="font-medium text-foreground truncate">
-                              {item.extractedSummary.merchant ?? '—'}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[11px] text-muted-foreground">Card</dt>
-                            <dd className="font-mono font-medium text-foreground">
-                              {item.extractedSummary.cardLast4
-                                ? `••${item.extractedSummary.cardLast4}`
-                                : '—'}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[11px] text-muted-foreground">Value</dt>
-                            <dd className="font-medium text-foreground">
-                              {item.extractedSummary.cashValue != null
-                                ? `₹${item.extractedSummary.cashValue}`
-                                : '—'}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[11px] text-muted-foreground">Order date</dt>
-                            <dd className="font-medium text-foreground">
-                              {item.extractedSummary.orderDate ?? '—'}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-[11px] text-muted-foreground">Expiry date</dt>
-                            <dd className="font-medium text-foreground">
-                              {item.extractedSummary.expiryDate ?? '—'}
-                            </dd>
-                          </div>
+                    {/* Compact extracted details — only fields that were actually extracted */}
+                    {item.extractedSummary && (() => {
+                      const fields: Array<{ label: string; value: string; mono?: boolean }> = [];
+                      if (item.extractedSummary.bookingId) {
+                        fields.push({ label: 'Order ID', value: item.extractedSummary.bookingId, mono: true });
+                      }
+                      if (item.extractedSummary.merchant) {
+                        fields.push({ label: 'Merchant', value: item.extractedSummary.merchant });
+                      }
+                      if (item.extractedSummary.cardLast4) {
+                        fields.push({ label: 'Card', value: `••${item.extractedSummary.cardLast4}`, mono: true });
+                      }
+                      if (item.extractedSummary.cashValue != null) {
+                        fields.push({ label: 'Value', value: `₹${item.extractedSummary.cashValue}` });
+                      }
+                      if (item.extractedSummary.orderDate) {
+                        fields.push({ label: 'Order date', value: item.extractedSummary.orderDate });
+                      }
+                      if (item.extractedSummary.expiryDate) {
+                        fields.push({ label: 'Expiry', value: item.extractedSummary.expiryDate });
+                      }
+                      if (item.extractedSummary.hasVoucherCode) {
+                        fields.push({
+                          label: 'Voucher',
+                          value: item.extractedSummary.hasVoucherPin
+                            ? 'Code & PIN extracted'
+                            : 'Code extracted',
+                        });
+                      }
+                      if (fields.length === 0) return null;
+                      return (
+                        <dl className="flex flex-wrap gap-x-6 gap-y-2 rounded-xl border border-border/60 bg-muted/25 px-3.5 py-2.5 text-xs">
+                          {fields.map((f) => (
+                            <div key={f.label} className="min-w-0">
+                              <dt className="text-[11px] text-muted-foreground">{f.label}</dt>
+                              <dd className={cn('font-medium text-foreground break-all', f.mono && 'font-mono')}>
+                                {f.value}
+                              </dd>
+                            </div>
+                          ))}
                         </dl>
-                      </div>
-                    )}
+                      );
+                    })()}
 
                     {/* Candidate selection via native <select> */}
                     {item.hasExtractedData && item.candidates.length > 0 ? (
-                      <div className="space-y-2.5">
-                        <div className="space-y-1.5">
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <label
                             htmlFor={`candidate-select-${item.id}`}
-                            className="block text-xs font-medium text-foreground"
+                            className="text-xs font-medium text-foreground"
                           >
-                            Target Card Benefit ({item.candidates.length}{' '}
-                            {item.candidates.length === 1 ? 'candidate' : 'candidates'})
+                            Apply to benefit
                           </label>
-                          <select
-                            id={`candidate-select-${item.id}`}
-                            value={selectedInstanceId}
-                            disabled={isAnyPending}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              setSelectedByMessage((prev) => ({
-                                ...prev,
-                                [item.id]: value,
-                              }));
-                            }}
-                            className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
-                          >
-                            {item.candidates.map((c) => (
-                              <option key={c.instanceId} value={c.instanceId}>
-                                {c.cardLabel} — {c.benefitLabel} ({c.periodLabel}) [{c.orderStatus}]
-                              </option>
-                            ))}
-                          </select>
+                          {selectedCandidate && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                              <span>{formatMatchReason(selectedCandidate.matchReason)}</span>
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  'text-[10px] py-0 px-1.5 capitalize',
+                                  confidenceBadgeClass(selectedCandidate.confidence),
+                                )}
+                              >
+                                {selectedCandidate.confidence}
+                              </Badge>
+                            </div>
+                          )}
                         </div>
-
-                        {selectedCandidate && (
-                          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/50 bg-muted/15 px-3 py-2 text-xs">
-                            <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                              <CreditCard className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-                              {selectedCandidate.cardLabel}
-                            </span>
-                            <span className="text-muted-foreground">•</span>
-                            <span className="inline-flex items-center gap-1 text-foreground">
-                              <Tag className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-                              {selectedCandidate.benefitLabel} ({selectedCandidate.periodLabel})
-                            </span>
-                            <Badge
-                              variant="outline"
-                              className={cn(
-                                'text-[10px] py-0 px-1.5 capitalize',
-                                confidenceBadgeClass(selectedCandidate.confidence),
-                              )}
-                            >
-                              {selectedCandidate.confidence} confidence
-                            </Badge>
-                            <span className="text-[11px] text-muted-foreground">
-                              {formatMatchReason(selectedCandidate.matchReason)} • Current:{' '}
-                              {selectedCandidate.orderStatus}
-                            </span>
-                          </div>
-                        )}
+                        <select
+                          id={`candidate-select-${item.id}`}
+                          value={selectedInstanceId}
+                          disabled={isAnyPending}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            setSelectedByMessage((prev) => ({
+                              ...prev,
+                              [item.id]: value,
+                            }));
+                          }}
+                          className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
+                        >
+                          {item.candidates.map((c) => (
+                            <option key={c.instanceId} value={c.instanceId}>
+                              {c.cardLabel} — {c.benefitLabel} ({c.periodLabel}) · {c.orderStatus}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     ) : (
                       <div className="rounded-lg border border-dashed border-border/80 bg-muted/15 p-3 text-xs text-muted-foreground">
                         {!item.hasExtractedData
-                          ? 'No structured voucher or order data could be retained for this message. Reject to dismiss it from the queue and update the benefit manually if needed.'
-                          : 'No eligible card benefits matched this email automatically. Check that the card is mapped to this RuPay account, or reject to dismiss this email.'}
+                          ? 'No extracted data retained for this email. Reject to dismiss it and update the benefit manually if needed.'
+                          : 'No matching card benefits found. Check that the card is linked to this RuPay account, or reject to dismiss.'}
                       </div>
                     )}
 

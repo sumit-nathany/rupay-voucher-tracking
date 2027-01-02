@@ -719,7 +719,12 @@ async function sendReviewAlertBestEffort(
   db: Database,
   workspaceId: string,
   deps: ProcessInboundEmailDeps | undefined,
-  opts: { senderDomain: string | null; merchant: string | null; reason: string },
+  opts: {
+    senderDomain: string | null;
+    merchant: string | null;
+    bookingId?: string | null;
+    reason: string;
+  },
 ): Promise<void> {
   try {
     const chatId = await getWorkspaceTelegramChatId(db, workspaceId);
@@ -729,6 +734,7 @@ async function sendReviewAlertBestEffort(
       chatId,
       senderDomain: opts.senderDomain,
       merchant: opts.merchant,
+      bookingId: opts.bookingId ?? null,
       reasonLabel: reasonToLabel(opts.reason),
       appUrl: deps?.appUrl,
     });
@@ -1483,6 +1489,7 @@ function redactInboundSubject(subject: string): string {
   await sendReviewAlertBestEffort(ingestionCtx.db, mailbox.workspaceId, deps, {
     senderDomain,
     merchant: parsed.merchant ?? null,
+    bookingId: parsed.bookingId ?? null,
     reason: matchOutcome.reviewReason,
   });
 
@@ -1497,11 +1504,14 @@ function redactInboundSubject(subject: string): string {
 // ── Authenticated Review Queue ──────────────────────────────────────────────
 
 export interface InboundReviewExtractedSummary {
+  bookingId?: string;
   merchant?: string;
   cardLast4?: string;
   orderDate?: string;
   expiryDate?: string;
   cashValue?: number;
+  hasVoucherCode?: boolean;
+  hasVoucherPin?: boolean;
 }
 
 export interface InboundReviewCandidateView {
@@ -1540,6 +1550,9 @@ function buildSafeExtractedSummary(
     const rawJson = decryptCode(extractedEncrypted, messageId);
     const parsed = JSON.parse(rawJson) as Record<string, unknown>;
     const summary: InboundReviewExtractedSummary = {};
+    if (typeof parsed.bookingId === 'string' && parsed.bookingId.trim()) {
+      summary.bookingId = parsed.bookingId.trim();
+    }
     if (typeof parsed.merchant === 'string' && parsed.merchant.trim()) {
       summary.merchant = parsed.merchant;
     }
@@ -1554,6 +1567,12 @@ function buildSafeExtractedSummary(
     }
     if (typeof parsed.cashValue === 'number' && Number.isFinite(parsed.cashValue)) {
       summary.cashValue = parsed.cashValue;
+    }
+    if (typeof parsed.voucherCode === 'string' && parsed.voucherCode.trim()) {
+      summary.hasVoucherCode = true;
+    }
+    if (typeof parsed.voucherPin === 'string' && parsed.voucherPin.trim()) {
+      summary.hasVoucherPin = true;
     }
     return summary;
   } catch {

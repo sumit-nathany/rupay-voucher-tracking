@@ -1027,9 +1027,9 @@ describe('deterministic auto-apply, matching priority, conflicts, and LLM review
     const tgText = formatInboundReviewMarkdown(reviewRequiredCalls[0]);
     expect(tgText).not.toContain(secretCode);
     expect(tgText).not.toContain(secretPin);
-    expect(tgText).not.toContain('BK-LLM-101');
+    expect(tgText).toContain('BK-LLM-101');
 
-    // Review queue visibility and safe summary (no secret fields!)
+    // Review queue visibility and safe summary (no raw voucher code/PIN!)
     expect(await countPendingInboundReviews(ctxA)).toBe(1);
     expect(await countPendingInboundReviews(ctxB)).toBe(0);
 
@@ -1037,15 +1037,17 @@ describe('deterministic auto-apply, matching priority, conflicts, and LLM review
     expect(itemsA).toHaveLength(1);
     expect(itemsA[0].hasExtractedData).toBe(true);
     expect(itemsA[0].extractedSummary).toEqual({
+      bookingId: 'BK-LLM-101',
       merchant: 'Swiggy',
       cardLast4: '1234',
       expiryDate: '2026-11-30',
       cashValue: 500,
+      hasVoucherCode: true,
+      hasVoucherPin: true,
     });
     const serialized = JSON.stringify(itemsA);
     expect(serialized).not.toContain(secretCode);
     expect(serialized).not.toContain(secretPin);
-    expect(serialized).not.toContain('BK-LLM-101');
     expect(itemsA[0].candidates).toHaveLength(1);
     expect(itemsA[0].candidates[0].instanceId).toBe(instId);
 
